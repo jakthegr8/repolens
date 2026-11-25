@@ -204,3 +204,12 @@ Each numbered group lands as one pull request.
     CI caches the folder, keyed on the file holding the pins.
   - The fake embedder replaces the chunker tests' word counter, with the same counting, so one double serves
     the chunker, the seam tests and the pipeline tests to come.
+- 2026-11-26, group 6 review. What changed:
+  - A test now exercises a document prefix, by passing bge-small a card that has one. Before, dropping the
+    prefix from counting or embedding passed every test.
+  - A partly fetched model is reported missing, with the command that fetches it, instead of failing later in
+    ONNX Runtime.
+  - `make models` tries the cache first, so `make check` with a warm cache needs no network.
+  - fastembed is capped below 0.10, because the tokenizer loader RepoLens reuses is internal to it.
+  - The local-stack spec no longer mentions a grammar cache, since the grammars ship in their packages.
+  - Checked by hand: `python -m repolens.embeddings` loads nomic and jina offline at their pinned revisions.

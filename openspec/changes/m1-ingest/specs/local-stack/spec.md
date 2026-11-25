@@ -24,8 +24,8 @@ The compose stack SHALL mount the host folder named by `REPOLENS_SOURCES` (defau
 ### Requirement: Ingest needs no download at run time
 
 The API image SHALL contain git, gitleaks, the default embedding model and the parser grammars, so ingest and
-search work with no network access. The image SHALL set the model and grammar caches to those files, and
-SHALL tell the model loader to stay offline.
+search work with no network access. The grammars come inside their Python packages. The image SHALL set the
+model cache to the model's files, and SHALL tell the model loader to stay offline.
 
 #### Scenario: Offline check (negative)
 
