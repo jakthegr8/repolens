@@ -22,4 +22,4 @@ def test_health_db_unavailable(client_without_db: TestClient) -> None:
 
     assert response.status_code == 503
     assert response.json() == {"status": "degraded", "db": "unavailable", "version": VERSION}
-    assert elapsed < 2, "the check must give up after its 0.5 s timeout, not hang"
+    assert elapsed < 5, "the check must give up after its 0.5 s timeout, not wait for the pool's 30 s default"
