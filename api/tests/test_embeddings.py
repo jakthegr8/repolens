@@ -4,6 +4,7 @@ The real-model tests use the smallest candidate, which `make models` fetches bef
 need no network.
 """
 
+import dataclasses
 import math
 import re
 from collections.abc import Callable, Sequence
@@ -29,7 +30,7 @@ def dot(first: Sequence[float], second: Sequence[float]) -> float:
 def same_direction(first: Sequence[float], second: Sequence[float]) -> bool:
     """Equal for retrieval, which ranks by cosine. Measured on 2026-11-26: padding in a batch moves the
     quantized bge-small vectors by up to 2e-4 per component, at a cosine similarity of 1.000000."""
-    return dot(first, second) / math.sqrt(dot(first, first) * dot(second, second)) > 0.9999
+    return dot(first, second) / math.sqrt(dot(first, first) * dot(second, second)) > 0.99999
 
 
 @pytest.fixture(scope="module")
@@ -96,6 +97,16 @@ def test_query_carries_the_model_prefix(bge: FastEmbedEmbedder) -> None:
     assert not close(query, plain)
 
 
+def test_document_prefix_is_read_and_counted(bge: FastEmbedEmbedder) -> None:
+    card = dataclasses.replace(MODELS[TEST_MODEL], document_prefix="search_document: ")
+    prefixed = FastEmbedEmbedder(TEST_MODEL, card, bge.folder)
+    text = "def verify_token(token: str) -> int:"
+
+    assert prefixed.count_tokens(text) == bge.count_tokens(f"search_document: {text}")
+    assert close(prefixed.embed_documents([text])[0], bge.embed_documents([f"search_document: {text}"])[0])
+    assert not close(prefixed.embed_documents([text])[0], bge.embed_documents([text])[0])
+
+
 def test_prefixes_follow_the_model_cards() -> None:
     nomic, bge_card, jina = (
         MODELS["nomic-ai/nomic-embed-text-v1.5-Q"],
@@ -116,6 +127,16 @@ def test_every_model_is_pinned_to_a_revision(bge: FastEmbedEmbedder) -> None:
 
 def test_missing_model_fails_offline(tmp_path: Path) -> None:
     with pytest.raises(ModelMissing, match=re.escape("python -m repolens.embeddings BAAI/bge-small-en-v1.5")):
+        load_embedder(TEST_MODEL, cache_dir=tmp_path, offline=True)
+
+
+def test_partly_fetched_model_reported_missing(tmp_path: Path) -> None:
+    model = MODELS[TEST_MODEL]
+    folder = tmp_path / f"models--{model.repository.replace('/', '--')}" / "snapshots" / model.revision
+    folder.mkdir(parents=True)
+    (folder / "tokenizer.json").write_text("{}\n")  # the ONNX file never arrived
+
+    with pytest.raises(ModelMissing, match="not cached"):
         load_embedder(TEST_MODEL, cache_dir=tmp_path, offline=True)
 
 
