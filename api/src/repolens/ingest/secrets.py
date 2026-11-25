@@ -51,23 +51,27 @@ class GitleaksScanner:
         ]
 
     def scan(self, root: Path) -> dict[str, str]:
-        """Map each file with a finding (path relative to `root`) to the first rule that fired."""
+        """Map each file with a finding (path relative to `root`) to the first rule that fired.
+
+        Fails closed: no report, an unreadable report, or a finding outside `root` all raise ScanError.
+        """
+        base = root.resolve()  # an absolute root makes gitleaks report absolute paths under it
         try:
             result = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-                self.command(root), capture_output=True, text=True, timeout=self.timeout_s, check=False
+                self.command(base), capture_output=True, text=True, timeout=self.timeout_s, check=False
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise ScanError(f"secret scan unavailable: {exc}") from exc
         if result.returncode != 0:
             raise ScanError(f"secret scan unavailable: gitleaks exited with {result.returncode}")
+        if not result.stdout.strip():  # gitleaks prints [] when it finds nothing
+            raise ScanError("secret scan unavailable: no report")
         try:
-            report = json.loads(result.stdout or "[]")
-        except json.JSONDecodeError as exc:
-            raise ScanError("secret scan unavailable: unreadable report") from exc
-        base = root.resolve()
-        findings: dict[str, str] = {}
-        for finding in report:
-            path = Path(finding["File"])
-            relative = (path.resolve().relative_to(base) if path.is_absolute() else path).as_posix()
-            findings.setdefault(relative, finding["RuleID"])
+            report = json.loads(result.stdout)
+            findings: dict[str, str] = {}
+            for finding in report:
+                relative = Path(finding["File"]).resolve().relative_to(base).as_posix()
+                findings.setdefault(relative, finding["RuleID"])
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            raise ScanError(f"secret scan unavailable: unusable report ({exc})") from exc
         return findings
