@@ -90,6 +90,7 @@ quality and retrieval quality separable, and every later number traceable.
 - **Dependencies:**
   - `tree-sitter`, with the official Python, TypeScript and JavaScript grammar packages: parsing.
   - `fastembed`: ONNX embeddings, no PyTorch.
+  - `huggingface-hub`, already a fastembed dependency: fetches each model at a pinned revision.
   - `hypothesis` (dev): property tests.
   - The gitleaks binary: pinned in the image and in CI, and fetched into `.tools/` for local runs.
 - **API image:** grows by git, gitleaks (about 25 MB) and the chosen model (67 MB to 640 MB).

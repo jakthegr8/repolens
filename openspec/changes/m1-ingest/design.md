@@ -169,6 +169,22 @@ then ingest time and image size. ADR-0005 records the table.
 
 - Rejected: sentence-transformers. It brings PyTorch, about 2 GB of image, for the same models.
 
+Found while building (2026-11-26):
+- **Prefixes:** fastembed 0.9.1 adds none; its query and passage methods both call `embed`. RepoLens adds
+  the prefixes each model card asks for: an instruction before bge queries, `search_query: ` and
+  `search_document: ` for nomic, and nothing for jina.
+- **Revisions:** fastembed fetches a model's newest revision. RepoLens fetches each model at a pinned commit
+  with `huggingface_hub` and loads it from that folder, so results stay comparable between runs.
+- **Counting:** fastembed's own token count stops at the model's limit, so it cannot tell a chunk would not
+  fit. RepoLens counts with an uncut copy of the same tokenizer.
+- **Limits:** the effective input is 512 tokens for bge-small, and 8,192 for nomic and jina, as
+  `python -m repolens.embeddings MODEL` prints them. For the two larger models the 1,500-character budget,
+  not the model, decides chunk size.
+- **Batches:** padding in a batch moves the quantized bge vectors by up to 2e-4 per component, at a cosine
+  similarity of 1.000000, so the seam test compares vectors by direction.
+- **Tests:** they load bge-small offline from `.tools/models`, which `make models` fills. The fake embedder
+  lives in the tests only, so no setting can select it in a deployment.
+
 ### 8. Postgres layout
 
 ```
