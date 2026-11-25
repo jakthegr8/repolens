@@ -4,13 +4,21 @@
 
 Ask questions about a codebase and get answers that cite the exact files and lines they come from.
 
-**Status: foundation.** This README describes only what exists, and it grows with each change. The API, the
-web app, the evals and the local stack arrive in the next changes.
+**Status: foundation.** This README describes only what exists, and it grows with each change. The web app,
+the evals and the local stack arrive in the next changes.
+
+## What exists
+
+- An API skeleton. `GET /health` reports whether the database answers, returning 200 when it does and 503
+  when it does not.
+- Every response carries `X-Request-ID`, which is the request's OpenTelemetry trace id.
+- Every log line is JSON and carries that same id.
 
 ## Repository map
 
 | Path | What it holds |
 |---|---|
+| `api/` | The Python 3.12 FastAPI service (uv, ruff, mypy strict, pytest). |
 | `openspec/` | Specs and changes. Each piece of work starts as a change with a proposal, spec deltas, a design and tasks. |
 | `docs/adr/` | Architecture decision records. |
 | `.github/` | The CI workflow and the pull-request template. |

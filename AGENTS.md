@@ -6,6 +6,7 @@ Working notes for coding agents and people in this repository. `CLAUDE.md` impor
 
 RepoLens indexes one code repository and answers questions about it. Every answer cites files and lines,
 and the server validates each citation. The tree today holds:
+- `api/`: the Python 3.12 FastAPI service, with code in `api/src/repolens/` and tests in `api/tests/`;
 - `openspec/`: specs and changes;
 - `docs/adr/`: decision records;
 - `.github/`: CI;
@@ -42,3 +43,7 @@ and the server validates each citation. The tree today holds:
 | `make spec` | Validates OpenSpec changes and specs in strict mode. |
 | `make secrets` | Scans the full git history with gitleaks. |
 | `make secrets-selftest` | Proves the scan fails on a planted credential. |
+| `make test-db` | Starts the test Postgres on 127.0.0.1:5433. |
+| `make api-lint` | Runs ruff check and ruff format --check. |
+| `make api-types` | Runs mypy in strict mode. |
+| `make api-test` | Runs pytest. Tests cannot reach any host but localhost. |
