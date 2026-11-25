@@ -222,3 +222,15 @@ Each numbered group lands as one pull request.
     `repolens ingest <source>` and `repolens search <query>`.
   - The fake embedder serves the pipeline and API tests. The search tests index tiny-shop once per module with
     the real test model, so the dense results mean something.
+- 2026-11-26, group 7 review. What changed:
+  - Blocker, fixed: a model that failed to load in any way but the two expected ones left its attempt in
+    `indexing`, so every later ingest got 409 until a restart. The ingest thread now records any failure.
+  - Errors RepoLens did not write are logged by type and frames only. Before, the traceback could carry a
+    library message quoting repository content. A test now fails an ingest with a fixture line in the message.
+  - New tests: a store that fails halfway leaves the served index intact, and an attempt ended by another
+    process is never marked ready (now guarded).
+  - A NUL in a query is a 422, not a 500. Each ranking query returns its own details, so an index swap
+    between two queries cannot fail a search.
+  - The CLI reports database and input errors without a traceback. The progress test now sees `indexing`.
+  - Accepted: startup recovery assumes one API process, and a stopped CLI ingest stays `indexing` until the
+    API next starts.
