@@ -39,6 +39,7 @@ LOCKFILES = frozenset(
         "npm-shrinkwrap.json",
         "yarn.lock",
         "pnpm-lock.yaml",
+        "bun.lock",
         "bun.lockb",
         "poetry.lock",
         "uv.lock",
