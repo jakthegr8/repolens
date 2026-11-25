@@ -27,7 +27,8 @@ def make_mixed_tree(root: Path) -> None:
     (root / "blank.md").write_text("\n\n  \n")
     (root / "link.py").symlink_to(root / "app.py")
     (root / "config.txt").write_text("flagged by the scanner\n")
-    (root / ".ENV").write_text("API_TOKEN=do-not-read\n")
+    (root / "upper").mkdir()  # its own folder: on a case-insensitive disk .ENV and .env are one file
+    (root / "upper" / ".ENV").write_text("API_TOKEN=do-not-read\n")
     (root / "nested").mkdir()
     (root / "nested" / ".Env.Production").write_text("API_TOKEN=do-not-read\n")
     (root / "docs").mkdir()
@@ -47,7 +48,7 @@ EXPECTED_SKIPS = {
     "blank.md": "empty",
     "link.py": "symlink",
     "config.txt": "secret",
-    ".ENV": "environment file",
+    "upper/.ENV": "environment file",
     "nested/.Env.Production": "environment file",
     "linked-docs": "symlink",
 }
@@ -75,7 +76,8 @@ def test_env_files_never_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     walk(tmp_path, secrets={"config.txt": "generic-api-key"}, max_file_bytes=CAP, max_files=100)
 
-    never_read = {".env", ".env.local", ".ENV", "nested/.Env.Production", "config.txt", "package-lock.json"}
+    never_read = {".env", ".env.local", "upper/.ENV", "nested/.Env.Production"}
+    never_read |= {"config.txt", "package-lock.json"}
     assert not (never_read | {"link.py", "big.txt"}) & set(opened)
     assert not [path for path in opened if path.startswith("node_modules/")]
     assert ".env.example" in opened

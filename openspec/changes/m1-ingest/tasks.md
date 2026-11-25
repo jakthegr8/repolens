@@ -157,3 +157,11 @@ Each numbered group lands as one pull request.
   - `.git`, `.hg` and `.svn` are skipped without a record, since they are repository metadata, not source.
   - Checked with the real binary: gitleaks finds both planted tokens despite a hostile in-repo config and an
     inline allow comment.
+- 2026-11-26, group 3 review. What changed:
+  - Environment files match in any letter case (`.ENV`, `.Env.local`).
+  - Unreadable folders and files are recorded as skipped. They no longer vanish or crash the walk.
+  - The scanner fails closed in four more cases: an empty report, a finding outside the scanned tree, a
+    relative root (now resolved before scanning), and a hung binary.
+  - CRLF line counts are tested. Bare-CR files count as one line, as in git, and the code says so.
+  - Accepted: a planted binary that prints the pinned version would skip the download check. It is a
+    local tool on a trusted machine.
