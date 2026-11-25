@@ -1,15 +1,17 @@
 """The golden set is validated on every run (spec: evals)."""
 
+import shutil
 from pathlib import Path
 
 import pytest
 
 from repolens.evals.__main__ import main
-from repolens.evals.golden import GoldenSetError, load_golden
+from repolens.evals.golden import GoldenSetError, golden_hash, load_golden
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GOLDEN = REPO_ROOT / "evals" / "golden.yaml"
 FIXTURES = REPO_ROOT / "evals" / "fixtures"
+DEMO = "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93"
 
 
 def golden_file(tmp_path: Path, cases: str) -> Path:
@@ -40,13 +42,49 @@ def case(
 def test_committed_golden_set_is_valid() -> None:
     cases = load_golden(GOLDEN, FIXTURES)
 
-    assert len(cases) == 10
-    assert sum(not c.answerable for c in cases) == 2
+    assert len(cases) == 22
+    assert sum(not c.answerable for c in cases) == 4
+    assert sum(c.target == DEMO for c in cases) == 12
 
 
-def test_smoke_reports_the_case_count(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["smoke"]) == 0
-    assert "10 cases" in capsys.readouterr().out
+def test_smoke_reports_the_case_count(database_url: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["smoke", "--database-url", database_url]) == 0
+    assert "22 cases" in capsys.readouterr().out
+
+
+def test_pinned_github_target_accepted(tmp_path: Path) -> None:
+    # Only the form is checked here; a full run checks the files at the pinned commit.
+    golden = golden_file(tmp_path, case(target=DEMO, files="[backend/app/core/security.py]"))
+
+    assert [loaded.target for loaded in load_golden(golden, FIXTURES)] == [DEMO]
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "github:fastapi/full-stack-fastapi-template",
+        "github:fastapi/full-stack-fastapi-template@77e550a",
+        "github:fastapi/full-stack-fastapi-template@master",
+    ],
+)
+def test_unpinned_github_target_rejected(tmp_path: Path, target: str) -> None:
+    golden = golden_file(tmp_path, case(target=target))
+
+    with pytest.raises(GoldenSetError, match=r"auth-where.*pinned"):
+        load_golden(golden, FIXTURES)
+
+
+def test_golden_hash_covers_the_set_and_its_fixtures(tmp_path: Path) -> None:
+    fixtures, golden = tmp_path / "fixtures", tmp_path / "golden.yaml"
+    shutil.copytree(FIXTURES, fixtures)
+    shutil.copy(GOLDEN, golden)
+    first = golden_hash(golden, fixtures)
+
+    assert golden_hash(golden, fixtures) == first
+    (fixtures / "tiny-shop" / "app" / "db.py").write_text("# changed\n")
+    after_fixture = golden_hash(golden, fixtures)
+    golden.write_text(golden.read_text() + "\n")
+    assert len({first, after_fixture, golden_hash(golden, fixtures)}) == 3
 
 
 def test_duplicate_ids_rejected(tmp_path: Path) -> None:
