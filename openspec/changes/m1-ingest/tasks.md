@@ -89,7 +89,7 @@ Each numbered group lands as one pull request.
 ## 9. Local stack (PR `build/ingest-stack`)
 
 - [ ] 9.1 Make these changes to the stack:
-  - bake git, gitleaks, the chosen model and the grammars into the API image, with offline loader settings;
+  - bake git, gitleaks and the chosen model into the API image, with offline loader settings;
   - mount `/sources` read-only from `REPOLENS_SOURCES`.
 
   Extend the compose smoke:
@@ -178,3 +178,11 @@ Each numbered group lands as one pull request.
   - The whole-repository tests list files with `git ls-files` and decode them as UTF-8.
   - Accepted false positives: an LLM tool's own code can trip `instruction_like`, for example "LLMs must
     output JSON". It is a signal, not a block.
+- 2026-11-26, group 5 built:
+  - The official grammar packages replace tree-sitter-language-pack, which downloads grammars at run time
+    (design 5). Task 9.1 no longer bakes grammars into the image.
+  - New scenario: a line too long for the model makes the file a skip, "line too long". The skip itself is
+    recorded by the pipeline, so its test lands with group 7.
+  - Found by chunking the demo repository: `bun.lock`, Bun's text lockfile, was not on the walker's lockfile
+    list. It is now, with a test.
+  - The flags of a chunk cover its header too, since a file path can carry hidden characters.

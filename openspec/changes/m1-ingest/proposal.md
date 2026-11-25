@@ -88,7 +88,7 @@ quality and retrieval quality separable, and every later number traceable.
 ## Impact
 
 - **Dependencies:**
-  - `tree-sitter` and `tree-sitter-language-pack`: parsing and grammars.
+  - `tree-sitter`, with the official Python, TypeScript and JavaScript grammar packages: parsing.
   - `fastembed`: ONNX embeddings, no PyTorch.
   - `hypothesis` (dev): property tests.
   - The gitleaks binary: pinned in the image and in CI, and fetched into `.tools/` for local runs.
