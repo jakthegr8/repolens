@@ -26,13 +26,22 @@ Postgres 17 with pgvector holds everything: files, chunks, vectors and full-text
 
 - **A dedicated vector database** (Qdrant, Weaviate). Rejected: a second store to run and keep in sync, and no
   SQL joins with chunk metadata.
-- **An HNSW index now.** Rejected: at a few thousand vectors an exact scan takes milliseconds and has perfect
-  recall. An approximate index would make recall a tuning knob before scale needs one.
-- **AND-semantics queries** (`plainto_tsquery`, `websearch_to_tsquery`). Rejected: measured on 2026-11-26,
-  "How are the passwords hashed before storing them?" does not match a chunk about hashing passwords, because
-  "store" is missing from it.
+- **An HNSW index now.** Rejected: at a few thousand vectors an exact scan is cheap and has perfect recall. An
+  approximate index would make recall a tuning knob before scale needs one.
+- **AND-semantics queries** (`plainto_tsquery`, `websearch_to_tsquery`). Rejected: a whole question rarely
+  shares every word with the chunk that answers it. Observed on 2026-11-26 with Postgres 17 (reproduce with the
+  query below): "How are the passwords hashed before storing them?" does not match a chunk about hashing
+  passwords, because "store" is missing from it. The OR form does match.
+
+  ```sql
+  SELECT to_tsvector('english', 'hash password salt pbkdf2')
+           @@ plainto_tsquery('english', 'How are the passwords hashed before storing them?') AS and_mode,
+         to_tsvector('english', 'hash password salt pbkdf2')
+           @@ replace(plainto_tsquery('english', 'How are the passwords hashed before storing them?')::text,
+                      '&', '|')::tsquery AS or_mode;  -- f, t
+  ```
 - **True BM25** (a Postgres extension or a search engine). Rejected for now: another extension and image.
-  Postgres ranking is not BM25, and the README says so.
+  Postgres full-text ranking is not BM25.
 - **Learned fusion weights.** Rejected: there is no training data, and RRF needs no tuning.
 
 ## Consequences
@@ -42,6 +51,8 @@ Postgres 17 with pgvector holds everything: files, chunks, vectors and full-text
 
 ## Would change if
 
-- About 100,000 chunks, or p95 search time above 50 ms. Then add an HNSW expression index per embedding model.
+- Corpus size or search latency crosses a trigger. The starting thresholds are design parameters, not
+  measurements: about 100,000 chunks, or p95 search time above 50 ms. Then add an HNSW expression index per
+  embedding model.
 - Multi-tenant or very large corpora. Then move to Azure AI Search, which offers hybrid retrieval with a
   semantic reranker.

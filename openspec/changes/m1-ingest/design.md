@@ -154,9 +154,9 @@ then ingest time and image size. ADR-0005 records the table.
 ### 8. Postgres layout
 
 ```
-repos(id, source, provider, owner, name, commit_or_content_hash, status, phase, error, embedder, dim,
-      chunker_version, counts jsonb, created_at, finished_at)
-files(id, repo_id, path, language, content, line_count, sha256)
+repos(id, source, provider, owner, name, revision, status, phase, error, embedder, chunker_version,
+      counts jsonb, created_at, finished_at)   -- at most one 'indexing' row and one 'ready' row
+files(id, repo_id, path, content, line_count, sha256)
 skipped_files(repo_id, path, reason, detail)
 chunks(id, repo_id, file_id, start_line, end_line, symbol, kind, parent, part, header, text, flags text[],
        search tsvector, embedding vector)

@@ -37,7 +37,8 @@ and the server validates each citation. The tree today holds:
 - Never edit a migration in `api/src/repolens/migrations/` once it is on `main`. Add the next numbered file
   instead. Migrations run through the one-shot compose service `migrate`, or `python -m repolens.migrate`.
 - Add no dependency without a one-line reason in the PR.
-- Numbers in docs come only from committed eval results.
+- Quality and performance claims in docs come only from committed eval results, or from a snippet anyone can
+  re-run. Design parameters (budgets, caps, thresholds) are labelled as parameters, not findings.
 - Commit messages follow Conventional Commits, carry the maintainer's identity and have no trailers.
 
 ## Commands
