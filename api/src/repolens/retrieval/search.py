@@ -6,7 +6,7 @@ pipeline writes exactly what these queries read.
 
 import asyncio
 import re
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from psycopg import AsyncConnection
 from pydantic import BaseModel, Field, field_validator
@@ -34,6 +34,8 @@ class SearchRequest(BaseModel):
     def has_words(cls, q: str) -> str:
         if not q.strip():
             raise ValueError("the query is blank")
+        if chr(0) in q:  # Postgres text cannot hold it
+            raise ValueError("the query contains a NUL character")
         return q
 
 
@@ -95,34 +97,32 @@ async def search(conn: AsyncConnection, embedder: Embedder, request: SearchReque
     depth = CANDIDATES if request.mode == "hybrid" else request.k
     dense = await _dense(conn, embedder, repo_id, request.q, depth) if request.mode != "fts" else []
     fts = await _fts(conn, repo_id, request.q, depth) if request.mode != "dense" else []
+    # Each list carries its chunks' details, so an index swap between the queries cannot leave a hit without.
+    details = {row.chunk_id: row for row in [*dense, *fts]}
     if request.mode == "hybrid":
-        fused = fuse(dense=[chunk_id for chunk_id, _ in dense], fts=[chunk_id for chunk_id, _ in fts])
+        fused = fuse(dense=[row.chunk_id for row in dense], fts=[row.chunk_id for row in fts])
         ranked = [(hit.chunk_id, hit.score, hit.dense_rank, hit.fts_rank) for hit in fused[: request.k]]
     else:
-        ranked = [(chunk_id, score, None, None) for chunk_id, score in dense or fts]
+        ranked = [(row.chunk_id, row.score, None, None) for row in dense or fts]
 
-    rows = await (
-        await conn.execute(
-            "SELECT c.id, f.path, c.start_line, c.end_line, c.symbol, c.kind, c.flags"
-            " FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ANY(%s)",
-            ([chunk_id for chunk_id, *_ in ranked],),
-        )
-    ).fetchall()
-    details = {row[0]: row for row in rows}
     source = GithubSource(owner=owner, name=name) if provider == "github" else None
     hits = []
     for rank, (chunk_id, score, dense_rank, fts_rank) in enumerate(ranked, start=1):
-        _, path, start, end, symbol, kind, flags = details[chunk_id]
-        link = permalink(source, revision=revision, path=path, start=start, end=end) if source else None
+        row = details[chunk_id]
+        link = (
+            permalink(source, revision=revision, path=row.path, start=row.start_line, end=row.end_line)
+            if source
+            else None
+        )
         hits.append(
             Hit(
                 chunk_id=chunk_id,
-                path=path,
-                start_line=start,
-                end_line=end,
-                symbol=symbol,
-                kind=kind,
-                flags=flags,
+                path=row.path,
+                start_line=row.start_line,
+                end_line=row.end_line,
+                symbol=row.symbol,
+                kind=row.kind,
+                flags=row.flags,
                 permalink=link,
                 rank=rank,
                 score=score,
@@ -133,30 +133,42 @@ async def search(conn: AsyncConnection, embedder: Embedder, request: SearchReque
     return SearchResults(mode=request.mode, hits=hits)
 
 
-async def _dense(
-    conn: AsyncConnection, embedder: Embedder, repo_id: int, q: str, depth: int
-) -> list[tuple[int, float]]:
+class _Row(NamedTuple):
+    chunk_id: int
+    path: str
+    start_line: int
+    end_line: int
+    symbol: str | None
+    kind: str
+    flags: list[str]
+    score: float
+
+
+async def _dense(conn: AsyncConnection, embedder: Embedder, repo_id: int, q: str, depth: int) -> list[_Row]:
     vector = await asyncio.to_thread(embedder.embed_query, q)  # model inference, off the event loop
     rows = await (
         await conn.execute(
-            "SELECT id, embedding <=> %s::vector AS distance FROM chunks WHERE repo_id = %s"
-            " ORDER BY distance, id LIMIT %s",
+            "SELECT c.id, f.path, c.start_line, c.end_line, c.symbol, c.kind, c.flags,"
+            " c.embedding <=> %s::vector AS distance"
+            " FROM chunks c JOIN files f ON f.id = c.file_id"
+            " WHERE c.repo_id = %s ORDER BY distance, c.id LIMIT %s",
             (vector_literal(vector), repo_id, depth),
         )
     ).fetchall()
-    return [(chunk_id, 1 - distance) for chunk_id, distance in rows]  # cosine similarity
+    return [_Row._make((*row[:-1], 1 - row[-1])) for row in rows]  # the score is cosine similarity
 
 
-async def _fts(conn: AsyncConnection, repo_id: int, q: str, depth: int) -> list[tuple[int, float]]:
+async def _fts(conn: AsyncConnection, repo_id: int, q: str, depth: int) -> list[_Row]:
     # plainto_tsquery joins the query's words with AND; turning that into OR lets a whole question match a
     # chunk that holds only some of its words, and ts_rank_cd then favours chunks covering more of them.
     rows = await (
         await conn.execute(
-            "SELECT c.id, ts_rank_cd(c.search, q.query) AS score"
-            " FROM chunks c,"
+            "SELECT c.id, f.path, c.start_line, c.end_line, c.symbol, c.kind, c.flags,"
+            " ts_rank_cd(c.search, q.query) AS score"
+            " FROM chunks c JOIN files f ON f.id = c.file_id,"
             " (SELECT replace(plainto_tsquery('english', %s)::text, '&', '|')::tsquery AS query) q"
             " WHERE c.repo_id = %s AND c.search @@ q.query ORDER BY score DESC, c.id LIMIT %s",
             (searchable(q), repo_id, depth),
         )
     ).fetchall()
-    return [(chunk_id, float(score)) for chunk_id, score in rows]
+    return [_Row._make((*row[:-1], float(row[-1]))) for row in rows]

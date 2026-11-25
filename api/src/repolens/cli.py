@@ -10,13 +10,11 @@ import sys
 from collections.abc import Sequence
 
 import psycopg
-from pydantic import ValidationError
 
 from repolens.config import Settings
 from repolens.embeddings import Embedder, ModelMissing, load_embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner
-from repolens.ingest.sources import SourceError
 from repolens.retrieval.search import EmbedderMismatch, NoIndex, SearchRequest, SearchResults, search
 
 
@@ -41,15 +39,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(report.model_dump_json(indent=2))
             return 0 if report.last_attempt is None else 1
         results = asyncio.run(_search(settings, embedder, SearchRequest(q=args.q, mode=args.mode, k=args.k)))
-    except (
-        ModelMissing,
-        SourceError,
-        pipeline.IngestBusy,
-        NoIndex,
-        EmbedderMismatch,
-        ValidationError,
-    ) as error:
+    # SourceError, UnknownModel and ValidationError are ValueErrors: a source, model or query refused.
+    except (ValueError, ModelMissing, pipeline.IngestBusy, NoIndex, EmbedderMismatch) as error:
         print(f"repolens: {error}", file=sys.stderr)
+        return 2
+    except psycopg.Error as error:
+        print(f"repolens: the database is unavailable ({type(error).__name__})", file=sys.stderr)
         return 2
     print(results.model_dump_json(indent=2))
     return 0

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from repolens.config import Settings
 from repolens.db import create_pool, database_ok
-from repolens.embeddings import Embedder, ModelMissing, load_embedder
+from repolens.embeddings import Embedder, ModelMissing, UnknownModel, load_embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner, SecretScanner
 from repolens.ingest.sources import Source, SourceError, parse_source
@@ -122,12 +122,12 @@ def create_app(
 
     def _ingest(repo_id: int, source: Source) -> None:
         try:
-            loaded = model.get()
-        except (ModelMissing, ValueError) as unavailable:  # not cached, or not a model RepoLens knows
+            pipeline.run(config, repo_id, source, embedder=model.get(), scanner=secret_scanner, tracer=tracer)
+        # The thread's boundary: an attempt left in `indexing` would block every later ingest.
+        except Exception as error:
+            reason = pipeline.failure_reason(error, repo_id)
             with psycopg.connect(config.database_url) as conn:
-                pipeline.fail(conn, repo_id, str(unavailable))
-            return
-        pipeline.run(config, repo_id, source, embedder=loaded, scanner=secret_scanner, tracer=tracer)
+                pipeline.fail(conn, repo_id, reason)
 
     def _finished(task: asyncio.Task[None]) -> None:
         running.discard(task)
@@ -152,7 +152,7 @@ def create_app(
     async def search_index(request: SearchRequest) -> SearchResults:
         try:
             loaded = await asyncio.to_thread(model.get)
-        except (ModelMissing, ValueError) as unavailable:
+        except (ModelMissing, UnknownModel) as unavailable:
             raise HTTPException(503, str(unavailable)) from unavailable
         try:
             async with pool.connection(timeout=config.db_check_timeout_s) as conn:
