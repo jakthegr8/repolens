@@ -22,7 +22,7 @@ ending in `.git` or `/`), and SHALL reject anything else before any network call
 
 - **WHEN** the source uses another scheme, host, port, embedded credentials, an IP literal, or a path with
   more than owner and repository
-- **THEN** it is rejected with a 400 naming the rule, and no network call is made
+- **THEN** it is rejected with a 400 that names the accepted form, `https://github.com/<owner>/<repo>`, and no network call is made
 - **AND** `api/tests/ingest/test_sources.py::test_unsafe_urls_rejected` proves it
 
 ### Requirement: Cloning is bounded

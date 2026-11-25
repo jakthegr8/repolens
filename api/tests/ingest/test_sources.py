@@ -61,7 +61,7 @@ def test_github_urls_accepted(tmp_path: Path, raw: str, owner: str, name: str) -
         "HTTPS://github.com/a/b",
         "https://GITHUB.com/a/b",
         "https://github.com/a%2Fb/c",
-        "https://github.com/аdmin/b",  # Cyrillic "a"
+        "https://github.com/" + chr(0x430) + "dmin/b",  # a Cyrillic letter that looks like "a"
         "https://github.com\\a\\b",
     ],
 )
@@ -90,7 +90,12 @@ def test_clone_env_inherits_nothing_from_the_user(tmp_path: Path, monkeypatch: p
     assert env["GIT_CONFIG_NOSYSTEM"] == "1"
     assert env["GIT_TERMINAL_PROMPT"] == "0"
     assert set(env) == {
-        "PATH", "HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT", "GIT_LFS_SKIP_SMUDGE"
+        "PATH",
+        "HOME",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_TERMINAL_PROMPT",
+        "GIT_LFS_SKIP_SMUDGE",
     }
 
 
@@ -155,8 +160,14 @@ def test_process_stopped_when_the_watcher_itself_fails(tmp_path: Path) -> None:
     process = FakeProcess()
 
     with pytest.raises(OSError, match="disk vanished"):
-        run_bounded(lambda: process, tmp_path / "missing", timeout_s=10, max_bytes=1, poll_s=0.0,
-                    measure=lambda _: (_ for _ in ()).throw(OSError("disk vanished")))
+        run_bounded(
+            lambda: process,
+            tmp_path / "missing",
+            timeout_s=10,
+            max_bytes=1,
+            poll_s=0.0,
+            measure=lambda _: (_ for _ in ()).throw(OSError("disk vanished")),
+        )
 
     assert process.killed
 
