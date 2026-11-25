@@ -123,8 +123,9 @@ only when every check is green" is a process rule: checks are confirmed green be
 
 - [TypeScript 7 (npm `latest`) may not work with Next.js 16's type checking] → Pin TypeScript 5.9 if `tsc` or
   `next build` fails, and record it as a dated note below.
-- [The compose smoke builds both images on every PR, which takes minutes] → Docker layer caching via
-  buildx and the GitHub Actions cache, and lockfile-first image layers.
+- [The compose smoke builds both images on every PR, which takes minutes] → Lockfile-first image layers. Found
+  while building (2026-11-26): no CI layer cache yet. Add the GitHub Actions cache only if the job grows
+  past about 5 minutes.
 - [gitleaks default rules can flag test fixtures] → Fixtures hold no credential-shaped strings. The planted
   token in `scripts/check-secret-scan.sh` is generated at run time and never written into this repository.
 - [The DB health timeout is too short on a cold CI runner] → The timeout is a setting (default 2 s), and the

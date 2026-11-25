@@ -56,3 +56,4 @@ and the server validates each citation. The tree today holds:
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
 | `make web-test` | Runs vitest. |
 | `make eval-smoke` | Validates the golden set against its fixtures. |
+| `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |
