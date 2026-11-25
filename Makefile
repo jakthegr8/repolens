@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke
+.PHONY: help setup check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke smoke
 
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
 PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
@@ -51,3 +51,6 @@ web-test: ## Run the web tests
 
 eval-smoke: ## Validate the golden set and its fixtures
 	cd api && uv run --locked python -m repolens.evals smoke
+
+smoke: ## Build and start the whole stack, check it end to end, then tear it down
+	scripts/compose-smoke.sh
