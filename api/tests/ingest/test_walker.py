@@ -130,3 +130,15 @@ def test_crlf_lines_counted_like_git(tmp_path: Path) -> None:
 
     assert only.line_count == 2
     assert only.text == "a = 1\r\nb = 2\r\n"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "uv.lock", "poetry.lock"],
+)
+def test_lockfiles_skipped(tmp_path: Path, name: str) -> None:
+    (tmp_path / name).write_text("{}\n")
+
+    result = walk(tmp_path, secrets={}, max_file_bytes=CAP, max_files=10)
+
+    assert [(skip.path, skip.reason) for skip in result.skipped] == [(name, "lockfile")]
