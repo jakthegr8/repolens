@@ -1,7 +1,7 @@
 """The embedding seam: a deterministic fake, and local models pinned to exact revisions (design 7).
 
-The real-model tests use the smallest candidate, which `make models` fetches before the tests run, so they need
-no network.
+The real-model tests use the smallest candidate, which `make models` fetches before the tests run, so they
+need no network.
 """
 
 import math
@@ -109,7 +109,7 @@ def test_every_model_is_pinned_to_a_revision(bge: FastEmbedEmbedder) -> None:
 
 
 def test_missing_model_fails_offline(tmp_path: Path) -> None:
-    with pytest.raises(ModelMissing, match="python -m repolens.embeddings BAAI/bge-small-en-v1.5"):
+    with pytest.raises(ModelMissing, match=re.escape("python -m repolens.embeddings BAAI/bge-small-en-v1.5")):
         load_embedder(TEST_MODEL, cache_dir=tmp_path, offline=True)
 
 

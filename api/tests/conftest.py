@@ -63,7 +63,8 @@ def fresh_database_url() -> Iterator[str]:
 @dataclass(frozen=True)
 class FakeEmbedder:
     """A deterministic stand-in for an embedding model. Its tokenizer counts a token per word or punctuation
-    mark, plus a start and an end mark. Its vectors are hashed word counts, so texts sharing words are near."""
+    mark, plus a start and an end mark. Its vectors are hashed word counts, so texts that share words are
+    near each other."""
 
     max_tokens: int = 512
     dim: int = 64
