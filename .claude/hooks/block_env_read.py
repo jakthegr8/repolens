@@ -10,6 +10,8 @@ import re
 import sys
 
 # A .env file as a path token (.env, .env.local, api/.env.production) but not process.env.X or os.environ.
+# shortcut: a text match stops accidental reads, not a determined command (quoting tricks, globs such as
+# .en?, built names); if agents ever run untrusted commands, deny file access in the sandbox instead.
 ENV_FILE = re.compile(r"(?:^|(?<=[\s/'\"=<>:(]))\.env(?:\.[\w.-]+)?(?!\w)")
 ALLOWED = {".env.example"}
 
