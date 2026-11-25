@@ -1,9 +1,15 @@
-"""Shared fixtures: the API bound to the test database or to an address where nothing listens, and
-throwaway databases for tests that need a schema of their own."""
+"""Shared fixtures: the API bound to the test database or to an address where nothing listens, throwaway
+databases for tests that need a schema of their own, and the chunker's test doubles."""
 
+from __future__ import annotations
+
+import itertools
 import os
+import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import psycopg
 import pytest
@@ -12,7 +18,11 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from repolens.config import Settings
+from repolens.ingest.walker import line_count
 from repolens.main import create_app
+
+if TYPE_CHECKING:
+    from repolens.ingest.chunker import Chunk, TokenCounter
 
 TEST_DATABASE_URL = os.environ.get(
     "REPOLENS_TEST_DATABASE_URL", "postgresql://repolens:repolens@127.0.0.1:5433/repolens"
@@ -45,3 +55,38 @@ def fresh_database_url() -> Iterator[str]:
     yield make_conninfo(TEST_DATABASE_URL, dbname=name)
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
         admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@dataclass(frozen=True)
+class WordCounter:
+    """A stand-in tokenizer: one token per word or punctuation mark, plus a start and an end mark."""
+
+    max_tokens: int
+
+    def count_tokens(self, text: str) -> int:
+        return len(re.findall(r"\w+|[^\w\s]", text)) + 2
+
+
+def covers(text: str, chunks: Sequence[Chunk]) -> None:
+    """Contiguous chunks, no overlap, every line covered, and each chunk is exactly the file's lines."""
+    lines = text.split("\n")
+    file_lines = [line + "\n" for line in lines[:-1]] + ([lines[-1]] if lines[-1] else [])
+    assert chunks, "a non-empty file yields at least one chunk"
+    assert chunks[0].start_line == 1
+    assert chunks[-1].end_line == line_count(text)
+    for before, after in itertools.pairwise(chunks):
+        assert after.start_line == before.end_line + 1, f"gap or overlap at line {after.start_line}"
+    for chunk in chunks:
+        assert chunk.start_line <= chunk.end_line
+        assert chunk.text == "".join(file_lines[chunk.start_line - 1 : chunk.end_line])
+
+
+@pytest.fixture(scope="session")
+def make_counter() -> Callable[[int], TokenCounter]:
+    """Session-scoped, so Hypothesis tests can use it. Call it with the model's input limit in tokens."""
+    return WordCounter
+
+
+@pytest.fixture(scope="session")
+def assert_covers() -> Callable[[str, Sequence[Chunk]], None]:
+    return covers

@@ -1,0 +1,166 @@
+"""Chunks follow the syntax, carry a context header and fit the embedding model (spec: ingest)."""
+
+import logging
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import pytest
+from repolens.ingest.chunker import BUDGET, Chunk, LineTooLong, TokenCounter, chunk_file
+
+TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
+# Built with chr() so this file stays ASCII.
+HEADING_ARROW, BOM = chr(0x203A), chr(0xFEFF)  # the heading-path separator, a byte-order mark
+
+MakeCounter = Callable[[int], TokenCounter]
+AssertCovers = Callable[[str, Sequence[Chunk]], None]
+
+
+def chunk_fixture(path: str, counter: TokenCounter, budget: int = BUDGET) -> list[Chunk]:
+    return chunk_file(path, (TINY_SHOP / path).read_text(encoding="utf-8"), counter, budget=budget)
+
+
+def chunk_at(chunks: list[Chunk], line: int) -> Chunk:
+    return next(chunk for chunk in chunks if chunk.start_line <= line <= chunk.end_line)
+
+
+def non_whitespace(text: str) -> int:
+    return len("".join(text.split()))
+
+
+@pytest.mark.parametrize("budget", [BUDGET, 300])
+def test_chunks_never_span_two_parents(budget: int, make_counter: MakeCounter) -> None:
+    chunks = chunk_fixture("app/orders.py", make_counter(512), budget)
+    total_cents, get = chunk_at(chunks, 29), chunk_at(chunks, 43)
+
+    assert total_cents is not get
+    # Measured on 2026-11-26: the language pack's chunker put Order.summary and
+    # OrderRepository.__init__ in one chunk, under the parent Order.
+    assert chunk_at(chunks, 35) is not chunk_at(chunks, 40)
+    assert "Order" in (total_cents.parent, *total_cents.symbols)
+    assert "OrderRepository" in (get.parent, *get.symbols)
+
+
+def test_methods_keep_their_class(make_counter: MakeCounter) -> None:
+    # A budget small enough to split both classes into their methods.
+    chunks = chunk_fixture("app/orders.py", make_counter(512), budget=300)
+    total_cents, get = chunk_at(chunks, 29), chunk_at(chunks, 43)
+
+    assert (total_cents.kind, total_cents.parent) == ("method", "Order")
+    assert "total_cents" in total_cents.symbols
+    assert (get.kind, get.parent) == ("method", "OrderRepository")
+    assert "Parent: OrderRepository" in get.header
+
+
+def test_small_siblings_merge(make_counter: MakeCounter) -> None:
+    chunks = chunk_fixture("app/orders.py", make_counter(512), budget=300)
+
+    # The dataclass fields and the small method after them share one chunk within the class.
+    assert chunk_at(chunks, 21) is chunk_at(chunks, 26)
+    assert chunk_at(chunks, 26).parent == "Order"
+
+
+def test_comments_and_decorators_stay_with_their_definition(make_counter: MakeCounter) -> None:
+    orders = chunk_fixture("app/orders.py", make_counter(512), budget=300)
+    api = chunk_fixture("web/src/api.ts", make_counter(512), budget=300)
+
+    assert chunk_at(orders, 19) is chunk_at(orders, 20)  # @dataclass
+    assert chunk_at(orders, 65) is chunk_at(orders, 66)  # @staticmethod
+    assert chunk_at(api, 14) is chunk_at(api, 15)  # the doc comment above request()
+
+
+def test_typescript_definitions_are_named(make_counter: MakeCounter) -> None:
+    api = chunk_fixture("web/src/api.ts", make_counter(512), budget=300)
+    order_list = chunk_fixture("web/src/OrderList.tsx", make_counter(512), budget=150)
+
+    request = chunk_at(api, 15)
+    assert (request.kind, request.parent) == ("method", "ApiClient")
+    assert "request" in request.symbols
+    assert "OrderSummary" in chunk_at(api, 1).symbols
+    assert "formatCents" in chunk_at(order_list, 5).symbols  # an arrow function assigned to a constant
+    assert "Imports: react, ./api" in chunk_at(order_list, 5).header
+
+
+def test_oversized_function_split(make_counter: MakeCounter, assert_covers: AssertCovers) -> None:
+    body = "".join(f"    total += step_{i}(value) * {i}\n" for i in range(150))
+    text = f"def long_function(value):\n    total = 0\n{body}    return total\n"
+    # A model with a long input, so the size budget decides where the function is cut.
+    chunks = chunk_file("app/long.py", text, make_counter(8192))
+
+    assert len(chunks) > 1
+    assert [chunk.part for chunk in chunks] == list(range(1, len(chunks) + 1))
+    assert all(chunk.symbols == ("long_function",) and chunk.kind == "function" for chunk in chunks)
+    assert all(non_whitespace(chunk.text) <= BUDGET for chunk in chunks)
+    assert all(f"Part: {chunk.part}" in chunk.header for chunk in chunks)
+    assert_covers(text, chunks)
+
+
+def test_unparsable_file_falls_back(
+    make_counter: MakeCounter, assert_covers: AssertCovers, caplog: pytest.LogCaptureFixture
+) -> None:
+    text = "def broken(:\n" + "    value = compute(value)\n" * 200
+
+    with caplog.at_level(logging.WARNING, logger="repolens.ingest.chunker"):
+        chunks = chunk_file("app/broken.py", text, make_counter(512))
+
+    assert len(chunks) > 1
+    assert {chunk.kind for chunk in chunks} == {"window"}
+    assert_covers(text, chunks)
+    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
+    assert [record.__dict__["fields"]["path"] for record in warnings] == ["app/broken.py"]
+
+
+def test_header_names_path_symbol_and_imports(make_counter: MakeCounter) -> None:
+    chunks = chunk_fixture("app/auth.py", make_counter(512))
+    verify = next(chunk for chunk in chunks if "verify_token" in chunk.symbols)
+
+    assert verify.kind == "function"
+    assert verify.header.startswith("File: app/auth.py\n")
+    assert "function verify_token" in verify.header
+    imports = next(line for line in verify.header.splitlines() if line.startswith("Imports: "))
+    assert "hmac" in imports.removeprefix("Imports: ").split(", ")
+    assert verify.document == f"{verify.header}\n\n{verify.text}"
+
+
+def test_markdown_header_has_heading_path(make_counter: MakeCounter) -> None:
+    chunks = chunk_fixture("README.md", make_counter(512))
+    run = chunk_at(chunks, 9)  # the install command
+
+    assert f"Section: Tiny Shop {HEADING_ARROW} Run" in run.header
+    assert (run.kind, run.symbols, run.parent) == ("section", ("Run",), "Tiny Shop")
+    assert chunk_at(chunks, 3) is not run
+
+
+def test_markdown_ignores_headings_inside_code_fences(make_counter: MakeCounter) -> None:
+    text = "# Setup\n\n```bash\n# not a heading\nmake setup\n```\n\n## Next\n\nMore.\n"
+    chunks = chunk_file("docs/setup.md", text, make_counter(512))
+
+    assert [(chunk.start_line, chunk.symbols) for chunk in chunks] == [(1, ("Setup",)), (8, ("Next",))]
+
+
+def test_chunks_fit_the_embedder(make_counter: MakeCounter, assert_covers: AssertCovers) -> None:
+    counter = make_counter(64)
+    body = "".join(f"    total = total + weights[{i}] * values[{i}]\n" for i in range(38))
+    text = f"def weighted_total(weights, values):\n    total = 0\n{body}"  # 40 lines
+    chunks = chunk_file("app/weights.py", text, counter)
+
+    assert len(chunks) > 1
+    assert all(counter.count_tokens(chunk.document) <= 64 for chunk in chunks)
+    assert_covers(text, chunks)
+
+
+def test_line_too_long_is_refused(make_counter: MakeCounter) -> None:
+    text = "const ok = 1;\nconst blob = '" + "ab " * 200 + "';\n"
+
+    with pytest.raises(LineTooLong) as refused:
+        chunk_file("web/blob.js", text, make_counter(64))
+
+    assert refused.value.line == 2
+
+
+def test_first_chunk_allows_a_byte_order_mark(make_counter: MakeCounter) -> None:
+    text = f"{BOM}import os\n\n\ndef run():\n    return os.getcwd()\n"
+    chunks = chunk_file("app/run.py", text, make_counter(512))
+
+    assert chunks[0].text.startswith(BOM)
+    assert all(chunk.flags == () for chunk in chunks)
+    assert "Imports: os" in chunks[0].header
