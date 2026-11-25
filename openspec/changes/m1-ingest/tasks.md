@@ -51,8 +51,8 @@ Each numbered group lands as one pull request.
 
 ## 6. Embeddings (PR `feat/ingest-embeddings`)
 
-- [ ] 6.1 Write the failing tests first: the seam contract, the fake's determinism, its configurable `max_tokens` and batching, and queries embedded by the same model with its query prefix. verify: they fail before 6.2.
-- [ ] 6.2 Implement the fastembed embedder, with token counting by the model's own tokenizer. Load all three candidates, and record each one's effective input limit. verify: the embedding tests pass, and each limit is written in the PR.
+- [x] 6.1 Write the failing tests first: the seam contract, the fake's determinism, its configurable `max_tokens` and batching, and queries embedded by the same model with its query prefix. verify: they fail before 6.2.
+- [x] 6.2 Implement the fastembed embedder, with token counting by the model's own tokenizer. Load all three candidates, and record each one's effective input limit. verify: the embedding tests pass, and each limit is written in the PR.
 
 ## 7. Pipeline, search, API and CLI (PR `feat/ingest-pipeline`)
 
@@ -197,3 +197,10 @@ Each numbered group lands as one pull request.
   - The imports line is cut to size by binary search.
   - The design no longer cites a line count for the chunker, or demo-repository results that are not committed.
   - Accepted: a section that holds only its heading joins the next one under that section's heading path.
+- 2026-11-26, group 6 built:
+  - fastembed adds no prefixes and fetches the newest revision of a model, so RepoLens adds each model card's
+    prefixes and pins every model to a commit (design 7).
+  - `make models` fetches the test model (bge-small) into `.tools/models`. The API tests load it offline, and
+    CI caches the folder, keyed on the file holding the pins.
+  - The fake embedder replaces the chunker tests' word counter, with the same counting, so one double serves
+    the chunker, the seam tests and the pipeline tests to come.
