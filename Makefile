@@ -15,7 +15,8 @@ test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already run
 	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
 		-e POSTGRES_USER=repolens -e POSTGRES_PASSWORD=repolens -e POSTGRES_DB=repolens $(PGVECTOR_IMAGE) >/dev/null
 	@# The image's init phase runs a socket-only server first, so wait for TCP, not just the socket.
-	@until docker exec $(TEST_DB) pg_isready -h 127.0.0.1 -U repolens -d repolens -q; do sleep 0.5; done
+	@for _ in $$(seq 120); do docker exec $(TEST_DB) pg_isready -h 127.0.0.1 -U repolens -d repolens -q && exit 0; \
+		sleep 0.5; done; echo "test database not ready after 60 s" >&2; exit 1
 
 api-lint: ## Lint and format-check the API
 	cd api && uv run --locked ruff check && uv run --locked ruff format --check
