@@ -1,4 +1,7 @@
-"""RepoLens's own repository carries no hidden characters (Trojan Source class), using its own detector."""
+"""RepoLens's own repository carries no hidden characters (Trojan Source class), using its own detector.
+
+Covers every tracked text file, decoded as UTF-8, the repository's encoding. Binary files are skipped.
+"""
 
 import subprocess
 from pathlib import Path
@@ -8,22 +11,25 @@ from repolens.guardrails.flags import HIDDEN_CHARACTERS, flags_for
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
-def tracked_text_files() -> list[Path]:
+def tracked_text() -> dict[str, str]:
     listing = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "ls-files", "-z"], check=True, capture_output=True
     ).stdout.split(b"\0")
-    files = [REPO_ROOT / name.decode() for name in listing if name]
-    return [path for path in files if path.is_file() and b"\0" not in path.read_bytes()[:8192]]
+    texts: dict[str, str] = {}
+    for name in filter(None, listing):
+        path = REPO_ROOT / name.decode()
+        if not path.is_file():  # listed by git but not on disk, such as a deletion not yet committed
+            continue
+        data = path.read_bytes()
+        if b"\0" not in data[:8192]:
+            texts[name.decode()] = data.decode("utf-8")
+    return texts
 
 
 def test_tracked_files_have_no_hidden_characters() -> None:
-    files = tracked_text_files()
-    assert len(files) > 50
+    texts = tracked_text()
+    assert len(texts) > 50
 
-    hidden = [
-        str(path.relative_to(REPO_ROOT))
-        for path in files
-        if HIDDEN_CHARACTERS in flags_for(path.read_text(errors="replace"), starts_file=True)
-    ]
+    hidden = [name for name, text in texts.items() if HIDDEN_CHARACTERS in flags_for(text, starts_file=True)]
 
     assert hidden == []
