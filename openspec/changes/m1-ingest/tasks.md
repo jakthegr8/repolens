@@ -165,3 +165,9 @@ Each numbered group lands as one pull request.
   - CRLF line counts are tested. Bare-CR files count as one line, as in git, and the code says so.
   - Accepted: a planted binary that prints the pinned version would skip the download check. It is a
     local tool on a trusted machine.
+- 2026-11-26, group 4 built:
+  - `flags_for` covers both flag kinds. The test `test_flags_reach_search_and_report` needs the pipeline, so
+    it lands with group 7.
+  - Found while building: escaped invisible characters were written into a test file as raw characters, a
+    small Trojan Source of our own. Tests and module now build those characters with `chr()`. A new hygiene
+    test (`tests/tooling/test_repository_hygiene.py`) runs RepoLens's own detector over every tracked file.
