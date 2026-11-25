@@ -1,17 +1,21 @@
 """Shared fixtures: the API bound to the test database or to an address where nothing listens, throwaway
-databases for tests that need a schema of their own, and a fake embedding model."""
+databases, a copy of the tiny-shop fixture to ingest, and the embedding models the tests use."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import itertools
 import math
 import os
 import re
+import shutil
+import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import psycopg
 import pytest
@@ -22,10 +26,15 @@ from psycopg.conninfo import make_conninfo
 from repolens.config import Settings
 from repolens.ingest.walker import line_count
 from repolens.main import create_app
+from repolens.migrate import migrate
 
 if TYPE_CHECKING:
-    from repolens.embeddings import Embedder
+    from repolens.embeddings import Embedder, FastEmbedEmbedder
     from repolens.ingest.chunker import Chunk, TokenCounter
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TINY_SHOP = REPO_ROOT / "evals" / "fixtures" / "tiny-shop"
+TEST_MODEL = "BAAI/bge-small-en-v1.5"  # the smallest candidate, which `make models` fetches before the tests
 
 TEST_DATABASE_URL = os.environ.get(
     "REPOLENS_TEST_DATABASE_URL", "postgresql://repolens:repolens@127.0.0.1:5433/repolens"
@@ -49,15 +58,57 @@ def client_without_db() -> Iterator[TestClient]:
     yield from _client(Settings(database_url=UNREACHABLE_DATABASE_URL, db_check_timeout_s=0.5))
 
 
-@pytest.fixture
-def fresh_database_url() -> Iterator[str]:
-    """An empty database of its own on the test server, dropped afterwards."""
+@contextlib.contextmanager
+def _throwaway_database() -> Iterator[str]:
     name = f"repolens_test_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-    yield make_conninfo(TEST_DATABASE_URL, dbname=name)
-    with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
-        admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+    try:
+        yield make_conninfo(TEST_DATABASE_URL, dbname=name)
+    finally:
+        with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
+            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture
+def fresh_database_url() -> Iterator[str]:
+    """An empty database of its own on the test server, dropped afterwards."""
+    with _throwaway_database() as url:
+        yield url
+
+
+@pytest.fixture
+def database_url(fresh_database_url: str) -> str:
+    """A throwaway database with every migration applied."""
+    migrate(fresh_database_url)
+    return fresh_database_url
+
+
+@pytest.fixture(scope="module")
+def module_database_url() -> Iterator[str]:
+    """A migrated throwaway database that one test module shares."""
+    with _throwaway_database() as url:
+        migrate(url)
+        yield url
+
+
+@pytest.fixture
+def sources(tmp_path: Path) -> Path:
+    """A sources root holding a copy of the tiny-shop fixture, which a test may change."""
+    root = tmp_path / "sources"
+    shutil.copytree(TINY_SHOP, root / "tiny-shop")
+    return root
+
+
+@pytest.fixture
+def make_api() -> Iterator[Callable[..., TestClient]]:
+    """Start an API client from settings and any other `create_app` arguments. All are closed afterwards."""
+    with contextlib.ExitStack() as stack:
+
+        def start(settings: Settings, **options: Any) -> TestClient:
+            return stack.enter_context(TestClient(create_app(settings, **options)))
+
+        yield start
 
 
 @dataclass(frozen=True)
@@ -108,8 +159,40 @@ def make_counter() -> Callable[[int], TokenCounter]:
 
 
 @pytest.fixture(scope="session")
+def settle() -> Callable[[TestClient], dict[str, Any]]:
+    """Poll `GET /repos/current` until no ingest is running, then return the report."""
+
+    def wait(client: TestClient, timeout_s: float = 60) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            response = client.get("/repos/current")
+            if response.status_code == 200:
+                report: dict[str, Any] = response.json()
+                if report["last_attempt"] is None or report["last_attempt"]["status"] != "indexing":
+                    return report
+            time.sleep(0.05)
+        raise AssertionError(f"the ingest was still running after {timeout_s}s")
+
+    return wait
+
+
+@pytest.fixture(scope="session")
 def fake_embedder() -> Embedder:
     return FakeEmbedder()
+
+
+@pytest.fixture(scope="session")
+def make_embedder() -> Callable[[int], Embedder]:
+    """A fake embedder with the given input limit in tokens."""
+    return lambda max_tokens: FakeEmbedder(max_tokens=max_tokens)
+
+
+@pytest.fixture(scope="session")
+def bge() -> FastEmbedEmbedder:
+    """The real test model, loaded once and offline."""
+    from repolens.embeddings import load_embedder  # here, so collecting the tests never loads fastembed
+
+    return load_embedder(TEST_MODEL, offline=True)
 
 
 @pytest.fixture(scope="session")

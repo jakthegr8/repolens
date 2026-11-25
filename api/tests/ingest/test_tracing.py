@@ -1,0 +1,86 @@
+"""Ingest phases are traced, and telemetry never carries file content or query text (spec: observability)."""
+
+import json
+import logging
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from repolens.config import Settings
+from repolens.embeddings import Embedder
+from repolens.ingest import pipeline
+from repolens.ingest.secrets import GitleaksScanner
+
+TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
+PHASES = ["ingest.fetch", "ingest.scan", "ingest.walk", "ingest.chunk", "ingest.embed", "ingest.store"]
+DISTINCTIVE_QUERY = "zebra-quartz-7411 password hashing"
+
+
+def recording() -> tuple[TracerProvider, InMemorySpanExporter]:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return provider, exporter
+
+
+def test_ingest_phases_traced(database_url: str, sources: Path, fake_embedder: Embedder) -> None:
+    provider, exporter = recording()
+    settings = Settings(database_url=database_url, sources_root=sources)
+
+    pipeline.ingest(
+        settings,
+        "tiny-shop",
+        embedder=fake_embedder,
+        scanner=GitleaksScanner(),
+        tracer=provider.get_tracer("test"),
+    )
+
+    spans = {span.name: span for span in exporter.get_finished_spans()}
+    assert [name for name in spans if name.startswith("ingest.")] == PHASES
+    parent = spans["ingest"].context
+    assert all(
+        spans[name].parent is not None and spans[name].parent.span_id == parent.span_id for name in PHASES
+    )
+    walk, chunk = spans["ingest.walk"].attributes or {}, spans["ingest.chunk"].attributes or {}
+    assert (walk["files"], walk["skipped"]) == (10, 0)
+    assert isinstance(chunk["chunks"], int)
+    assert chunk["chunks"] >= 10
+
+
+def test_no_content_in_telemetry(
+    make_api: Callable[..., TestClient],
+    settle: Callable[[TestClient], dict[str, Any]],
+    database_url: str,
+    sources: Path,
+    fake_embedder: Embedder,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    provider, exporter = recording()
+    settings = Settings(database_url=database_url, sources_root=sources)
+
+    with caplog.at_level(logging.DEBUG):
+        api = make_api(settings, embedder=fake_embedder, scanner=GitleaksScanner(), tracer_provider=provider)
+        api.post("/repos", json={"source": "tiny-shop"})
+        settle(api)
+        assert api.post("/search", json={"q": DISTINCTIVE_QUERY}).status_code == 200
+
+    spans = exporter.get_finished_spans()
+    assert any(span.name == "ingest" for span in spans)
+    captured = [record.getMessage() for record in caplog.records]
+    captured += [json.dumps(record.__dict__.get("fields", {}), default=str) for record in caplog.records]
+    captured += [f"{span.name} {json.dumps(dict(span.attributes or {}), default=str)}" for span in spans]
+    fixture_lines = {
+        line.strip()
+        for path in TINY_SHOP.rglob("*")
+        if path.is_file()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if len(line.strip()) >= 20
+    }
+    assert [value for value in captured if DISTINCTIVE_QUERY in value] == []
+    assert sorted(line for line in fixture_lines if any(line in value for value in captured)) == []
