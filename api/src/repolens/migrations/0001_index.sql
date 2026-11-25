@@ -13,21 +13,21 @@ CREATE TABLE repos (
     phase text,
     error text,
     embedder text NOT NULL,
-    dim integer NOT NULL,
     chunker_version text NOT NULL,
     counts jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     finished_at timestamptz
 );
 
--- At most one ingest runs at a time: the database itself refuses a second row in 'indexing'.
+-- At most one ingest runs at a time, and at most one index serves: the database itself refuses a second
+-- row in either state. A swap deletes the old ready row before marking the new one ready, in one transaction.
 CREATE UNIQUE INDEX repos_one_indexing ON repos (status) WHERE status = 'indexing';
+CREATE UNIQUE INDEX repos_one_ready ON repos (status) WHERE status = 'ready';
 
 CREATE TABLE files (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     repo_id bigint NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
     path text NOT NULL,
-    language text,
     content text NOT NULL,
     line_count integer NOT NULL,
     sha256 text NOT NULL,
@@ -61,4 +61,5 @@ CREATE TABLE chunks (
 );
 
 CREATE INDEX chunks_repo ON chunks (repo_id);
+CREATE INDEX chunks_file ON chunks (file_id);
 CREATE INDEX chunks_search ON chunks USING gin (search);
