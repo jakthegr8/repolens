@@ -67,3 +67,6 @@ Each numbered group lands as one pull request.
     check), then "API degraded: database unavailable".
   - After the DB restarted, `/health` returned 200 within about 2 s.
   - Screenshots were taken in the pane and not saved to the repository.
+- 2026-11-26, landed. Each group merged by pull request, and every CI job passed on GitHub before its merge:
+  #1 foundation, #2 API, #3 web, #4 golden set, #5 local stack. The jobs were spec, secrets, api, web,
+  eval-smoke and compose-smoke.
