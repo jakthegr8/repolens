@@ -4,49 +4,99 @@ Each numbered group lands as one pull request.
 
 ## 1. Decisions and schema (PR `feat/ingest-schema`)
 
-- [ ] 1.1 Write ADR-0002 (AST chunking) and ADR-0003 (pgvector, exact search and full-text search), with links to the cAST paper and to pgvector's index guidance. verify: each ADR lists options, the choice, the reasons and what would change it.
+- [ ] 1.1 Write ADR-0002 (AST chunking, fitted to the embedder) and ADR-0003 (pgvector with exact search, OR-mode full-text search, RRF), with their source links. verify: each ADR lists the options, the choice, the reasons and what would change it.
 - [ ] 1.2 Write the failing tests first: migrations apply to an empty database, a re-run changes nothing, and two concurrent runs do not collide. verify: `api/tests/db/test_migrations.py` fails before 1.3.
-- [ ] 1.3 Add the migration runner, migration `0001_index.sql` (repos, files, skipped_files, chunks, the one-ingest-at-a-time index) and the image entrypoint that migrates before serving. verify: `make api-test` passes and `make smoke` passes.
+- [ ] 1.3 Add the migration runner and migration `0001_index.sql`: repos with permalink fields and `counts`, files, skipped_files, and chunks with flags and a GIN index on `search`. Add the one-ingest-at-a-time index, the new settings, and the image entrypoint that migrates before serving. verify: `make api-test` and `make smoke` pass, and the built wheel contains the `.sql` files.
 
 ## 2. Sources (PR `feat/ingest-sources`)
 
-- [ ] 2.1 Write the failing tests first in `api/tests/ingest/test_sources.py`: accepted and rejected URL tables, the local root including symlink escapes, and clone timeout through an injected runner. verify: they fail before 2.2.
-- [ ] 2.2 Implement URL validation, the bounded shallow clone that records the commit SHA, and local-root resolution. verify: the source tests pass, with no network.
+- [ ] 2.1 Write the failing tests first in `api/tests/ingest/test_sources.py`:
+  - URL tables of accepted and rejected sources;
+  - the local root, including symlink escapes;
+  - clone timeout, and a clone stopped at its size cap, both through an injected runner;
+  - permalinks for GitHub sources and none for local ones.
+
+  verify: they fail before 2.2.
+- [ ] 2.2 Implement URL validation, the bounded shallow clone with its size watcher (records owner, repository and commit SHA), local-root resolution, and permalink building. verify: the source tests pass, with no network.
 
 ## 3. Walker and secret scan (PR `feat/ingest-walker`)
 
-- [ ] 3.1 Add the `mixed` test tree, with one file per skip reason. Write the failing tests first: skip reasons, environment files never opened (open watched), and secret hits that log path and rule only. verify: they fail before 3.2.
-- [ ] 3.2 Implement the walker, the binary and UTF-8 checks and the secret rules. verify: the walker and secret tests pass.
+- [ ] 3.1 Add the `mixed` test tree, one file per skip reason. Write the failing tests first:
+  - skip reasons, and the file-count cap;
+  - environment files never opened (open watched);
+  - a scanner finding skips the file and its content never appears;
+  - a missing or failing scanner fails the ingest;
+  - the scanner is called with RepoLens's config, inline allows ignored, and its own ignore path.
 
-## 4. Chunker (PR `feat/ingest-chunker`)
+  verify: they fail before 3.2.
+- [ ] 3.2 Implement the walker, the binary, UTF-8 and empty checks, and the gitleaks scanner behind an interface. Ship the config and the empty ignore file in the package. verify: the walker and secret tests pass.
+- [ ] 3.3 Add `make tools` (gitleaks at the Makefile's single `GITLEAKS_VERSION`, checksum-verified, into `.tools/bin`), and the same pinned install in CI. verify: `make tools` is idempotent, and CI runs the binary.
 
-- [ ] 4.1 Write the failing tests first: methods keep their class, chunks never span two parents, oversized functions split, the unparsable-file fallback, the header contents, and the coverage invariant over the fixtures and `api/src`. verify: they fail before 4.2.
-- [ ] 4.2 Implement the chunker for Python, TS, TSX and JS, the markdown split, line windows and headers. verify: the chunker and invariant tests pass.
+## 4. Guardrail flags (PR `feat/ingest-flags`)
 
-## 5. Embeddings (PR `feat/ingest-embeddings`)
+- [ ] 4.1 Write the failing tests first: bidirectional override, tag characters, joiners not flagged, the override phrase, ordinary code unflagged (`api/src` and tiny-shop), and flags reaching search and the report. verify: `api/tests/guardrails/test_flags.py` fails before 4.2.
+- [ ] 4.2 Implement the character-class and expression scanners. The module documents each expression's purpose, with no literal example phrases. verify: the flag tests pass, with no flags on ordinary code.
 
-- [ ] 5.1 Write the failing tests first: the embedder seam contract, shape and determinism of the fake, batching, and query embedding with the same model. verify: they fail before 5.2.
-- [ ] 5.2 Implement the fastembed embedder. Measure both candidate models on tiny-shop: hit@5 per mode, ingest time and image size. Record the numbers and the choice in ADR-0005. verify: the embedding tests pass, and ADR-0005 shows the measured table.
+## 5. Chunker (PR `feat/ingest-chunker`)
 
-## 6. Pipeline, API and CLI (PR `feat/ingest-pipeline`)
+- [ ] 5.1 Write the failing tests first:
+  - methods keep their class, and chunks never span two parents;
+  - oversized functions split, and the unparsable-file fallback works;
+  - code and Markdown headers are right;
+  - chunks fit the embedder;
+  - coverage holds on real files and on Hypothesis-generated Python and TypeScript.
 
-- [ ] 6.1 Write the failing tests first:
-  - progress reporting, and 409 on a concurrent ingest;
-  - re-ingest replaces the index, and a failed ingest keeps the previous one;
-  - search results, embedder mismatch, missing index, invalid parameters, and HTTP and CLI agreement;
-  - phase spans, and no content in telemetry.
+  verify: they fail before 5.2.
+- [ ] 5.2 Implement the chunker for Python, TS, TSX and JS, the Markdown heading split with paths, line windows, trailing-gap handling, and token fitting. verify: the chunker and invariant tests pass.
 
-  verify: they fail before 6.2.
-- [ ] 6.2 Implement the pipeline, `POST /repos`, `GET /repos/current`, `GET /search`, the `repolens` CLI and the ingest spans. Mark interrupted ingests failed at startup. verify: all API tests pass.
+## 6. Embeddings (PR `feat/ingest-embeddings`)
 
-## 7. Eval gate and stack (PR `feat/ingest-eval-gate`)
+- [ ] 6.1 Write the failing tests first: the seam contract, the fake's determinism, its configurable `max_tokens` and batching, and queries embedded by the same model with its query prefix. verify: they fail before 6.2.
+- [ ] 6.2 Implement the fastembed embedder, with token counting by the model's own tokenizer. Load all three candidates, and record each one's effective input limit. verify: the embedding tests pass, and each limit is written in the PR.
 
-- [ ] 7.1 Write the failing tests first: the smoke reports hit@5 per mode, and fails below a threshold. verify: they fail before 7.2.
-- [ ] 7.2 Extend `python -m repolens.evals smoke` to ingest the fixtures and gate on `evals/thresholds.yaml`, with thresholds set just under the measured values. Give the eval-smoke CI job a database and a model cache. verify: `make eval-smoke` passes locally and in CI, and the measured values are written in the PR.
-- [ ] 7.3 Make these changes to the stack:
-  - bake git, the model and the grammars into the API image;
-  - mount `/sources` read-only;
-  - extend the compose smoke to cover ingesting `/sources`, a failed write, and the offline embedder check.
+## 7. Pipeline, search, API and CLI (PR `feat/ingest-pipeline`)
+
+- [ ] 7.1 Write the failing tests first:
+  - progress, the report with `last_attempt` after a failed re-ingest, 409 on a concurrent ingest, and interrupted recovery;
+  - re-ingest replaces the index, a failed ingest keeps the previous one, and ingesting RepoLens's own tree works;
+  - dense, OR-mode full-text, RRF fusion and tie order;
+  - `POST /search` results, embedder mismatch, missing index, invalid fields, HTTP and CLI agreement;
+  - phase spans, and no content or query text in telemetry (distinctive query).
+
+  verify: they fail before 7.2.
+- [ ] 7.2 Implement the pipeline, the three search modes, `POST /repos`, `GET /repos/current`, `POST /search`, the `repolens ingest` and `repolens search` commands, and the ingest spans. verify: all API tests pass.
+
+## 8. Evals (PR `test/retrieval-evals`)
+
+- [ ] 8.1 An agent that has never read RepoLens's retrieval code writes about 12 retrieval cases over the demo repository, pinned to a full commit SHA, from that repository's own code. verify: every expected file exists at the pinned SHA, and the cases are listed for review in the PR.
+- [ ] 8.2 Write the failing tests first:
+  - pinned GitHub targets accepted, and unpinned ones rejected;
+  - a missing file at the pinned commit stops a full run (local bare repository, no network);
+  - metrics on known ranks and on missed cases;
+  - the table generated from results, and a stale table detected;
+  - smoke metrics per mode, a threshold breach, and stale thresholds.
+
+  verify: they fail before 8.3.
+- [ ] 8.3 Implement the following:
+  - the metrics;
+  - `make eval-retrieval`, writing results JSON for 3 modes and 3 embedders;
+  - `python -m repolens.evals report` and its `--check`;
+  - the smoke gate, with thresholds tied to the golden-set hash.
+
+  Make `make eval-smoke` depend on `make test-db`. Give the CI eval-smoke job the model cache, and add a `report --check` step. verify: the eval tests pass, the generated table is committed, and CI runs both steps.
+- [ ] 8.4 Choose the default embedder from the measured table, and record it in ADR-0005. Set the thresholds just under the measured fixture values. verify: ADR-0005 cites `evals/results/retrieval.json`, and `make eval-smoke` passes locally and in CI.
+
+## 9. Local stack (PR `build/ingest-stack`)
+
+- [ ] 9.1 Make these changes to the stack:
+  - bake git, gitleaks, the chosen model and the grammars into the API image, with offline loader settings;
+  - mount `/sources` read-only from `REPOLENS_SOURCES`.
+
+  Extend the compose smoke:
+  - point `REPOLENS_SOURCES` at a temporary tiny-shop copy with a run-time token, a hostile `.gitleaks.toml` and an inline allow comment;
+  - ingest `/sources` and check the token's file was skipped;
+  - prove that writes to `/sources` fail;
+  - run the `--network none` offline check.
 
   verify: `make smoke` passes locally and in CI.
 
@@ -55,3 +105,26 @@ Each numbered group lands as one pull request.
 - Archive this change once every group is merged and the milestone review is done.
 
 ## Notes
+
+- 2026-11-26, revised before implementation at the maintainer's request: "the best approach". What changed:
+  - Hybrid RRF and OR-mode full-text search moved here from the next change.
+  - gitleaks replaced hand-written secret rules.
+  - Ingest-time flags were added for hidden characters and text addressed to AI.
+  - Chunks must fit the embedder's tokenizer.
+  - The coverage invariant gained property tests.
+  - The embedder is chosen on the demo repository, using a golden set from an independent agent.
+  - Results JSON and a generated table were added, and thresholds are tied to the golden-set hash.
+- 2026-11-26, review of that revision by the reviewer agent. What changed:
+  - Golden-set validation is now a MODIFIED requirement, so the GitHub-target exception does not contradict
+    the foundation spec.
+  - Search is `POST`, so queries stay out of URLs and spans.
+  - gitleaks runs with pinned rules and ignores in-repository suppression. Measured: a hostile
+    `.gitleaks.toml` hid every finding from a default scan.
+  - The clone size cap is enforced while downloading.
+  - A file-count cap scenario was added.
+  - The report is defined as `GET /repos/current`, and gains `last_attempt`.
+  - Zero-width joiners are no longer flagged.
+  - The flag expressions hold no example phrases.
+  - The telemetry test uses a distinctive query, and only substantial fixture lines.
+  - The settings now have names.
+  - The CI eval-smoke wiring is back in task 8.3.

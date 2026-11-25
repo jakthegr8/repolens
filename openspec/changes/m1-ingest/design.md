@@ -3,152 +3,256 @@
 ## Context
 
 `m0-foundation` gives an API with a database pool, JSON logs, tracing, a golden set over the tiny-shop fixture
-and a compose stack. See proposal.md (Why). Retrieval quality must be measurable without any API key, because
-CI and a fresh clone have none.
+and a compose stack. See proposal.md (Why). Retrieval quality must be measurable with no API key, because CI and
+a fresh clone have none. It must also be measured on real code, not only on a hand-written fixture.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
 - A cited chunk always points at real, exact lines. This is what the coverage invariant guarantees.
-- Every decision in the pipeline is visible in its output: skip reasons, chunk metadata, versions.
-- Retrieval is measured keyless on every CI run.
+- Repository content is handled as untrusted from the moment it is read, by RepoLens and by its tools.
+- Every retrieval number in the docs comes from a committed results file.
 
 **Non-Goals:**
 
-- Fusion, reranking, hosted embeddings.
+- Hosted embeddings and reranking.
 - Throughput tuning beyond one mid-size repository.
+
+## Settings
+
+| Variable | Default | Used by |
+|---|---|---|
+| `REPOLENS_SOURCES_ROOT` | `/sources` | the only local root accepted (tests point it at a temporary folder) |
+| `REPOLENS_EMBEDDER` | the model chosen in task 8.4 | embedder seam; must match the index |
+| `REPOLENS_MAX_FILE_BYTES` | 1,048,576 | walker size cap |
+| `REPOLENS_MAX_FILES` | 20,000 | file-count cap |
+| `REPOLENS_CLONE_TIMEOUT_S` | 120 | clone time cap |
+| `REPOLENS_CLONE_MAX_BYTES` | 524,288,000 | clone size cap, enforced while downloading |
+| `REPOLENS_GITLEAKS_BIN` | `gitleaks` | scanner binary |
+
+`REPOLENS_SOURCES` is the compose-level host folder that gets mounted at `/sources`. It is not an API setting.
 
 ## Decisions
 
-### 1. Fetch with the git CLI: shallow, no tags, no submodules, capped
+### 1. Fetch with the git CLI: shallow, no tags, no submodules, capped while downloading
 
-The command is `git clone --depth 1 --single-branch --no-tags`. It runs with `GIT_TERMINAL_PROMPT=0`, and
-with `-c protocol.allow=never -c protocol.https.allow=always` so a redirect cannot switch protocol. The clone
-has a 120 s timeout, and its size on disk is checked against the cap afterwards. The URL is validated by one
-anchored pattern before any network call. A local source must resolve under `/sources`.
+The command is `git clone --depth 1 --single-branch --no-tags`. It runs with `GIT_TERMINAL_PROMPT=0`, and with
+`-c protocol.allow=never -c protocol.https.allow=always`.
 
-- Rejected: the GitHub tarball API. It needs another call for the commit SHA, and it is rate-limited without a
-  token.
-- Rejected: GitPython or dulwich. Both are another dependency, wrapping the same git.
+Two caps apply while the clone runs:
+- **Time:** the process is killed after 120 s.
+- **Size:** a watcher measures the checkout every half second, and kills the process once it passes the cap.
+  git has no size limit of its own, and a check after the clone would bound nothing.
+
+The URL is validated by one anchored pattern before any network call. For GitHub sources, the owner,
+repository and commit SHA are stored, so any citation can become a permalink at that exact commit.
+
+- Rejected: the GitHub tarball API. It needs another call for the SHA, and it is rate-limited without a token.
+- Rejected: GitPython or dulwich. Another dependency, wrapping the same git.
 
 ### 2. Walk without following links; decide skips by name before opening
 
 The walk uses `os.walk(followlinks=False)`, and symlinked files are skipped. Skips decided by name come first:
-vendored and build folders, lockfiles, environment files. Then size. Binary detection (a NUL byte in the
-first 8 KB) and the UTF-8 check open the file only after those pass. `.env.example`, `.env.sample` and
-`.env.template` are indexed because they document configuration, and they still pass the secret scan.
+vendored and build folders, lockfiles, environment files. Size comes next. Only then are files opened, for
+binary detection (a NUL byte in the first 8 KB), the UTF-8 check and the empty check. `.env.example`,
+`.env.sample` and `.env.template` are indexed, because they document configuration.
 
-- Rejected: honouring the indexed repo's `.gitignore`. It is rarely needed for committed files, and it adds a
-  parser.
+If the kept files exceed `REPOLENS_MAX_FILES`, the ingest fails rather than indexing a subset.
 
-### 3. Secret scan: a short rule set of high-signal token formats
+### 3. Secrets: gitleaks with RepoLens's own rules, failing closed
 
-The rules are private-key headers, AWS access key ids, GitHub, Slack, Stripe and Google API tokens, and a
-generic `key|secret|token|password = "<16+ chars>"` rule gated on entropy. A hit skips the whole file and logs
-only the path and the rule.
+The scan runs once per ingest:
 
-- Rejected: running gitleaks inside the API. That puts a second binary in the image and in CI, and a
-  subprocess on every ingest. The README names it as the production upgrade.
+```
+gitleaks dir <tree> --config <repolens rules> --ignore-gitleaks-allow --gitleaks-ignore-path <repolens empty ignore file>
+    --report-format json --report-path - --redact --no-banner --exit-code 0
+```
 
-### 4. An own chunker over tree-sitter, cAST-style
+Files with findings are skipped with the rule id, and the finding text is never read back.
 
-The size metric is non-whitespace characters, with a budget of 1,500. The algorithm:
+The three pinning flags matter. Measured on 2026-11-26: with a repository-supplied `.gitleaks.toml` that
+allow-lists every path, a default scan reported **nothing**. With RepoLens's own config and
+`--ignore-gitleaks-allow`, both planted tokens were found, including the one carrying an inline allow comment.
+A hostile repository must not be able to switch the scanner off.
+
+A missing binary or a scanner error fails the ingest. There is no switch to skip the scan. One
+`GITLEAKS_VERSION` in the Makefile pins the binary in three places: the API image (copied from the official
+image), CI (release tarball, checksum verified), and local runs (`make tools`, into `.tools/bin`). Unit tests
+inject a fake scanner and assert the flags it is called with. The compose smoke proves the real binary end to
+end.
+
+- Rejected: hand-written token patterns. They cover far fewer formats, and they would be a second rule set
+  beside the one that guards this repository.
+- Rejected: detect-secrets. Same objection: a second rule set and a second allowlist.
+- Rejected: a setting that turns the scan off. A switch that disables a control will be left on somewhere.
+
+### 4. Flag hostile content; never drop it
+
+There are two kinds of flag:
+- **`hidden_characters`:** bidirectional controls, the zero-width space and word joiner, a byte-order mark
+  after the first character, and Unicode tag characters. These cover Trojan Source
+  ([CVE-2021-42574](https://www.cve.org/CVERecord?id=CVE-2021-42574), [paper](https://trojansource.codes/))
+  and invisible instructions smuggled in tag characters. Zero-width joiners and non-joiners are left alone,
+  because emoji and scripts such as Persian need them.
+- **`instruction_like`:** a short set of regular expressions for text that addresses an AI assistant. The
+  module holds only the expressions, never example phrases, so RepoLens's own source stays unflagged; the
+  examples live in the tests.
+
+Flagged chunks stay searchable, because a repository may legitimately discuss prompts. Later changes fence them
+with an explicit warning and show a badge. The injection suite measures whether that works.
+
+- Rejected: dropping flagged chunks. That hides real code silently, and it makes "where does this repo handle
+  prompt injection?" unanswerable.
+- Rejected: an LLM classifier at ingest. It costs money and needs a key, which breaks keyless mode.
+
+### 5. An own chunker over tree-sitter, cAST-style, fitted to the embedder
+
+The size metric is non-whitespace characters, with a budget of 1,500
+([cAST](https://arxiv.org/abs/2506.15655)), further capped by the embedding model's maximum input measured
+with its own tokenizer. The algorithm:
 
 1. Take the definitions at each level: functions, classes, decorated definitions, exported declarations,
    interfaces and type aliases. Code between definitions forms its own units.
 2. A unit within budget is a candidate chunk. An oversized class recurses into its body, with the class as
-   parent. An oversized function splits at statement boundaries into contiguous parts.
+   parent. An oversized function splits at statement boundaries; line windows are the last resort.
 3. Adjacent candidates with the same parent merge while they fit the budget.
-4. Gaps (blank lines, comments, decorators) attach to the next unit.
+4. Gaps (blank lines, comments, decorators) attach to the next unit. A trailing gap attaches to the last unit.
 
-The coverage invariant is checked by tests on real files.
+Markdown splits at headings, and its headers carry the heading path. The coverage invariant is tested on real
+files, and with Hypothesis on generated Python and TypeScript.
 
-- Rejected: tree-sitter-language-pack's own `process(...).chunks`. On `app/orders.py` (2026-11-26) one chunk
-  merged `Order.summary` with `OrderRepository.__init__` and `get` under the parent `Order`. That would cite
-  the wrong class. The pack stays for grammars and import extraction.
+- Rejected: tree-sitter-language-pack's `process(...).chunks`. On `app/orders.py` (2026-11-26) one chunk merged
+  `Order.summary` with `OrderRepository.__init__` and `get` under the parent `Order`, which would cite the
+  wrong class. The pack stays for grammars, language detection and import extraction.
 - Rejected: character splitters with language separators. They cut through definitions.
-- Rejected: astchunk. It is an extra dependency for about 150 lines that must be explainable line by line.
+- Rejected: astchunk. An extra dependency for about 150 lines that must be explainable line by line.
 
-### 5. Context header, embedded and searched with the text
+### 6. A context header, embedded and searched with the text
 
-The header has the following form, and it is cheap contextual retrieval: it puts the "where" into every
-chunk's vector and its full-text entry.
+A code header states the path, symbol, kind, parent and the file's imports. A Markdown header states the path
+and the heading path. This is the cheap form of contextual retrieval: it puts the "where" into every chunk's
+vector and full-text entry.
 
-```
-path: app/auth.py
-symbol: verify_token (function)
-parent: -
-imports: hashlib, hmac, os, time, fastapi
-```
+- Rejected: model-written chunk summaries. They cost money and need a key; they are a later experiment for the
+  evals to judge.
 
-- Rejected: model-written chunk summaries. They cost money and need a key, and they are a later experiment
-  for the evals to judge.
+### 7. Embeddings: three local candidates, measured once and chosen on real code
 
-### 6. Embeddings through fastembed, local by default
+An `Embedder` protocol sits behind the seam (`model_id`, `dim`, `max_tokens`, `count_tokens`,
+`embed_documents`, `embed_query`), with a deterministic fake whose `max_tokens` is configurable. fastembed's
+query and passage methods add each model's own prefixes.
 
-Behind the seam are an `Embedder` protocol (`model_id`, `dim`, `embed_documents`, `embed_query`) and a
-deterministic fake for unit tests. Two candidates run on tiny-shop's golden cases: `BAAI/bge-small-en-v1.5`
-(384 dims, 67 MB) and `jinaai/jina-embeddings-v2-base-code` (768 dims, 640 MB). The choice weighs hit@5
-against image size and ingest time. ADR-0005 records the numbers. The fixture is small, so the result is
-re-checked on the demo repository later.
+The candidates are `BAAI/bge-small-en-v1.5` (384 dims, 67 MB), `nomic-ai/nomic-embed-text-v1.5-Q` (768 dims,
+130 MB quantized) and `jinaai/jina-embeddings-v2-base-code` (768 dims, 640 MB). Three is enough to separate
+"small and general", "long-context and general" and "trained on code". The comparison is a one-off local run.
+Only the winner goes into the image and CI. The choice goes by hit@5 and MRR@10 on the demo repository first,
+then ingest time and image size. ADR-0005 records the table.
 
 - Rejected: sentence-transformers. It brings PyTorch, about 2 GB of image, for the same models.
 
-### 7. Postgres layout: exact vector search, full-text search on split identifiers
+### 8. Postgres layout
 
 ```
-repos(id, source, commit_or_content_hash, status, phase, error, embedder, dim, chunker_version,
-      counts, created_at, finished_at)
+repos(id, source, provider, owner, name, commit_or_content_hash, status, phase, error, embedder, dim,
+      chunker_version, counts jsonb, created_at, finished_at)
 files(id, repo_id, path, language, content, line_count, sha256)
-skipped_files(repo_id, path, reason)
-chunks(id, repo_id, file_id, start_line, end_line, symbol, kind, parent, part, header, text,
+skipped_files(repo_id, path, reason, detail)
+chunks(id, repo_id, file_id, start_line, end_line, symbol, kind, parent, part, header, text, flags text[],
        search tsvector, embedding vector)
 ```
 
-- `embedding` has no fixed dimension, so models can be swapped. Search uses exact `<=>` cosine distance. At
-  demo scale (thousands of chunks) a scan takes milliseconds and recall is exactly 1.0. The trigger for an HNSW
-  expression index is about 100k chunks or p95 search time above 50 ms.
-- `search` is `to_tsvector('english', header || ' ' || split_identifiers(text))`, with a GIN index.
-- Files keep their full content, so citations and the agent's file tool read from the index and never from
-  disk.
+- `embedding` has no fixed dimension, so models can be swapped. Search uses exact `<=>` cosine distance: at demo
+  scale a scan takes milliseconds, and recall is exactly 1.0. The trigger for an HNSW expression index is
+  about 100k chunks, or p95 search time above 50 ms.
+- Files keep their full content. Citations and the agent's file tool read from the index, never from disk.
+- The `.sql` files ship inside the package, so the image can migrate itself.
 
 Rejected:
 - A fixed `vector(N)` column: it ties the schema to one model.
 - HNSW now: it makes recall a tuning knob before scale needs it.
-- A second store for full-text search: one database is the point of ADR-0003.
+- A second store for full-text search.
 
-### 8. Ordered SQL migrations, run before the API serves
+### 9. Full-text search that matches any word, ranked by coverage
 
-Files `api/src/repolens/migrations/NNNN_name.sql` run in order, each in a transaction, under a Postgres
-advisory lock. Each applied file is recorded in `schema_migrations`. The image entrypoint runs them before
-uvicorn, and the test fixtures run them on the test database.
+The query is `plainto_tsquery('english', q)` with its `&` operators turned into `|`, ranked by `ts_rank_cd`.
+Measured on 2026-11-26: under AND, "How are the passwords hashed before storing them?" does not match a chunk
+about hashing passwords, because "store" is missing from it. Under OR it matches. Identifiers are split into
+words before indexing, and the original identifier is kept too.
+
+- Rejected: `plainto_tsquery` or `websearch_to_tsquery` as they are. Their AND semantics lose recall on whole
+  questions.
+- Rejected: a BM25 extension. Another extension and image; true BM25 is out of scope, and the ADR says so.
+
+### 10. Hybrid: reciprocal rank fusion in Python, behind POST /search
+
+Two SQL queries return the top 50 dense results and the top 50 full-text results. A pure function fuses them
+with RRF (k = 60, [Cormack et al., 2009](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf)), breaking
+ties by chunk id. Each result keeps both ranks for the debug drawer and the ablation.
+
+Search is `POST /search`, with the query in the body. The FastAPI instrumentation records request URLs in its
+spans, and access logs and proxies do the same, so a query in the URL would leak there.
+
+- Rejected: fusion inside one SQL statement. Harder to unit-test and to explain.
+- Rejected: learned weights. There is no training data, and RRF needs none.
+- Rejected: `GET /search?q=` with URL scrubbing in the span hooks. That depends on the instrumentation's
+  attribute names, which change between semantic-convention versions.
+
+### 11. Ordered SQL migrations, run before the API serves
+
+Files `api/src/repolens/migrations/NNNN_name.sql` run in order, each in a transaction, under an advisory lock.
+Each applied file is recorded in `schema_migrations`. The image entrypoint runs them before uvicorn; test
+fixtures run them on the test database.
 
 - Rejected: Alembic. Its autogenerate needs SQLAlchemy models we do not have.
-- Rejected: `CREATE IF NOT EXISTS` at startup. It keeps no history, and changes cannot be ordered.
+- Rejected: `CREATE IF NOT EXISTS` at startup. It keeps no history.
 
-### 9. Background ingest inside the API process
+### 12. Background ingest inside the API process
 
-`POST /repos` creates the `repos` row with status `indexing` and starts an asyncio task. CPU-bound steps
-(parsing, embedding) run in a worker thread. A partial unique index allows only one row in `indexing`, so a
-second request gets 409 from the database itself. On success, one transaction deletes the previous index and
-marks the new one `ready`. On failure the row is marked `failed`, with its reason.
+`POST /repos` creates the row in `indexing` and starts an asyncio task. CPU-bound steps run in a worker thread.
+A partial unique index allows only one row in `indexing`, so a concurrent request gets 409 from the database
+itself. On success, one transaction deletes the previous index and marks the new one `ready`. At startup, any
+row left in `indexing` is marked `failed`, with reason "interrupted". `GET /repos/current` returns the ready
+index plus `last_attempt`, so a failure stays visible while the old index keeps serving.
 
-- Rejected: a job queue (arq, Celery). That is extra infrastructure for one user and one repository. The
-  production write-up names Azure Service Bus or SQS.
+- Rejected: a job queue. That is infrastructure for a second user who does not exist; the production write-up
+  names Azure Service Bus or SQS.
 
-### 10. The image carries everything ingest needs
+### 13. Evals: an independent golden set, generated tables, pinned thresholds
 
-The API image installs git. At build time it downloads the chosen model into a fixed cache folder and
-prefetches the Python, TypeScript, TSX and JavaScript grammars. At run time it sets the fastembed and
-language-pack cache paths to those folders. CI caches both folders between runs.
+- **Who writes the cases:** the demo-repository cases are written by a separate agent that reads only the demo
+  repository at the pinned SHA, never RepoLens's retrieval code, so the questions cannot be shaped to the
+  retriever.
+- **Where each run happens:**
+  - The full run (`make eval-retrieval`) clones over the network and stays local.
+  - The CI smoke stays hermetic on the fixtures. Its job gets the test database through `make test-db`, and a
+    cached model folder.
+- **Results:** they go to `evals/results/retrieval.json`. The Markdown table is generated from it, and
+  `report --check` runs in CI, so a hand-edited or stale table fails.
+- **Thresholds:** they record a SHA-256 over `golden.yaml` and the fixture files, so changing the questions
+  or the fixtures forces a re-measure.
+
+### 14. The image carries everything ingest needs
+
+The API image installs git, copies gitleaks from the pinned official image, downloads the default model into a
+fixed cache folder, and prefetches the four grammars. At run time it sets the fastembed and language-pack
+cache paths there, plus `HF_HUB_OFFLINE=1`, so a missing file fails at once instead of downloading. CI caches
+the model and grammar folders between runs.
+
+### 15. Decision records in this change
+
+ADR-0002 covers chunking, ADR-0003 covers storage and search, and ADR-0005 covers embeddings. ADR-0004 is
+reserved for the agent framework, which arrives with the agent.
 
 ## Risks / Trade-offs
 
-- [The fixture is small and hand-written, so hit@5 there flatters retrieval] → It is a regression gate only.
-  Reported numbers come from the demo repository and RepoLens itself, later.
-- [The secret rules miss formats outside the list] → A missed secret is still never logged in full, and the
-  README states the gap and names gitleaks as the upgrade.
-- [A cold model download makes the first CI run slow] → Model and grammar caches in CI.
-- [An in-process background task dies with the process] → On startup, a row left in `indexing` is marked
-  `failed`, with reason "interrupted".
+- [fastembed may cap the input length below the model's native limit] → The embeddings task reads each model's
+  effective limit from its tokenizer. The chunker fits that limit, and a test fails if any chunk would be cut.
+- [The instruction-like expressions miss paraphrases] → Flags are a signal, not the defense. The defense is
+  fencing plus the injection suite in later changes, and the README says so.
+- [gitleaks false positives skip legitimate files] → Each skip names the rule, and it appears in the ingest
+  report and the UI.
+- [An agent-written golden set can be wrong] → Every expected file is checked at the pinned SHA, and the cases
+  are reviewed in their PR before thresholds are set from them.
+- [The fixture is small, and flatters retrieval] → It is a regression gate only. Reported numbers come from the
+  demo repository.

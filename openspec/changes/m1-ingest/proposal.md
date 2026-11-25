@@ -2,38 +2,53 @@
 
 ## Why
 
-RepoLens cannot answer anything until a repository is indexed. This change turns a public GitHub URL or a local
-folder into chunks that can be searched and cited. It works with no API key. Retrieval is proven against the
-golden set before any model takes part, so later answer quality can be told apart from retrieval quality.
+RepoLens cannot answer anything until a repository is indexed, and answers can only be as good as the chunks
+retrieval hands the model. This change turns a public GitHub URL or a local folder into syntax-aware,
+citable chunks, and retrieves them with hybrid search. It works with no API key.
+
+Retrieval is measured on a fixture and on a real repository before any model takes part. This keeps answer
+quality and retrieval quality separable, and every later number traceable.
 
 ## What Changes
 
 - **Ingest:**
-  - Takes one public GitHub repository (shallow clone) or one folder under an allowed root.
-  - Indexes one repository at a time. A re-ingest replaces the index in one step, and a failed ingest
-    leaves the previous index searchable.
+  - Takes one public GitHub repository (shallow clone at a recorded commit, with permalinks to exact lines),
+    or one folder under an allowed root.
+  - One repository at a time. A re-ingest replaces the index in one step, and a failed ingest leaves the
+    previous index searchable.
 - **File selection:**
-  - Skipped files are recorded with a reason: binary, lockfile, vendored or build folder, oversized, not
-    UTF-8, environment file, or secret-scan hit.
-  - Environment files are never opened. The only exceptions are `.env.example`, `.env.sample` and
-    `.env.template`, and those are still secret-scanned.
+  - Skipped files are recorded with a reason. Environment files are never opened.
+  - Secrets are found by gitleaks, the scanner that already guards this repository. Without it, ingest
+    refuses to run.
+- **Suspicious-content flags:**
+  - Invisible and bidirectional control characters (the Trojan Source class) and text that addresses an AI
+    assistant are flagged per chunk at ingest.
+  - Flagged chunks stay searchable, because the text may be legitimate. They carry the flag forward, so
+    answers and the UI can treat them as hostile data.
 - **AST chunking:**
-  - Python and TypeScript/JavaScript/TSX are chunked along syntax. Functions, classes and methods become
-    chunks, oversized ones split, and small siblings merge.
-  - Each chunk carries a context header: path, symbol, parent and imports.
-  - Markdown splits at headings. Other text falls back to line windows.
-  - A coverage invariant holds for every file.
-- **Embeddings:** local and keyless, through one embedder seam. The model is picked by a measured fixture
-  eval between `BAAI/bge-small-en-v1.5` and `jinaai/jina-embeddings-v2-base-code`.
-- **Storage:** Postgres tables for repositories, files, chunks and skipped files, created by ordered SQL
-  migrations that run before the API serves.
-- **API:** `POST /repos` starts a background ingest, and `GET /repos/current` reports its phase and counts.
-  `GET /search` returns dense or full-text results. A `repolens` CLI does the same from a shell.
-- **Eval smoke:** gains a keyless retrieval gate, hit@5 on tiny-shop for each retrieval mode, with
-  thresholds just under the measured values.
-- **Observability:** spans for each ingest phase. Telemetry and logs never carry file content.
-- **Local stack:** compose mounts a sources folder read-only. The API image carries git, the grammars and
-  the embedding model, so ingest needs no download at run time.
+  - Python and TypeScript/JavaScript/TSX are chunked along syntax. Chunks never span two parents. Oversized
+    definitions split, and small siblings merge.
+  - Every chunk, header included, fits the embedding model's input, so nothing is silently truncated.
+  - Markdown chunks carry their heading path.
+  - The coverage invariant is property-tested on generated sources as well as real files.
+- **Embeddings:** local and keyless behind one seam. Three candidates are measured on the fixture and on the
+  demo repository, and the best becomes the default: `bge-small-en-v1.5`, `nomic-embed-text-v1.5-Q` and
+  `jina-embeddings-v2-base-code`.
+- **Retrieval:**
+  - Dense search with exact cosine distance.
+  - Full-text search over identifier-split text, matching any of a question's words, ranked by coverage.
+  - Hybrid reciprocal rank fusion of the two.
+  - All three modes stay selectable for the ablation.
+- **Evals:**
+  - A retrieval golden set over the demo repository, pinned to a commit and written by an agent that never
+    sees the retrieval code.
+  - `make eval-retrieval` writes results JSON. An ablation table (mode × embedder) is generated from it and
+    checked for staleness in CI.
+  - The CI smoke gates hit@5 and MRR@10 on the fixture for every mode. Its thresholds are tied to a hash of
+    the golden set and fixtures.
+- **API and CLI:** `POST /repos`, `GET /repos/current` and `GET /search`, plus a `repolens` CLI.
+- **Observability:** a span per ingest phase. No file content in telemetry.
+- **Local stack:** a read-only sources mount. The API image carries git, gitleaks, the model and the grammars.
 
 ## Capabilities
 
@@ -41,37 +56,45 @@ golden set before any model takes part, so later answer quality can be told apar
 
 - `ingest`: turning a repository into indexed files and chunks.
 - `retrieval`: finding the chunks that answer a query.
+- `guardrails`: treating repository content as untrusted data. This change adds the ingest-time flags.
 
 ### Modified Capabilities
 
-- `evals`: adds the keyless retrieval gate to the eval smoke.
-- `observability`: adds ingest spans and a rule that keeps file content out of telemetry.
-- `local-stack`: adds the read-only sources mount and run-time independence from model downloads.
+- `evals`: adds the demo retrieval set, results JSON, the generated ablation table, and the CI retrieval gate
+  tied to the golden-set hash.
+- `observability`: adds ingest spans, and the rule that keeps file content out of telemetry.
+- `local-stack`: adds the read-only sources mount, and an image that needs no download at run time.
 
 ## Out of Scope
 
-- Hybrid fusion and voyage-code-3 (next change).
-- Answers, the chat UI and the ingest screen.
+- voyage-code-3 (next change, when a key is available; it joins the same table).
+- Reranking.
+- Answers and the chat UI.
 - Incremental re-indexing, private repositories, more than one indexed repository, and AST chunking for
-  languages other than Python and TS/JS.
+  other languages.
 
 ## Assumptions Taken as Defaults
 
-- **Chunk size:** at most 1,500 non-whitespace characters, the size metric from the cAST paper.
-- **File limits:** a file over 1 MB is skipped. An ingest stops above 20,000 kept files, or when the clone
-  exceeds 500 MB or 120 s.
-- **Full-text search:** Postgres's `english` configuration, over chunk text with identifiers split into words.
-- **Local sources root:** `/sources` inside the container, mounted from `REPOLENS_SOURCES` (default: this
-  repository) read-only.
+- **Chunk size:** at most 1,500 non-whitespace characters (the cAST metric), further limited by the chosen
+  model's input length.
+- **Limits:** a file over 1 MB is skipped. An ingest stops above 20,000 kept files, or when the clone exceeds
+  500 MB or 120 s.
+- **Fusion:** RRF with k = 60, top 50 from each list.
+- **Full-text search:** Postgres `english` configuration.
+- **Demo repository:** `fastapi/full-stack-fastapi-template`, pinned to the commit recorded in the golden set.
+- **Sources root:** `/sources` in the container, mounted read-only from `REPOLENS_SOURCES` (default: this
+  repository).
 
 ## Impact
 
 - **Dependencies:**
-  - `tree-sitter` and `tree-sitter-language-pack`: parsing.
+  - `tree-sitter` and `tree-sitter-language-pack`: parsing and grammars.
   - `fastembed`: ONNX embeddings, no PyTorch.
-  - `git`, in the API image.
-- **API image size:** grows by the chosen model, 67 MB (bge-small) or 640 MB (jina-code), plus about
-  60 MB of runtime libraries.
-- **CI:** the eval-smoke job now needs a Postgres container and the model. The model files are cached
-  between runs.
-- **API spend:** none. Nothing in this change calls a hosted model.
+  - `hypothesis` (dev): property tests.
+  - The gitleaks binary: pinned in the image and in CI, and fetched into `.tools/` for local runs.
+- **API image:** grows by git, gitleaks (about 25 MB) and the chosen model (67 MB to 640 MB).
+- **CI:**
+  - The eval smoke needs a database and the model.
+  - Model files are cached between runs.
+  - The full demo-repository run stays local, because it clones over the network.
+- **API spend:** none. Nothing here calls a hosted model.
