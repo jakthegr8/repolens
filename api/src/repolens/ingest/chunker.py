@@ -26,7 +26,7 @@ from repolens.guardrails.flags import flags_for
 
 logger = logging.getLogger(__name__)
 
-CHUNKER_VERSION = "1"  # bump whenever chunk boundaries or headers change, so older indexes are rebuilt
+CHUNKER_VERSION = "2"  # bump whenever chunk boundaries or headers change, so older indexes are rebuilt
 BUDGET = 1500  # parameter: non-whitespace characters per chunk, as in cAST
 IMPORTS_SHARE = 4  # parameter: the imports line may take at most a quarter of the model's input
 
@@ -100,16 +100,22 @@ class Chunk:
     parent: str | None = None  # the enclosing class, or the heading path above a Markdown section
     part: int | None = None  # numbered from 1 when one definition or section spans several chunks
     flags: tuple[str, ...] = ()
+    elided: bool = False  # a single line too long to embed: the model reads a marker in its place
 
     @property
     def document(self) -> str:
-        """The text the embedding model reads and full-text search indexes."""
+        """The text the embedding model reads."""
+        return _document(self.header, _ELIDED.format(line=self.start_line) if self.elided else self.text)
+
+    @property
+    def full_text(self) -> str:
+        """The text full-text search indexes: always the whole chunk."""
         return _document(self.header, self.text)
 
 
 class LineTooLong(ValueError):
-    """One line that cannot fit the model's input, even alone with its header. Chunks are never truncated, so
-    the file is skipped instead."""
+    """A line that cannot fit the model's input even as a marker beside its header, so no chunk of it can be
+    embedded. Chunks are never truncated, so the file is skipped instead."""
 
     def __init__(self, line: int, max_tokens: int) -> None:
         super().__init__(f"line {line} does not fit the embedding model's input of {max_tokens} tokens")
@@ -145,6 +151,9 @@ def chunk_file(path: str, text: str, counter: TokenCounter, *, budget: int = BUD
 
 def _document(header: str, text: str) -> str:
     return f"{header}\n\n{text}"
+
+
+_ELIDED = "(line {line} is left out: too long to embed)"
 
 
 @dataclass(frozen=True)
@@ -308,16 +317,25 @@ class _File:
         document = _document(self.header(label, part), "".join(self.lines[lo : hi + 1]))
         return self.counter.count_tokens(document) <= self.counter.max_tokens
 
-    def emit(self, lo: int, hi: int, label: _Label, part: int | None) -> Chunk:
+    def emit(self, lo: int, hi: int, label: _Label, part: int | None, *, elided: bool = False) -> Chunk:
         header, text = self.header(label, part), "".join(self.lines[lo : hi + 1])
         flags = sorted({*flags_for(text, starts_file=lo == 0), *flags_for(header)})
         return Chunk(
-            lo + 1, hi + 1, text, header, label.kind, label.symbols, label.parent, part, tuple(flags)
+            lo + 1, hi + 1, text, header, label.kind, label.symbols, label.parent, part, tuple(flags), elided
         )
+
+    def elide(self, row: int, label: _Label, part: int | None) -> Chunk:
+        """A line too long to embed, as a chunk of its own whose embedding input is a marker."""
+        document = _document(self.header(label, part), _ELIDED.format(line=row + 1))
+        if self.counter.count_tokens(document) > self.counter.max_tokens:
+            raise LineTooLong(row + 1, self.counter.max_tokens)
+        return self.emit(row, row, label, part, elided=True)
 
     def whole_or_windows(self, lo: int, hi: int, label: _Label) -> list[Chunk]:
         if self.fits(lo, hi, label, None):
             return [self.emit(lo, hi, label, None)]
+        if lo == hi:
+            return [self.elide(lo, label, None)]
         return self.windows(lo, hi, label, 1)
 
     def windows(self, lo: int, hi: int, label: _Label, part: int) -> list[Chunk]:
@@ -325,7 +343,9 @@ class _File:
         chunks: list[Chunk] = []
         while lo <= hi:
             if not self.fits(lo, lo, label, part):
-                raise LineTooLong(lo + 1, self.counter.max_tokens)
+                chunks.append(self.elide(lo, label, part))
+                lo, part = lo + 1, part + 1
+                continue
             # The longest run within the size budget, then the longest of those within the model's input.
             end = min(max(bisect.bisect_right(self.before, self.before[lo] + self.budget) - 2, lo), hi)
             if not self.fits(lo, end, label, part):
