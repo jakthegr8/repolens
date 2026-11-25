@@ -83,6 +83,10 @@ class ModelMissing(RuntimeError):
     """The model is not in the local cache, and downloading is not allowed."""
 
 
+class UnknownModel(ValueError):
+    """The configured model is not one RepoLens can run."""
+
+
 def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False) -> Path:
     """The folder holding the model's files at its pinned revision. They are downloaded first, unless
     `offline`."""
@@ -150,7 +154,9 @@ def _model(model_id: str) -> Model:
     try:
         return MODELS[model_id]
     except KeyError:
-        raise ValueError(f"unknown embedding model {model_id!r}; choose one of {', '.join(MODELS)}") from None
+        raise UnknownModel(
+            f"unknown embedding model {model_id!r}; choose one of {', '.join(MODELS)}"
+        ) from None
 
 
 def main(argv: Sequence[str] | None = None) -> None:

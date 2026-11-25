@@ -8,6 +8,7 @@ line and the tests. A failure is recorded on the attempt's row, and the index be
 import hashlib
 import logging
 import tempfile
+import traceback
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -23,7 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from repolens.config import Settings
-from repolens.embeddings import Embedder, ModelMissing
+from repolens.embeddings import Embedder, ModelMissing, UnknownModel
 from repolens.ingest.chunker import CHUNKER_VERSION, Chunk, LineTooLong, chunk_file
 from repolens.ingest.secrets import ScanError, SecretScanner
 from repolens.ingest.sources import GithubSource, Source, SourceError, clone, parse_source
@@ -32,8 +33,13 @@ from repolens.retrieval.search import searchable, vector_literal
 
 logger = logging.getLogger(__name__)
 
+
+class AttemptEnded(RuntimeError):
+    """Another process ended this attempt, so its index must not be swapped in."""
+
+
 # Errors whose messages RepoLens wrote itself and that name no file content, so the report may show them.
-_EXPLAINED = (SourceError, ScanError, WalkError, ModelMissing)
+_EXPLAINED = (SourceError, ScanError, WalkError, ModelMissing, UnknownModel, AttemptEnded)
 _NUL = chr(0)  # Postgres text cannot hold it; the walker only looks for it in a file's first bytes
 
 
@@ -134,22 +140,34 @@ def run(
         span.set_attribute("repo.id", repo_id)
         try:
             _build(conn, settings, repo_id, source, embedder, scanner, tracer)
-        except (
-            Exception
-        ) as error:  # the job's boundary: every failure ends this attempt, and only this attempt
-            if isinstance(error, _EXPLAINED):
-                reason = str(error)
-                logger.warning("ingest failed", extra={"fields": {"repo_id": repo_id, "reason": reason}})
-            else:
-                reason = f"internal error: {type(error).__name__}"
-                logger.exception("ingest failed", extra={"fields": {"repo_id": repo_id, "reason": reason}})
+        # The job's boundary: every failure ends this attempt, and only this attempt.
+        except Exception as error:
+            reason = failure_reason(error, repo_id)
             span.set_status(trace.StatusCode.ERROR, reason)
             fail(conn, repo_id, reason)
 
 
+def failure_reason(error: Exception, repo_id: int) -> str:
+    """Log a failed attempt and return the reason to record. RepoLens's own messages name no file content. Any
+    other error is reduced to its type and the frames that raised it, since a library's message could quote
+    repository content."""
+    if isinstance(error, _EXPLAINED):
+        logger.warning("ingest failed", extra={"fields": {"repo_id": repo_id, "reason": str(error)}})
+        return str(error)
+    reason = f"internal error: {type(error).__name__}"
+    frames = traceback.extract_tb(error.__traceback__)[-5:]
+    where = [f"{Path(frame.filename).name}:{frame.lineno} {frame.name}" for frame in frames]
+    logger.error("ingest failed", extra={"fields": {"repo_id": repo_id, "reason": reason, "where": where}})
+    return reason
+
+
 def fail(conn: psycopg.Connection[Any], repo_id: int, reason: str) -> None:
+    """End a running attempt. An attempt already ended, by startup recovery in another process, keeps its own
+    reason."""
     conn.execute(
-        "UPDATE repos SET status = 'failed', error = %s, finished_at = now() WHERE id = %s", (reason, repo_id)
+        "UPDATE repos SET status = 'failed', error = %s, finished_at = now()"
+        " WHERE id = %s AND status = 'indexing'",
+        (reason, repo_id),
     )
     conn.commit()
 
@@ -366,6 +384,8 @@ def _store(
         cursor.execute("DELETE FROM repos WHERE status = 'ready'")
         cursor.execute(
             "UPDATE repos SET status = 'ready', phase = NULL, revision = %s, embedder = %s, counts = %s,"
-            " finished_at = now() WHERE id = %s",
+            " finished_at = now() WHERE id = %s AND status = 'indexing'",
             (revision, embedder_id, Jsonb(counts), repo_id),
         )
+        if cursor.rowcount != 1:  # rolls the whole swap back, so the served index stays
+            raise AttemptEnded("the attempt was ended elsewhere, so its index was discarded")
