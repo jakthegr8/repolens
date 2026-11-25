@@ -138,3 +138,14 @@ Each numbered group lands as one pull request.
     - `chunks(file_id)` gets an index;
     - `repos.dim` and `files.language` were dropped, since no spec needs them;
     - the ADRs mark their parameters, and show re-runnable snippets for their two observations.
+- 2026-11-26, group 2 review. What changed:
+  - The size cap is measured again after git exits, because a fast clone could finish between polls.
+  - git runs in its own process group, and a stop kills the whole group, including remote-https and
+    index-pack.
+  - A watcher failure can no longer leave git running.
+  - The clone and `rev-parse` run in a bare environment: empty `HOME`, `GIT_CONFIG_GLOBAL=/dev/null`, no
+    system config.
+  - A NUL byte in a local path is a clean rejection.
+  - Rejections name the accepted form rather than the specific rule, which the spec now says.
+  - Declined: disabling redirects. GitHub redirects renamed repositories, and git already limits redirects
+    to https.
