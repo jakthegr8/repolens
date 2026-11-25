@@ -56,7 +56,7 @@ Each numbered group lands as one pull request.
 
 ## 7. Pipeline, search, API and CLI (PR `feat/ingest-pipeline`)
 
-- [ ] 7.1 Write the failing tests first:
+- [x] 7.1 Write the failing tests first:
   - progress, the report with `last_attempt` after a failed re-ingest, 409 on a concurrent ingest, and interrupted recovery;
   - re-ingest replaces the index, a failed ingest keeps the previous one, and ingesting RepoLens's own tree works;
   - dense, OR-mode full-text, RRF fusion and tie order;
@@ -66,7 +66,7 @@ Each numbered group lands as one pull request.
     groups 4 and 5 because they need the pipeline.
 
   verify: they fail before 7.2.
-- [ ] 7.2 Implement the pipeline, the three search modes, `POST /repos`, `GET /repos/current`, `POST /search`, the `repolens ingest` and `repolens search` commands, and the ingest spans. verify: all API tests pass.
+- [x] 7.2 Implement the pipeline, the three search modes, `POST /repos`, `GET /repos/current`, `POST /search`, the `repolens ingest` and `repolens search` commands, and the ingest spans. verify: all API tests pass.
 
 ## 8. Evals (PR `test/retrieval-evals`)
 
@@ -213,3 +213,12 @@ Each numbered group lands as one pull request.
   - fastembed is capped below 0.10, because the tokenizer loader RepoLens reuses is internal to it.
   - The local-stack spec no longer mentions a grammar cache, since the grammars ship in their packages.
   - Checked by hand: `python -m repolens.embeddings` loads nomic and jina offline at their pinned revisions.
+- 2026-11-26, group 7 built:
+  - A line too long to embed is kept as its own chunk, searchable but left out of its embedding, instead of
+    skipping its file (design 5, ingest spec). Found by ingesting the demo repository through the running API.
+    Chunker version 2.
+  - Checked by hand against a running API and a scratch database: tiny-shop from a folder, then the demo
+    repository from its GitHub URL at `77e550a`, searched in all three modes. Re-run with
+    `repolens ingest <source>` and `repolens search <query>`.
+  - The fake embedder serves the pipeline and API tests. The search tests index tiny-shop once per module with
+    the real test model, so the dense results mean something.

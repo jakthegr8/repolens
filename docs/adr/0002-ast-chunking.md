@@ -24,8 +24,9 @@ RepoLens has its own chunker over tree-sitter, following the split-then-merge ap
   headings, and carries the heading path.
 - **Invariant:** a file's chunks cover it exactly, contiguous and without overlap. It is tested on real files,
   and with Hypothesis on generated sources.
-- **No truncation:** a line that cannot fit the model's input, even alone with its header, makes the file a
-  skip with reason "line too long". It never yields a cut chunk.
+- **No truncation:** a line too long for the model's input, even alone with its header, becomes a chunk of
+  its own. It is kept whole, citable and searchable by full text, and the model reads a short marker in its
+  place. Only a model too small for a header and that marker skips the file, with reason "line too long".
 - **Grammars:** the official `tree-sitter-python`, `tree-sitter-typescript` and `tree-sitter-javascript`
   packages, pinned by hash in `uv.lock`. Imports are read from the same syntax tree.
 
