@@ -1,10 +1,14 @@
-"""Shared fixtures: the API bound to the test database, or to an address where nothing listens."""
+"""Shared fixtures: the API bound to the test database or to an address where nothing listens, and
+throwaway databases for tests that need a schema of their own."""
 
 import os
+import uuid
 from collections.abc import Iterator
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg import sql
 
 from repolens.config import Settings
 from repolens.main import create_app
@@ -29,3 +33,14 @@ def client() -> Iterator[TestClient]:
 @pytest.fixture
 def client_without_db() -> Iterator[TestClient]:
     yield from _client(Settings(database_url=UNREACHABLE_DATABASE_URL, db_check_timeout_s=0.5))
+
+
+@pytest.fixture
+def fresh_database_url() -> Iterator[str]:
+    """An empty database of its own on the test server, dropped afterwards."""
+    name = f"repolens_test_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    yield f"{TEST_DATABASE_URL.rsplit('/', 1)[0]}/{name}"
+    with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
+        admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
