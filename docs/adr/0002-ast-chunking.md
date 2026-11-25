@@ -24,13 +24,18 @@ RepoLens has its own chunker over tree-sitter, following the split-then-merge ap
   headings, and carries the heading path.
 - **Invariant:** a file's chunks cover it exactly, contiguous and without overlap. It is tested on real files,
   and with Hypothesis on generated sources.
+- **No truncation:** a line that cannot fit the model's input, even alone with its header, makes the file a
+  skip with reason "line too long". It never yields a cut chunk.
+- **Grammars:** the official `tree-sitter-python`, `tree-sitter-typescript` and `tree-sitter-javascript`
+  packages, pinned by hash in `uv.lock`. Imports are read from the same syntax tree.
 
 ## Options considered
 
 - **tree-sitter-language-pack's built-in chunker.** Rejected. Observed on 2026-11-26 with version 1.25.2, on
   the fixture's `app/orders.py`: one chunk held `Order.summary` together with `OrderRepository.__init__` and
-  `get`, under the parent `Order`. Citations would name the wrong class. The pack stays for grammars and
-  import extraction. To reproduce:
+  `get`, under the parent `Order`. Citations would name the wrong class. To reproduce, start
+  `uv run --no-project --with tree-sitter-language-pack==1.25.2 python` at the repository root, which fetches
+  the pack and its Python grammar, then run:
 
   ```python
   import tree_sitter_language_pack as tslp
@@ -41,6 +46,9 @@ RepoLens has its own chunker over tree-sitter, following the split-then-merge ap
   ```
 - **Character or token windows with language-aware separators.** Rejected: they still cut definitions, and
   they carry no symbol metadata.
+- **tree-sitter-language-pack for grammars only.** Rejected while building, on 2026-11-26: it downloads each
+  grammar from its GitHub release on first use. Tests run without network and the image runs offline, while
+  the official grammar packages install with everything else, locked by hash.
 - **The astchunk library.** Rejected: a dependency for one small module that should be explainable line by line.
 - **LLM-written chunk summaries** (contextual retrieval). Deferred: it costs money and needs a key, which
   breaks keyless mode. The header is the cheap version, and a later eval can measure the expensive one.

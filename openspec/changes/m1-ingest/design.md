@@ -124,9 +124,25 @@ files, and with Hypothesis on generated Python and TypeScript.
 
 - Rejected: tree-sitter-language-pack's `process(...).chunks`. On `app/orders.py` (2026-11-26) one chunk merged
   `Order.summary` with `OrderRepository.__init__` and `get` under the parent `Order`, which would cite the
-  wrong class. The pack stays for grammars, language detection and import extraction.
+  wrong class.
 - Rejected: character splitters with language separators. They cut through definitions.
 - Rejected: astchunk. An extra dependency for about 150 lines that must be explainable line by line.
+
+Found while building (2026-11-26):
+- **Grammars:** the official `tree-sitter-python`, `tree-sitter-typescript` and `tree-sitter-javascript`
+  packages replace the language pack, which downloads each grammar from its GitHub release on first use. The
+  packages are locked by hash in `uv.lock`, so tests and the image need no network for grammars. Imports come
+  from the same syntax tree, top-level statements only. The language is chosen by file extension.
+- **No truncation:** a line that cannot fit the model with its header raises `LineTooLong`, and the ingest
+  skips the file (a new scenario in the ingest spec). With a 512-token limit, the demo repository's one-line
+  HTML email templates and SVG images are refused this way.
+- **Parts:** the parts of a split unit never merge with neighbours, so each part names a single definition.
+- **Markdown:** sections do not merge, so each chunk keeps one heading path. A section that holds nothing but
+  its heading joins the next one. Headings inside code fences are ignored, and underlined (setext) headings
+  are not recognised.
+- **Header:** lines in a fixed order: `File:`, then `Section:` (Markdown) or `Parent:` and `Defines:` (code),
+  then `Part:` and `Imports:`. The imports line is cut short to a quarter of the model's input (a parameter).
+  The model reads the header, a blank line, then the text.
 
 ### 6. A context header, embedded and searched with the text
 
@@ -239,10 +255,10 @@ index plus `last_attempt`, so a failure stays visible while the old index keeps 
 
 ### 14. The image carries everything ingest needs
 
-The API image installs git, copies gitleaks from the pinned official image, downloads the default model into a
-fixed cache folder, and prefetches the four grammars. At run time it sets the fastembed and language-pack
-cache paths there, plus `HF_HUB_OFFLINE=1`, so a missing file fails at once instead of downloading. CI caches
-the model and grammar folders between runs.
+The API image installs git, copies gitleaks from the pinned official image, and downloads the default model
+into a fixed cache folder. The grammars arrive with the Python packages. At run time it sets the fastembed
+cache path there, plus `HF_HUB_OFFLINE=1`, so a missing file fails at once instead of downloading. CI caches
+the model folder between runs.
 
 ### 15. Decision records in this change
 
