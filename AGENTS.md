@@ -53,7 +53,8 @@ and the server validates each citation. The tree today holds:
 | `make test-db` | Starts the test Postgres on 127.0.0.1:5433. |
 | `make api-lint` | Runs ruff check and ruff format --check. |
 | `make api-types` | Runs mypy in strict mode. |
-| `make api-test` | Runs pytest. Python sockets in tests may reach localhost only. |
+| `make tools` | Fetches the pinned gitleaks into `.tools/bin`, checksum-verified. |
+| `make api-test` | Runs pytest, with `.tools/bin` on PATH. Python sockets in tests may reach localhost only. |
 | `make setup` | Installs API and web dependencies from their lockfiles. |
 | `make web-lint` | Runs ESLint on the web app. |
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
