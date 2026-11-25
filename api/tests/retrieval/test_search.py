@@ -58,8 +58,8 @@ def test_fts_matches_split_identifiers(api: TestClient) -> None:
 
 
 def test_fts_matches_camel_case_identifiers(api: TestClient) -> None:
-    # refreshToken appears only in web/src/api.ts, and only in camel case.
-    assert search(api, q="refresh token", mode="fts")[0]["path"] == "web/src/api.ts"
+    # "url" occurs in tiny-shop only inside the camel-case identifier baseUrl, in web/src/api.ts.
+    assert {hit["path"] for hit in search(api, q="url", mode="fts")} == {"web/src/api.ts"}
 
 
 def test_fts_matches_any_word_of_a_question(api: TestClient) -> None:
