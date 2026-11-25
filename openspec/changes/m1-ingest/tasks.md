@@ -128,3 +128,13 @@ Each numbered group lands as one pull request.
   - The telemetry test uses a distinctive query, and only substantial fixture lines.
   - The settings now have names.
   - The CI eval-smoke wiring is back in task 8.3.
+- 2026-11-26, group 1 built:
+  - Migrations run as a one-shot `migrate` service (design 11). The entrypoint would have broken
+    service-health.
+  - Each setting now arrives with the code that reads it.
+  - The review led to these changes:
+    - a failed migration rolls back and is not recorded (tested);
+    - the database allows one ready index as well as one ingest in progress;
+    - `chunks(file_id)` gets an index;
+    - `repos.dim` and `files.language` were dropped, since no spec needs them;
+    - the ADRs mark their parameters, and show re-runnable snippets for their two observations.
