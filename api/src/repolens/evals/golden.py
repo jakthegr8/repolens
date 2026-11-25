@@ -32,7 +32,8 @@ def _parse(raw: object, index: int) -> GoldenCase:
         return GoldenCase.model_validate(raw)
     except ValidationError as exc:
         name = raw.get("id", f"#{index}") if isinstance(raw, dict) else f"#{index}"
-        raise GoldenSetError(f"case {name}: {exc}") from exc
+        problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'case'}: {e['msg']}" for e in exc.errors())
+        raise GoldenSetError(f"case {name}: {problems}") from exc
 
 
 def _check_files(case: GoldenCase, fixtures_root: Path) -> None:
