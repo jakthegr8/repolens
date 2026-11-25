@@ -106,7 +106,9 @@ gitleaks runs from its official container image over the full history (`fetch-de
 
 ### 10. Guards for tests and agents
 
-- **pytest-socket** blocks sockets in tests, with localhost allowed for Postgres. Rejected: a hand-written
+- **pytest-socket** blocks Python sockets in tests, with localhost allowed for Postgres. Found while building
+  (2026-11-26): libpq opens its own sockets in C, so database connections bypass the guard. The spec now says
+  so, and test database URLs come only from the conftest fixtures. Rejected: a hand-written
   socket patch. The plugin is maintained and needs one line of config.
 - **A Python stdlib hook** in `.claude/hooks/` blocks agent reads of `.env*` files other than `.env.example`.
   It blocks on any input it cannot parse. Rejected: bash with jq. jq is not guaranteed to be installed, and a

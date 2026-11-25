@@ -46,4 +46,4 @@ and the server validates each citation. The tree today holds:
 | `make test-db` | Starts the test Postgres on 127.0.0.1:5433. |
 | `make api-lint` | Runs ruff check and ruff format --check. |
 | `make api-types` | Runs mypy in strict mode. |
-| `make api-test` | Runs pytest. Tests cannot reach any host but localhost. |
+| `make api-test` | Runs pytest. Python sockets in tests may reach localhost only. |
