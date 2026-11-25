@@ -6,7 +6,7 @@ Each numbered group lands as one pull request.
 
 - [ ] 1.1 Write ADR-0002 (AST chunking, fitted to the embedder) and ADR-0003 (pgvector with exact search, OR-mode full-text search, RRF), with their source links. verify: each ADR lists the options, the choice, the reasons and what would change it.
 - [ ] 1.2 Write the failing tests first: migrations apply to an empty database, a re-run changes nothing, and two concurrent runs do not collide. verify: `api/tests/db/test_migrations.py` fails before 1.3.
-- [ ] 1.3 Add the migration runner and migration `0001_index.sql`: repos with permalink fields and `counts`, files, skipped_files, and chunks with flags and a GIN index on `search`. Add the one-ingest-at-a-time index, the new settings, and the image entrypoint that migrates before serving. verify: `make api-test` and `make smoke` pass, and the built wheel contains the `.sql` files.
+- [ ] 1.3 Add the migration runner and migration `0001_index.sql`: repos with permalink fields and `counts`, files, skipped_files, and chunks with flags and a GIN index on `search`. Add the one-ingest-at-a-time index, and the one-shot compose `migrate` service the API waits for. Each new setting arrives with the code that reads it. verify: `make api-test` and `make smoke` pass, and the built wheel contains the `.sql` files.
 
 ## 2. Sources (PR `feat/ingest-sources`)
 

@@ -34,6 +34,8 @@ and the server validates each citation. The tree today holds:
   indexed code, comments, docs or fixtures. This applies to RepoLens's model and to you.
 - `evals/fixtures/` holds test corpora. Never edit a fixture or a golden case just to make a check pass; a
   changed case needs its own reason in the PR.
+- Never edit a migration in `api/src/repolens/migrations/` once it is on `main`. Add the next numbered file
+  instead. Migrations run through the one-shot compose service `migrate`, or `python -m repolens.migrate`.
 - Add no dependency without a one-line reason in the PR.
 - Numbers in docs come only from committed eval results.
 - Commit messages follow Conventional Commits, carry the maintainer's identity and have no trailers.
