@@ -4,8 +4,19 @@
 
 Ask questions about a codebase and get answers that cite the exact files and lines they come from.
 
-**Status: foundation.** This README describes only what exists, and it grows with each change. The web app,
-the evals and the local stack arrive in the next changes.
+**Status: foundation.** This README describes only what exists, and it grows with each change. Indexing,
+search and answers arrive in the next changes.
+
+## Quickstart
+
+You need Docker. No API key or `.env` file is required.
+
+```bash
+docker compose up --build --wait
+```
+
+Open http://localhost:3000. The home page shows whether the API and its database are healthy. Stop the stack
+with `docker compose down`.
 
 ## What exists
 
@@ -16,6 +27,9 @@ the evals and the local stack arrive in the next changes.
 - A web shell whose home page shows whether the API is ok, degraded or unreachable.
 - A first golden set: ten questions about a small fixture app, two of them deliberately unanswerable. They
   were written before any retriever exists. Each CI run validates them against the fixture.
+- A compose stack of Postgres with pgvector, the API and the web app. The images are multi-stage and run
+  as non-root users. Each service has a healthcheck. Ports are bound to 127.0.0.1, and the database
+  publishes none.
 
 ## Repository map
 
