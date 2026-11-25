@@ -14,7 +14,7 @@ Each numbered group lands as one pull request.
 - [ ] 2.1 Create the uv project (`api/pyproject.toml`, lock, Python 3.12 pin) with ruff, mypy strict, pytest and pytest-socket configured. verify: `uv sync --locked` then `uv run pytest` runs, and `test_no_network.py::test_external_connection_is_refused` passes.
 - [ ] 2.2 Write the failing tests first: `test_health.py` (ok and unavailable), `test_request_id.py` (fresh id, traceparent, malformed header, log line inside and outside a request) and `test_telemetry.py` (no exporter by default, unknown exporter rejected). verify: they fail before 2.3, and the failing commit lands first.
 - [ ] 2.3 Implement settings, the async pool, the app factory with `/health`, the OpenTelemetry bootstrap, the request-id middleware and the JSON formatter. verify: all API tests pass, and `ruff check`, `ruff format --check` and `mypy` are clean.
-- [ ] 2.4 Add CI job `api` (a pgvector service container, then ruff, format check, mypy, pytest). verify: the job is green on the PR.
+- [ ] 2.4 Add CI job `api`. It runs the same make targets as a local run: `make api-lint`, `make api-types`, and `make api-test`, which starts its own pgvector container. verify: the job is green on the PR.
 
 ## 3. Web shell (PR `feat/web-shell`)
 
@@ -42,3 +42,13 @@ Each numbered group lands as one pull request.
 - Draft the next change (ingest) for review at the milestone checkpoint.
 
 ## Notes
+
+- 2026-11-26, review of groups 1 and 2 by the read-only reviewer agent. What changed:
+  - Task 2.4 now uses the same make targets as a local run, instead of a CI service container, so local
+    and CI cannot drift.
+  - The test-database wait is capped at 60 s.
+  - The no-network requirement is narrowed to Python sockets, because libpq opens its own (design 10).
+  - Two findings were checked and dropped:
+    - "Dubious ownership" in the gitleaks container does not happen: the image sets
+      `safe.directory='*'`.
+    - `make help` already lists itself.

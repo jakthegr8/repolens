@@ -35,11 +35,13 @@ fails:
 
 ### Requirement: Unit tests cannot reach the network
 
-The API test suite SHALL fail any test that opens a network connection to a host other than localhost.
+The API test suite SHALL fail any test whose Python code opens a socket to a host other than localhost.
+Native libraries that open their own sockets are outside this guard; libpq, used by the database driver, is
+one. Test database addresses therefore come only from fixtures that point at 127.0.0.1.
 
 #### Scenario: External connection refused (negative)
 
-- **WHEN** a test tries to connect to a host other than localhost
+- **WHEN** a test's Python code tries to connect to a host other than localhost
 - **THEN** the connection is refused with a socket-blocked error, and the test fails
 - **AND** the test `api/tests/test_no_network.py::test_external_connection_is_refused` proves it
 
