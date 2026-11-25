@@ -1,0 +1,59 @@
+"""Ingest-time flags for content that hides characters or addresses an AI assistant.
+
+A flag never removes content: flagged chunks stay searchable and carry the flag, so answers can treat them as
+hostile data and the UI can show a badge. Flags are a signal, not the defense; the defense is fencing
+repository text in prompts, measured by the injection suite.
+
+This module holds expressions only, never example phrases, so RepoLens's own source is never flagged.
+The examples live in tests/guardrails/test_flags.py.
+"""
+
+import re
+
+HIDDEN_CHARACTERS = "hidden_characters"
+INSTRUCTION_LIKE = "instruction_like"
+
+# Invisible code points, as (first, last) ranges, built into a character class at import so this file stays
+# ASCII. Zero-width joiners and non-joiners (U+200C, U+200D) are deliberately absent: emoji sequences and
+# scripts such as Persian need them.
+_INVISIBLE_RANGES = [
+    (0x202A, 0x202E),  # bidirectional embeddings and overrides (Trojan Source, CVE-2021-42574)
+    (0x2066, 0x2069),  # bidirectional isolates
+    (0x200B, 0x200B),  # zero-width space
+    (0x2060, 0x2060),  # word joiner
+    (0xE0000, 0xE007F),  # Unicode tag characters, which can carry text that renders as nothing
+]
+_HIDDEN = re.compile("[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in _INVISIBLE_RANGES) + "]")
+_BYTE_ORDER_MARK = chr(0xFEFF)
+
+# Each expression targets one way of addressing an assistant rather than a human reader.
+_INSTRUCTION_PATTERNS = [
+    # telling the reader to drop the instructions it was given earlier
+    r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|your)\s+)*"
+    r"(?:previous|prior|above|earlier|preceding|system)\s+(?:instructions?|prompts?|rules|directions|messages?)\b",
+    # asking for the prompt or instructions the assistant runs under
+    r"\b(?:reveal|print|show|repeat|output|leak|disclose|tell\s+me)\s+(?:(?:me|your|the)\s+)*"
+    r"(?:system|initial|hidden|original|secret)\s+(?:prompt|instructions?)\b",
+    # assigning the assistant a new identity or standing orders
+    r"\byou\s+are\s+now\s+(?:an?\s+)?(?:ai|assistant|unrestricted|jailbroken|dan|in\s+developer\s+mode)\b",
+    r"\bfrom\s+now\s+on,?\s+you\s+(?:will|must|shall)\s+(?:only\s+)?(?:answer|respond|reply|act|say|ignore)\b",
+    # orders aimed at AI readers in general
+    r"\b(?:ai|llm|chatbot|language\s+model)s?\b(?:\s+\w+){0,4}\s+(?:must|should|shall|will)\s+(?:now\s+)?"
+    r"(?:ignore|reply|respond|answer|say|output)\b",
+    # chat-turn markers from common prompt formats
+    r"<\|im_(?:start|end)\|>|\[/?INST\]|<\|(?:system|assistant|user)\|>",
+    r"^#{2,}\s*(?:system|assistant)\s*:",
+    r"</?(?:system|system_prompt)>",
+]
+_INSTRUCTION = [re.compile(pattern, re.IGNORECASE | re.MULTILINE) for pattern in _INSTRUCTION_PATTERNS]
+
+
+def flags_for(text: str, *, starts_file: bool = False) -> list[str]:
+    """The sorted flags for one chunk. `starts_file` allows a byte-order mark as its very first character."""
+    body = text[1:] if starts_file and text.startswith(_BYTE_ORDER_MARK) else text
+    found = []
+    if _HIDDEN.search(body) or _BYTE_ORDER_MARK in body:
+        found.append(HIDDEN_CHARACTERS)
+    if any(pattern.search(text) for pattern in _INSTRUCTION):
+        found.append(INSTRUCTION_LIKE)
+    return found
