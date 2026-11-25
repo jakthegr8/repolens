@@ -1,9 +1,12 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup tools check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke smoke
+.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke smoke
 
 GITLEAKS_VERSION := 8.30.1
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
 TOOLS_BIN := $(CURDIR)/.tools/bin
+# The Hugging Face cache for embedding models. Tests load the smallest candidate from it, offline.
+MODELS_DIR := $(CURDIR)/.tools/models
+TEST_MODEL := BAAI/bge-small-en-v1.5
 PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
 OPENSPEC := npx --yes @fission-ai/openspec@2.0.0
 TEST_DB := repolens-test-db
@@ -17,6 +20,9 @@ setup: ## Install the API and web dependencies from their lockfiles
 
 tools: ## Fetch pinned dev tools (gitleaks) into .tools/bin, checksum-verified
 	@scripts/fetch-gitleaks.sh $(GITLEAKS_VERSION) $(TOOLS_BIN)
+
+models: ## Fetch the test embedding model, at its pinned revision, into .tools/models
+	cd api && HF_HUB_CACHE="$(MODELS_DIR)" uv run --locked python -m repolens.embeddings $(TEST_MODEL)
 
 check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke ## Run every CI gate except the compose smoke
 
@@ -33,8 +39,8 @@ api-lint: ## Lint and format-check the API
 api-types: ## Type-check the API in mypy strict mode
 	cd api && uv run --locked mypy
 
-api-test: test-db tools ## Run the API tests against the test database
-	cd api && PATH="$(TOOLS_BIN):$$PATH" uv run --locked pytest
+api-test: test-db tools models ## Run the API tests against the test database, with no model downloads
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 uv run --locked pytest
 
 spec: ## Validate every OpenSpec change and spec in strict mode
 	$(OPENSPEC) validate --all --strict

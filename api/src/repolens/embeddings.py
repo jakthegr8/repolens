@@ -1,0 +1,158 @@
+"""Embedding models behind one seam, run locally with no API key and pinned to exact revisions.
+
+fastembed runs the models with ONNX Runtime, without PyTorch. It adds no query or document prefixes, so this
+module adds the ones each model card asks for. Left to itself, fastembed also fetches the newest revision of a
+model; here each model is fetched at a pinned commit, so retrieval results stay comparable between runs.
+"""
+
+import argparse
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from fastembed import TextEmbedding
+from fastembed.common.preprocessor_utils import load_tokenizer
+from huggingface_hub import snapshot_download
+from huggingface_hub.errors import LocalEntryNotFoundError
+
+
+class Embedder(Protocol):
+    """What ingest and search need from an embedding model."""
+
+    @property
+    def model_id(self) -> str: ...
+
+    @property
+    def dim(self) -> int: ...
+
+    @property
+    def max_tokens(self) -> int: ...
+
+    def count_tokens(self, text: str) -> int:
+        """Tokens the model reads for `text` as a document, its prefix and special tokens included."""
+        ...
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+    def embed_query(self, text: str) -> list[float]: ...
+
+
+@dataclass(frozen=True)
+class Model:
+    """Where a model's files live, at which commit, and the prefixes its card asks for."""
+
+    repository: str
+    revision: str
+    onnx_file: str
+    query_prefix: str = ""
+    document_prefix: str = ""
+
+
+# The prefixes come from each model card: https://huggingface.co/BAAI/bge-small-en-v1.5 (an instruction for
+# short queries against passages), https://huggingface.co/nomic-ai/nomic-embed-text-v1.5 (task prefixes, which
+# it requires) and https://huggingface.co/jinaai/jina-embeddings-v2-base-code (none).
+MODELS = {
+    "BAAI/bge-small-en-v1.5": Model(
+        "Qdrant/bge-small-en-v1.5-onnx-Q",
+        "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+        "model_optimized.onnx",
+        query_prefix="Represent this sentence for searching relevant passages: ",
+    ),
+    "nomic-ai/nomic-embed-text-v1.5-Q": Model(
+        "nomic-ai/nomic-embed-text-v1.5",
+        "e9b6763023c676ca8431644204f50c2b100d9aab",
+        "onnx/model_quantized.onnx",
+        query_prefix="search_query: ",
+        document_prefix="search_document: ",
+    ),
+    "jinaai/jina-embeddings-v2-base-code": Model(
+        "jinaai/jina-embeddings-v2-base-code",
+        "516f4baf13dec4ddddda8631e019b5737c8bc250",
+        "onnx/model.onnx",
+    ),
+}
+_TOKENIZER_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
+
+
+class ModelMissing(RuntimeError):
+    """The model is not in the local cache, and downloading is not allowed."""
+
+
+def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False) -> Path:
+    """The folder holding the model's files at its pinned revision. They are downloaded first, unless
+    `offline`."""
+    model = _model(model_id)
+    try:
+        folder = snapshot_download(
+            model.repository,
+            revision=model.revision,
+            allow_patterns=[model.onnx_file, *_TOKENIZER_FILES],
+            cache_dir=cache_dir,
+            local_files_only=offline,
+        )
+    except LocalEntryNotFoundError as missing:
+        raise ModelMissing(
+            f"embedding model {model_id} at {model.revision[:7]} is not cached; "
+            f"fetch it with `python -m repolens.embeddings {model_id}`"
+        ) from missing
+    return Path(folder)
+
+
+class FastEmbedEmbedder:
+    """One pinned model, run by fastembed, that counts tokens with the model's own tokenizer."""
+
+    def __init__(self, model_id: str, folder: Path, *, batch_size: int = 32) -> None:
+        self.model_id = model_id
+        self.folder = folder
+        self.batch_size = batch_size
+        self._model = _model(model_id)
+        self._engine = TextEmbedding(model_id, specific_model_path=str(folder), local_files_only=True)
+        self.dim = self._engine.embedding_size
+        # The tokenizer fastembed feeds the model, which cuts input at the model's limit. A copy without the
+        # cut counts a long text in full, so the chunker can tell when it would not fit.
+        tokenizer, _ = load_tokenizer(folder)
+        self.max_tokens = int((tokenizer.truncation or {})["max_length"])
+        tokenizer.no_truncation()
+        tokenizer.no_padding()
+        self._tokenizer = tokenizer
+
+    def count_tokens(self, text: str) -> int:
+        return len(self._tokenizer.encode(self._model.document_prefix + text).ids)
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        documents = [self._model.document_prefix + text for text in texts]
+        return [vector.tolist() for vector in self._engine.embed(documents, batch_size=self.batch_size)]
+
+    def embed_query(self, text: str) -> list[float]:
+        (vector,) = self._engine.embed([self._model.query_prefix + text])
+        return list(vector.tolist())
+
+
+def load_embedder(
+    model_id: str, cache_dir: Path | None = None, *, offline: bool = False
+) -> FastEmbedEmbedder:
+    return FastEmbedEmbedder(model_id, fetch(model_id, cache_dir, offline=offline))
+
+
+def _model(model_id: str) -> Model:
+    try:
+        return MODELS[model_id]
+    except KeyError:
+        raise ValueError(f"unknown embedding model {model_id!r}; choose one of {', '.join(MODELS)}") from None
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Fetch models at their pinned revisions, then print each one's dimensions and input limit."""
+    parser = argparse.ArgumentParser(prog="python -m repolens.embeddings", description=main.__doc__)
+    parser.add_argument("models", nargs="+", choices=list(MODELS), metavar="MODEL")
+    parser.add_argument("--offline", action="store_true", help="use the local cache only")
+    args = parser.parse_args(argv)
+    for model_id in args.models:
+        embedder = load_embedder(model_id, offline=args.offline)
+        revision = MODELS[model_id].revision[:7]
+        print(f"{model_id} at {revision}: {embedder.dim} dimensions, {embedder.max_tokens} tokens")
+
+
+if __name__ == "__main__":
+    main()
