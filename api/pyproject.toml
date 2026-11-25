@@ -10,6 +10,7 @@ dependencies = [
     "opentelemetry-sdk>=1.45.2",
     "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings>=2.16.3",
+    "starlette>=1.10.0",
     "uvicorn>=0.54.0",
 ]
 
