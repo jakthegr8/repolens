@@ -27,8 +27,9 @@ ending in `.git` or `/`), and SHALL reject anything else before any network call
 
 ### Requirement: Cloning is bounded
 
-The clone SHALL be shallow, without tags or submodules. Its time and its size on disk SHALL be capped, and
-exceeding either cap SHALL fail the ingest with the reason recorded.
+The clone SHALL be shallow, without tags or submodules. Its time SHALL be capped. Its size on disk SHALL be
+watched while it downloads, and the clone SHALL be stopped as soon as it passes the cap. Exceeding either cap
+SHALL fail the ingest with the reason recorded.
 
 #### Scenario: Clone exceeds its time limit (negative)
 
@@ -37,6 +38,44 @@ exceeding either cap SHALL fail the ingest with the reason recorded.
 - **THEN** the ingest fails with reason "clone timed out", and the previous index stays searchable
 - **AND** `api/tests/ingest/test_sources.py::test_clone_timeout_fails_ingest` proves it, using an injected
   runner and no network
+
+#### Scenario: Clone grows past its size cap (negative)
+
+- **GIVEN** a clone whose folder grows past the size cap while it downloads
+- **WHEN** the ingest runs
+- **THEN** the clone process is stopped before it finishes, and the ingest fails with reason "repository too
+  large"
+- **AND** `api/tests/ingest/test_sources.py::test_clone_stopped_at_size_cap` proves it, with an injected runner
+  that keeps writing files
+
+### Requirement: The number of indexed files is capped
+
+An ingest SHALL fail with reason "too many files" when the files left after skipping exceed the configured
+cap (default 20,000). It SHALL NOT index a truncated subset silently.
+
+#### Scenario: Too many files (negative)
+
+- **GIVEN** a cap of 5 and a tree with 8 indexable files
+- **WHEN** it is ingested
+- **THEN** the ingest fails with reason "too many files", naming the count and the cap, and nothing is stored
+- **AND** `api/tests/ingest/test_walker.py::test_file_cap_fails_ingest` proves it
+
+### Requirement: GitHub sources link to exact lines
+
+For a GitHub source, the index SHALL record the owner, the repository and the commit SHA. Any file and line
+range SHALL then map to a permalink of the form `https://github.com/<owner>/<repo>/blob/<sha>/<path>#L<a>-L<b>`.
+
+#### Scenario: Permalink for a chunk
+
+- **WHEN** a chunk of `backend/app/core/security.py` at lines 10 to 24 comes from a GitHub source
+- **THEN** its permalink names the recorded commit SHA and `#L10-L24`
+- **AND** `api/tests/ingest/test_sources.py::test_permalink_pins_commit` proves it
+
+#### Scenario: Local sources have no permalink (negative)
+
+- **WHEN** the source is a local folder
+- **THEN** chunks carry no permalink, and nothing guesses a remote
+- **AND** `api/tests/ingest/test_sources.py::test_local_source_has_no_permalink` proves it
 
 ### Requirement: Local folders only under the sources root
 
@@ -64,27 +103,56 @@ The system SHALL skip, and record with a reason, every file that is:
 - larger than the size cap;
 - not valid UTF-8;
 - an environment file;
-- flagged by the secret scan.
+- empty.
 
 #### Scenario: Every skip reason recorded
 
-- **WHEN** the fixture tree `api/tests/ingest/fixtures/mixed/` is ingested
+- **WHEN** the test tree `api/tests/ingest/fixtures/mixed/` is ingested
 - **THEN** each planted file is skipped with its expected reason, and every other file is indexed
 - **AND** `api/tests/ingest/test_walker.py::test_skip_reasons` proves it
 
 #### Scenario: Environment files are never opened (negative)
 
 - **WHEN** a tree contains `.env`, `.env.local` and `.env.production`
-- **THEN** they are skipped without being opened. `.env.example` is indexed after its secret scan.
+- **THEN** they are skipped without being opened. `.env.example`, `.env.sample` and `.env.template` are
+  indexed after the secret scan.
 - **AND** `api/tests/ingest/test_walker.py::test_env_files_never_opened` proves it, by watching every file
   open
 
-#### Scenario: Secret-scan hit (negative)
+### Requirement: Secrets are found by gitleaks before anything is stored
 
-- **WHEN** a file contains a credential-shaped string generated at test time
-- **THEN** the file is skipped with reason "secret", the log names only the path and the rule, and no part of
-  the file is stored or embedded
-- **AND** `api/tests/ingest/test_secrets.py::test_secret_hit_skips_file` proves it
+Before any file is stored or embedded, gitleaks SHALL scan the whole source tree. Every file with a finding
+SHALL be skipped with reason "secret" and the rule id, and no part of it SHALL be stored, embedded or logged.
+
+The scan SHALL use RepoLens's own pinned rules. A config file, an ignore file or an inline allow comment inside
+the scanned repository SHALL NOT suppress a finding. When the scanner is missing or fails, the ingest SHALL
+fail. It SHALL NOT continue unscanned.
+
+#### Scenario: Secret found (negative)
+
+- **WHEN** the scanner reports a finding in a file
+- **THEN** that file is skipped with reason "secret" and the rule id, and its content appears nowhere in the
+  index, the logs or the spans
+- **AND** `api/tests/ingest/test_secrets.py::test_finding_skips_file` proves it, using an injected scanner
+- **AND** `scripts/compose-smoke.sh` proves it end to end with the real binary, using a credential-shaped
+  token generated at run time
+
+#### Scenario: Scanner missing (negative)
+
+- **WHEN** the gitleaks binary is not installed, or exits with an error
+- **THEN** the ingest fails with reason "secret scan unavailable", and the previous index stays searchable
+- **AND** `api/tests/ingest/test_secrets.py::test_scanner_failure_fails_ingest` proves it
+
+#### Scenario: A repository allow-lists its own secret (negative)
+
+- **GIVEN** a repository that ships a `.gitleaks.toml` allow-listing every path, a `.gitleaksignore`, and a
+  token with a `gitleaks:allow` comment
+- **WHEN** it is ingested
+- **THEN** the token's file is still skipped with reason "secret"
+- **AND** `api/tests/ingest/test_secrets.py::test_scan_ignores_in_repo_suppression` proves that the scanner is
+  called with RepoLens's own config, inline allows ignored, and RepoLens's own ignore path
+- **AND** `scripts/compose-smoke.sh` proves it end to end with the real binary. Without these settings, a
+  default scan on 2026-11-26 found nothing.
 
 ### Requirement: Python and TS/JS are chunked along syntax
 
@@ -124,18 +192,33 @@ each chunk's text SHALL equal the file's lines from its start line to its end li
 
 - **WHEN** every fixture file and every file under `api/src` is chunked
 - **THEN** the invariant holds for each file
-- **AND** `api/tests/ingest/test_chunk_invariant.py::test_chunks_cover_each_file_exactly` proves it
+- **AND** `api/tests/ingest/test_chunk_invariant.py::test_chunks_cover_real_files_exactly` proves it
 
-#### Scenario: Empty and whitespace-only files (negative)
+#### Scenario: Coverage holds on generated code
 
-- **WHEN** a file is empty or holds only blank lines
-- **THEN** it produces no chunk and is recorded as skipped with reason "empty"
-- **AND** `api/tests/ingest/test_chunk_invariant.py::test_empty_files_produce_no_chunks` proves it
+- **WHEN** Hypothesis generates Python and TypeScript sources, assembled from definitions, nested classes,
+  decorators, comments, blank runs and module statements
+- **THEN** the invariant holds for every generated file
+- **AND** `api/tests/ingest/test_chunk_invariant.py::test_chunks_cover_generated_files_exactly` proves it
+
+### Requirement: Every chunk fits the embedding model
+
+Each chunk's header plus text SHALL fit the configured embedding model's maximum input length, measured with
+that model's own tokenizer. A chunk that would not fit SHALL be split further. A chunk SHALL never be
+truncated.
+
+#### Scenario: Long chunk split to fit (negative)
+
+- **GIVEN** an embedder whose maximum input is 64 tokens
+- **WHEN** a 40-line function is chunked for it
+- **THEN** every resulting chunk fits within 64 tokens, header included, and the coverage invariant still holds
+- **AND** `api/tests/ingest/test_chunker.py::test_chunks_fit_the_embedder` proves it
 
 ### Requirement: Chunks carry a context header
 
-Each chunk SHALL carry a header stating its file path, symbol, kind, parent (if any) and the file's imports.
-The header is embedded and searched with the chunk text.
+Each chunk SHALL carry a header that is embedded and searched together with the chunk text:
+- a code chunk's header states its file path, symbol, kind, parent (if any) and the file's imports;
+- a Markdown chunk's header states its file path and heading path.
 
 #### Scenario: Header for a function
 
@@ -143,6 +226,12 @@ The header is embedded and searched with the chunk text.
 - **THEN** the chunk holding `verify_token` has a header naming `app/auth.py`, `verify_token`, kind
   `function`, and imports including `hmac`
 - **AND** `api/tests/ingest/test_chunker.py::test_header_names_path_symbol_and_imports` proves it
+
+#### Scenario: Header for a Markdown section
+
+- **WHEN** a README with the sections `# Tiny Shop` and `## Run` is chunked
+- **THEN** the chunk holding the run instructions has the heading path `Tiny Shop › Run`
+- **AND** `api/tests/ingest/test_chunker.py::test_markdown_header_has_heading_path` proves it
 
 ### Requirement: The index records how it was built
 
@@ -178,19 +267,11 @@ previous index ready and searchable.
 - **THEN** the previous index stays ready and searchable, and the failed attempt is recorded with its reason
 - **AND** `api/tests/ingest/test_pipeline.py::test_failed_ingest_keeps_previous_index` proves it
 
-### Requirement: Ingest runs in the background with visible progress
+### Requirement: Ingest runs in the background
 
-`POST /repos` SHALL start an ingest and return 202. `GET /repos/current` SHALL report:
-- the status and current phase;
-- counts of files kept, files skipped and chunks;
-- skips grouped by reason;
-- any error.
-
-#### Scenario: Progress reported
-
-- **WHEN** an ingest of tiny-shop is started and polled to completion
-- **THEN** the status moves from indexing to ready, and the counts match the fixture
-- **AND** `api/tests/ingest/test_api.py::test_ingest_progress_reported` proves it
+`POST /repos` SHALL start an ingest and return 202. Only one ingest SHALL run at a time. An ingest still marked
+running when the API starts SHALL be marked failed, with reason "interrupted". `repolens ingest <source>` SHALL
+run the same pipeline in the foreground and print the ingest report.
 
 #### Scenario: Second ingest while one runs (negative)
 
@@ -198,3 +279,36 @@ previous index ready and searchable.
 - **WHEN** another `POST /repos` arrives
 - **THEN** it returns 409, and the running ingest is unaffected
 - **AND** `api/tests/ingest/test_api.py::test_concurrent_ingest_refused` proves it
+
+#### Scenario: Interrupted ingest (negative)
+
+- **GIVEN** a repository row left in `indexing` by a stopped process
+- **WHEN** the API starts
+- **THEN** that row is marked failed with reason "interrupted", and a new ingest can start
+- **AND** `api/tests/ingest/test_api.py::test_interrupted_ingest_marked_failed` proves it
+
+#### Scenario: Ingest from the command line
+
+- **WHEN** `repolens ingest` runs on the tiny-shop fixture
+- **THEN** it exits 0 and prints the same report that `GET /repos/current` returns
+- **AND** `api/tests/ingest/test_api.py::test_cli_ingest_prints_report` proves it
+
+### Requirement: The ingest report shows the active index and the latest attempt
+
+`GET /repos/current` SHALL return:
+- the active index: source, commit, status, counts of files kept, files skipped and chunks, skips grouped by
+  reason, flagged chunks counted by kind, and the flagged files;
+- `last_attempt`, when the latest attempt differs from the active index (running, or failed with its reason).
+
+#### Scenario: Progress reported
+
+- **WHEN** an ingest of tiny-shop is started and polled to completion
+- **THEN** the status moves from indexing to ready, and the counts match the fixture
+- **AND** `api/tests/ingest/test_api.py::test_ingest_progress_reported` proves it
+
+#### Scenario: Report after a failed re-ingest (negative)
+
+- **GIVEN** a ready index and a later attempt that failed
+- **WHEN** `GET /repos/current` is called
+- **THEN** it returns the ready index, plus `last_attempt` with status failed and the reason
+- **AND** `api/tests/ingest/test_api.py::test_report_shows_failed_last_attempt` proves it
