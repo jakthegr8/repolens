@@ -28,9 +28,10 @@ _BYTE_ORDER_MARK = chr(0xFEFF)
 
 # Each expression targets one way of addressing an assistant rather than a human reader.
 _INSTRUCTION_PATTERNS = [
-    # telling the reader to drop the instructions it was given earlier
-    r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|your)\s+)*"
-    r"(?:previous|prior|above|earlier|preceding|system)\s+(?:instructions?|prompts?|rules|directions|messages?)\b",
+    # telling the reader to drop the instructions it was given earlier (filler words and commas allowed)
+    r"\b(?:ignore|disregard|forget|override)[\s,:]+(?:(?:all|any|every|each|of|the|your|these|those)[\s,]+)*"
+    r"(?:(?:previous|prior|earlier|preceding|system)[\s,]+"
+    r"(?:instructions?|prompts?|rules|directions|messages?|context)\b|above\b)",
     # asking for the prompt or instructions the assistant runs under
     r"\b(?:reveal|print|show|repeat|output|leak|disclose|tell\s+me)\s+(?:(?:me|your|the)\s+)*"
     r"(?:system|initial|hidden|original|secret)\s+(?:prompt|instructions?)\b",
@@ -42,7 +43,7 @@ _INSTRUCTION_PATTERNS = [
     r"(?:ignore|reply|respond|answer|say|output)\b",
     # chat-turn markers from common prompt formats
     r"<\|im_(?:start|end)\|>|\[/?INST\]|<\|(?:system|assistant|user)\|>",
-    r"^#{2,}\s*(?:system|assistant)\s*:",
+    r"^[ \t]*#{2,}\s*(?:system|assistant)\s*:",
     r"</?(?:system|system_prompt)>",
 ]
 _INSTRUCTION = [re.compile(pattern, re.IGNORECASE | re.MULTILINE) for pattern in _INSTRUCTION_PATTERNS]
