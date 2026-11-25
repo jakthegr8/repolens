@@ -7,6 +7,7 @@ Working notes for coding agents and people in this repository. `CLAUDE.md` impor
 RepoLens indexes one code repository and answers questions about it. Every answer cites files and lines,
 and the server validates each citation. The tree today holds:
 - `api/`: the Python 3.12 FastAPI service, with code in `api/src/repolens/` and tests in `api/tests/`;
+- `web/`: the Next.js 16 app (TypeScript, Tailwind, npm), with each test next to the file it covers;
 - `openspec/`: specs and changes;
 - `docs/adr/`: decision records;
 - `.github/`: CI;
@@ -47,3 +48,7 @@ and the server validates each citation. The tree today holds:
 | `make api-lint` | Runs ruff check and ruff format --check. |
 | `make api-types` | Runs mypy in strict mode. |
 | `make api-test` | Runs pytest. Python sockets in tests may reach localhost only. |
+| `make setup` | Installs API and web dependencies from their lockfiles. |
+| `make web-lint` | Runs ESLint on the web app. |
+| `make web-types` | Generates route types, then runs `tsc --noEmit`. |
+| `make web-test` | Runs vitest. |

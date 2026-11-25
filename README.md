@@ -13,12 +13,14 @@ the evals and the local stack arrive in the next changes.
   when it does not.
 - Every response carries `X-Request-ID`, which is the request's OpenTelemetry trace id.
 - Every log line is JSON and carries that same id.
+- A web shell whose home page shows whether the API is ok, degraded or unreachable.
 
 ## Repository map
 
 | Path | What it holds |
 |---|---|
 | `api/` | The Python 3.12 FastAPI service (uv, ruff, mypy strict, pytest). |
+| `web/` | The Next.js 16 app (TypeScript, Tailwind, ESLint, vitest). |
 | `openspec/` | Specs and changes. Each piece of work starts as a change with a proposal, spec deltas, a design and tasks. |
 | `docs/adr/` | Architecture decision records. |
 | `.github/` | The CI workflow and the pull-request template. |
