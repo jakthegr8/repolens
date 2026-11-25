@@ -74,7 +74,8 @@ _WRAPPERS = {"decorated_definition": "definition", "export_statement": "declarat
 
 # ATX headings and code fences, as CommonMark defines them. Setext headings (underlined) are not recognised.
 _HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*")
-_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+# A backtick run followed by another backtick on its line is inline code, not a fence.
+_FENCE = re.compile(r" {0,3}(?:(`{3,})(?!.*`)|(~{3,}))")
 
 
 class TokenCounter(Protocol):
@@ -131,7 +132,15 @@ def chunk_file(path: str, text: str, counter: TokenCounter, *, budget: int = BUD
     if tree.root_node.has_error:
         logger.warning("file did not parse, so it is chunked by lines", extra={"fields": {"path": path}})
         return file.whole_or_windows(0, file.last, _WINDOW)
-    return file.code(tree.root_node)
+    try:
+        return file.code(tree.root_node)
+    except RecursionError:
+        # shortcut: syntax nested deeper than Python's recursion limit, such as a long else-if chain, is
+        # chunked by lines; make `cuts` and `scope` iterative if real repositories need syntax chunks there.
+        logger.warning(
+            "syntax nested too deeply, so it is chunked by lines", extra={"fields": {"path": path}}
+        )
+        return file.whole_or_windows(0, file.last, _WINDOW)
 
 
 def _document(header: str, text: str) -> str:
@@ -339,7 +348,7 @@ class _File:
                 if re.fullmatch(rf" {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*", content):
                     fence = ""
             elif opening := _FENCE.match(content):
-                fence = opening.group(1)
+                fence = opening.group(1) or opening.group(2)
             elif heading := _HEADING.fullmatch(content):
                 level = len(heading.group(1))
                 while open_headings and open_headings[-1][0] >= level:
@@ -368,11 +377,20 @@ class _File:
     def imports_line(self, modules: list[str]) -> str:
         """The header line naming the file's imports, cut short to fit its share of the model's input."""
         limit = self.counter.max_tokens // IMPORTS_SHARE
-        for keep in range(len(modules), 0, -1):
-            line = "Imports: " + ", ".join(modules[:keep] + (["..."] if keep < len(modules) else []))
-            if self.counter.count_tokens(line) <= limit:
-                return line
-        return ""
+
+        def line(keep: int) -> str:
+            return "Imports: " + ", ".join(modules[:keep] + (["..."] if keep < len(modules) else []))
+
+        if not modules or self.counter.count_tokens(line(len(modules))) <= limit:
+            return line(len(modules)) if modules else ""
+        good, bad = (
+            0,
+            len(modules),
+        )  # the line keeping `good` modules fits and `bad` does not; 0 means no line
+        while bad - good > 1:
+            middle = (good + bad) // 2
+            good, bad = (middle, bad) if self.counter.count_tokens(line(middle)) <= limit else (good, middle)
+        return line(good) if good else ""
 
     def scope(
         self, lo: int, hi: int, nodes: Sequence[Node], parent: str | None, in_container: bool
