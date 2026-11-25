@@ -201,8 +201,13 @@ spans, and access logs and proxies do the same, so a query in the URL would leak
 ### 11. Ordered SQL migrations, run before the API serves
 
 Files `api/src/repolens/migrations/NNNN_name.sql` run in order, each in a transaction, under an advisory lock.
-Each applied file is recorded in `schema_migrations`. The image entrypoint runs them before uvicorn; test
-fixtures run them on the test database.
+Each applied file is recorded in `schema_migrations`. Test fixtures run them on a throwaway database.
+
+Found while building (2026-11-26): running the migrations in the image entrypoint, before uvicorn, would break
+the service-health guarantee that the API starts without its database. They run instead as a one-shot
+`migrate` service in compose (`python -m repolens.migrate`), which the API waits for. In production this is a
+Container Apps Job that runs before a revision takes traffic. That also keeps several replicas from racing to
+migrate, although the advisory lock would make such a race safe anyway.
 
 - Rejected: Alembic. Its autogenerate needs SQLAlchemy models we do not have.
 - Rejected: `CREATE IF NOT EXISTS` at startup. It keeps no history.
