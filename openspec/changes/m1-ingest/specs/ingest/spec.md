@@ -207,7 +207,8 @@ each chunk's text SHALL equal the file's lines from its start line to its end li
 
 Each chunk's header plus text SHALL fit the configured embedding model's maximum input length, measured with
 that model's own tokenizer. A chunk that would not fit SHALL be split further. A chunk SHALL never be
-truncated.
+truncated. A single line too long to embed, even alone with its header, SHALL be kept whole as its own chunk,
+citable and searchable by full text, and the model SHALL read a marker naming the line in its place.
 
 #### Scenario: Long chunk split to fit (negative)
 
@@ -216,10 +217,19 @@ truncated.
 - **THEN** every resulting chunk fits within 64 tokens, header included, and the coverage invariant still holds
 - **AND** `api/tests/ingest/test_chunker.py::test_chunks_fit_the_embedder` proves it
 
-#### Scenario: A line too long for the model (negative)
+#### Scenario: A line too long to embed (negative)
 
 - **GIVEN** a file with one line whose tokens, with the chunk header, exceed the model's maximum input
 - **WHEN** it is chunked
+- **THEN** that line becomes its own chunk, kept whole and searchable by full text, the model reads a marker in
+  its place, and the rest of the file is chunked as usual
+- **AND** `api/tests/ingest/test_chunker.py::test_long_line_is_kept_but_not_embedded` and
+  `api/tests/ingest/test_pipeline.py::test_long_line_kept_but_not_embedded` prove it
+
+#### Scenario: A model too small for any chunk (negative)
+
+- **GIVEN** a model whose input cannot hold even a chunk header and the marker
+- **WHEN** a file is chunked for it
 - **THEN** chunking stops with an error naming the line, and the ingest skips the file with reason "line too
   long". No chunk is truncated.
 - **AND** `api/tests/ingest/test_chunker.py::test_line_too_long_is_refused` proves the error, and
@@ -307,8 +317,8 @@ run the same pipeline in the foreground and print the ingest report.
 ### Requirement: The ingest report shows the active index and the latest attempt
 
 `GET /repos/current` SHALL return:
-- the active index: source, commit, status, counts of files kept, files skipped and chunks, skips grouped by
-  reason, flagged chunks counted by kind, and the flagged files;
+- the active index: source, commit, status, counts of files kept, files skipped, chunks and lines too long to
+  embed, skips grouped by reason, flagged chunks counted by kind, and the flagged files;
 - `last_attempt`, when the latest attempt differs from the active index (running, or failed with its reason).
 
 #### Scenario: Progress reported

@@ -149,13 +149,32 @@ def test_chunks_fit_the_embedder(make_counter: MakeCounter, assert_covers: Asser
     assert_covers(text, chunks)
 
 
+def test_long_line_is_kept_but_not_embedded(make_counter: MakeCounter, assert_covers: AssertCovers) -> None:
+    counter = make_counter(64)
+    text = "const ok = 1;\nconst blob = '" + "ab " * 200 + "';\nconst after = 2;\n"
+
+    chunks = chunk_file("web/blob.js", text, counter)
+
+    long_line = chunk_at(chunks, 2)
+    assert (long_line.start_line, long_line.end_line, long_line.elided) == (2, 2, True)
+    assert (
+        long_line.text == text.splitlines(keepends=True)[1]
+    )  # kept whole, for citations and full-text search
+    assert "ab ab" not in long_line.document
+    assert "line 2" in long_line.document  # the model reads a marker in its place
+    assert long_line.full_text == f"{long_line.header}\n\n{long_line.text}"
+    assert not chunk_at(chunks, 1).elided
+    assert not chunk_at(chunks, 3).elided
+    assert all(counter.count_tokens(chunk.document) <= 64 for chunk in chunks)
+    assert_covers(text, chunks)
+
+
 def test_line_too_long_is_refused(make_counter: MakeCounter) -> None:
-    text = "const ok = 1;\nconst blob = '" + "ab " * 200 + "';\n"
-
+    # A limit so small that even the header and the marker cannot fit.
     with pytest.raises(LineTooLong) as refused:
-        chunk_file("web/blob.js", text, make_counter(64))
+        chunk_file("web/blob.js", "const blob = '" + "ab " * 50 + "';\n", make_counter(12))
 
-    assert refused.value.line == 2
+    assert refused.value.line == 1
 
 
 def test_first_chunk_allows_a_byte_order_mark(make_counter: MakeCounter) -> None:

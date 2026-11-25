@@ -76,19 +76,33 @@ def test_failed_ingest_keeps_previous_index(
     ]
 
 
-def test_line_too_long_file_skipped(
+def test_long_line_kept_but_not_embedded(
     database_url: str, sources: Path, make_embedder: Callable[[int], Embedder]
 ) -> None:
-    (sources / "tiny-shop" / "web" / "bundle.min.js").write_text("var a = " + "1 + " * 400 + "1;\n")
+    line = "var a = " + "1 + " * 400 + "1;\n"
+    (sources / "tiny-shop" / "web" / "bundle.min.js").write_text(line)
 
     report = ingest(database_url, sources, make_embedder(256))
 
     assert report.index is not None
-    assert report.index.skips_by_reason == {"line too long": 1}
-    assert rows(database_url, "SELECT path, reason, detail FROM skipped_files") == [
-        ("web/bundle.min.js", "line too long", "line 1")
-    ]
-    assert rows(database_url, "SELECT count(*) FROM files WHERE path = 'web/bundle.min.js'") == [(0,)]
+    assert (report.index.files, report.index.skipped, report.index.long_lines) == (11, 0, 1)
+    stored = rows(
+        database_url,
+        "SELECT c.text FROM chunks c JOIN files f ON f.id = c.file_id WHERE f.path = 'web/bundle.min.js'",
+    )
+    assert stored == [(line,)]
+
+
+def test_line_too_long_file_skipped(
+    database_url: str, sources: Path, make_embedder: Callable[[int], Embedder]
+) -> None:
+    # A model so small that not even a header and a marker fit, so no file can be chunked.
+    report = ingest(database_url, sources, make_embedder(12))
+
+    assert report.index is not None
+    assert (report.index.files, report.index.chunks) == (0, 0)
+    assert report.index.skips_by_reason == {"line too long": 10}
+    assert rows(database_url, "SELECT detail FROM skipped_files WHERE path = 'app/auth.py'") == [("line 1",)]
 
 
 def test_ingest_repolens_own_source(database_url: str, fake_embedder: Embedder) -> None:
