@@ -1,0 +1,67 @@
+# Spec Delta: quality-gates
+
+## Purpose
+
+Keeps every change to RepoLens behind the same automated checks, locally and in CI. This includes checks that
+protect secrets from both the repository and the coding agents working in it.
+
+## ADDED Requirements
+
+### Requirement: Every pull request runs the gate set
+
+CI SHALL run these gates on every pull request and every push to `main`, and a run SHALL fail when any gate
+fails:
+- OpenSpec validation in strict mode;
+- a secret scan over the full git history;
+- the API's lint, format check, strict type check and tests;
+- the web app's lint, type check and tests;
+- the eval smoke;
+- the compose smoke.
+
+#### Scenario: All gates pass
+
+- **WHEN** a pull request is opened against `main`
+- **THEN** jobs `spec`, `secrets`, `api`, `web`, `eval-smoke` and `compose-smoke` run, and the run is green
+  only if all of them pass
+- **AND** the CI run on the pull request proves it
+
+#### Scenario: A credential in history fails the scan (negative)
+
+- **GIVEN** a throwaway repository with one commit that contains a credential-shaped token, generated at
+  test time and never stored in this repository
+- **WHEN** the secret scan runs with this repository's configuration
+- **THEN** the scan exits non-zero
+- **AND** `scripts/check-secret-scan.sh` proves it
+
+### Requirement: Unit tests cannot reach the network
+
+The API test suite SHALL fail any test that opens a network connection to a host other than localhost.
+
+#### Scenario: External connection refused (negative)
+
+- **WHEN** a test tries to connect to a host other than localhost
+- **THEN** the connection is refused with a socket-blocked error, and the test fails
+- **AND** the test `api/tests/test_no_network.py::test_external_connection_is_refused` proves it
+
+### Requirement: Coding agents cannot read secret files
+
+A coding agent working in this repository SHALL be blocked from reading any `.env` file other than
+`.env.example`. The guard SHALL block, never allow, when it cannot read or parse the request it is checking.
+
+#### Scenario: Reading `.env.local` is blocked (negative)
+
+- **WHEN** an agent asks to read `.env.local`, `.env`, or `api/.env.production`
+- **THEN** the guard exits with the blocking status and names the file
+- **AND** the test `api/tests/tooling/test_block_env_read.py::test_env_files_blocked` proves it
+
+#### Scenario: Reading `.env.example` is allowed
+
+- **WHEN** an agent asks to read `.env.example`
+- **THEN** the guard allows it
+- **AND** the test `api/tests/tooling/test_block_env_read.py::test_env_example_allowed` proves it
+
+#### Scenario: Unreadable request (negative)
+
+- **WHEN** the guard receives input that is not valid JSON
+- **THEN** it blocks
+- **AND** the test `api/tests/tooling/test_block_env_read.py::test_malformed_input_blocks` proves it
