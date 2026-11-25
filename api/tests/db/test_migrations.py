@@ -43,7 +43,9 @@ def test_concurrent_runs_do_not_collide(fresh_database_url: str) -> None:
 
 def test_failed_migration_rolls_back_and_is_not_recorded(fresh_database_url: str, tmp_path: Path) -> None:
     (tmp_path / "0001_ok.sql").write_text("CREATE TABLE kept (id int);")
-    (tmp_path / "0002_broken.sql").write_text("CREATE TABLE half_done (id int);\nSELECT * FROM missing_table;")
+    (tmp_path / "0002_broken.sql").write_text(
+        "CREATE TABLE half_done (id int);\nSELECT * FROM missing_table;"
+    )
 
     with pytest.raises(psycopg.errors.UndefinedTable):
         migrate(fresh_database_url, folder=tmp_path)
