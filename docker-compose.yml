@@ -17,6 +17,17 @@ services:
       retries: 30
       start_period: 5s
 
+  # One-shot: applies migrations, then exits. The API waits for it, but the API process itself still starts
+  # without a database, which keeps the service-health guarantee.
+  migrate:
+    build: ./api
+    command: ["python", "-m", "repolens.migrate"]
+    environment:
+      REPOLENS_DATABASE_URL: postgresql://repolens:repolens@db:5432/repolens
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: ./api
     environment:
@@ -27,8 +38,8 @@ services:
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build: ./web
