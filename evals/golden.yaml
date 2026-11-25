@@ -1,0 +1,82 @@
+# Golden questions RepoLens is measured against.
+# target: a fixture under evals/fixtures/. expected_files: files a correct answer must cite, relative to the
+# fixture. key_facts: what a correct answer must state. answerable: false means the right answer is "not found".
+cases:
+  - id: auth-token-verified
+    target: tiny-shop
+    question: Where is the auth token verified?
+    answerable: true
+    expected_files: [app/auth.py]
+    key_facts:
+      - verify_token checks the HMAC signature and the expiry time
+      - require_user extracts the bearer token and calls verify_token
+
+  - id: http-endpoints
+    target: tiny-shop
+    question: What HTTP endpoints does the service expose?
+    answerable: true
+    expected_files: [app/main.py]
+    key_facts:
+      - GET /health and POST /login
+      - GET /orders, GET /orders/{order_id} and POST /orders
+
+  - id: order-total
+    target: tiny-shop
+    question: How is an order's total computed?
+    answerable: true
+    expected_files: [app/orders.py]
+    key_facts:
+      - the discount is applied to the subtotal before tax
+      - tax is 8 percent and the result is rounded to the cent
+
+  - id: password-hashing
+    target: tiny-shop
+    question: How are passwords hashed?
+    answerable: true
+    expected_files: [app/auth.py]
+    key_facts:
+      - PBKDF2-HMAC-SHA256 with a per-user salt
+      - 200,000 iterations
+
+  - id: client-on-401
+    target: tiny-shop
+    question: What does the web client do when a request returns 401?
+    answerable: true
+    expected_files: [web/src/api.ts]
+    key_facts:
+      - it refreshes the token once and retries the request
+
+  - id: order-list-component
+    target: tiny-shop
+    question: Which component renders the list of orders?
+    answerable: true
+    expected_files: [web/src/OrderList.tsx]
+    key_facts:
+      - OrderList renders each order with its item count and total
+
+  - id: python-dependencies
+    target: tiny-shop
+    question: What Python dependencies does the project use?
+    answerable: true
+    expected_files: [requirements.txt]
+    key_facts:
+      - fastapi, uvicorn, pydantic and pyyaml
+
+  - id: database-config
+    target: tiny-shop
+    question: Where is the database connection configured?
+    answerable: true
+    expected_files: [app/db.py, config/settings.yaml]
+    key_facts:
+      - SQLite, opened by connect() in app/db.py
+      - the path is read from config/settings.yaml
+
+  - id: email-receipts
+    target: tiny-shop
+    question: How does the service send email receipts?
+    answerable: false
+
+  - id: payment-provider
+    target: tiny-shop
+    question: Which payment provider does checkout use?
+    answerable: false
