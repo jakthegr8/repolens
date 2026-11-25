@@ -33,11 +33,6 @@ def same_direction(first: Sequence[float], second: Sequence[float]) -> bool:
     return dot(first, second) / math.sqrt(dot(first, first) * dot(second, second)) > 0.99999
 
 
-@pytest.fixture(scope="module")
-def bge() -> FastEmbedEmbedder:
-    return load_embedder(TEST_MODEL, offline=True)
-
-
 @pytest.fixture(params=["fake", "bge"])
 def embedder(request: pytest.FixtureRequest, fake_embedder: Embedder, bge: FastEmbedEmbedder) -> Embedder:
     return fake_embedder if request.param == "fake" else bge
