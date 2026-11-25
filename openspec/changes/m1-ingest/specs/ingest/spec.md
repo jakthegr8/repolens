@@ -216,6 +216,15 @@ truncated.
 - **THEN** every resulting chunk fits within 64 tokens, header included, and the coverage invariant still holds
 - **AND** `api/tests/ingest/test_chunker.py::test_chunks_fit_the_embedder` proves it
 
+#### Scenario: A line too long for the model (negative)
+
+- **GIVEN** a file with one line whose tokens, with the chunk header, exceed the model's maximum input
+- **WHEN** it is chunked
+- **THEN** chunking stops with an error naming the line, and the ingest skips the file with reason "line too
+  long". No chunk is truncated.
+- **AND** `api/tests/ingest/test_chunker.py::test_line_too_long_is_refused` proves the error, and
+  `api/tests/ingest/test_pipeline.py::test_line_too_long_file_skipped` proves the skip
+
 ### Requirement: Chunks carry a context header
 
 Each chunk SHALL carry a header that is embedded and searched together with the chunk text:
