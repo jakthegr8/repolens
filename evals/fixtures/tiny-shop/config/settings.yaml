@@ -1,0 +1,4 @@
+database:
+  path: data/tiny-shop.sqlite3
+server:
+  port: 8080
