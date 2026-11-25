@@ -52,3 +52,18 @@ Each numbered group lands as one pull request.
     - "Dubious ownership" in the gitleaks container does not happen: the image sets
       `safe.directory='*'`.
     - `make help` already lists itself.
+- 2026-11-26, review of groups 3 to 5. What changed:
+  - A missing-field golden test was added. It forced validation errors onto one line that names the field.
+  - The compose smoke now captures pages before it greps them, so a SIGPIPE under `pipefail` can no
+    longer fail a correct page.
+  - The smoke also asserts that api and web each publish a loopback port, so the port checks cannot
+    pass vacuously.
+  - The compose-smoke CI job is capped at 15 minutes.
+  - Dropped: the leftover scaffold comment in `next.config.ts` flagged for group 3. Group 5 already
+    removes it.
+- 2026-11-26, task 5.4, checked live in the browser pane against `docker compose up`:
+  - The home page showed "API ok".
+  - With the DB stopped it first showed "Checking the API…" (the Suspense fallback during the 2 s DB
+    check), then "API degraded: database unavailable".
+  - After the DB restarted, `/health` returned 200 within about 2 s.
+  - Screenshots were taken in the pane and not saved to the repository.
