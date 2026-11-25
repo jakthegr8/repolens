@@ -1,13 +1,30 @@
 .DEFAULT_GOAL := help
-.PHONY: help check spec secrets secrets-selftest
+.PHONY: help check spec secrets secrets-selftest test-db api-lint api-types api-test
 
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
+PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
 OPENSPEC := npx --yes @fission-ai/openspec@2.0.0
+TEST_DB := repolens-test-db
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-17s %s\n", $$1, $$2}'
 
-check: spec secrets ## Run every CI gate except the compose smoke
+check: spec secrets api-lint api-types api-test ## Run every CI gate except the compose smoke
+
+test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already runs)
+	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
+		-e POSTGRES_USER=repolens -e POSTGRES_PASSWORD=repolens -e POSTGRES_DB=repolens $(PGVECTOR_IMAGE) >/dev/null
+	@# The image's init phase runs a socket-only server first, so wait for TCP, not just the socket.
+	@until docker exec $(TEST_DB) pg_isready -h 127.0.0.1 -U repolens -d repolens -q; do sleep 0.5; done
+
+api-lint: ## Lint and format-check the API
+	cd api && uv run --locked ruff check && uv run --locked ruff format --check
+
+api-types: ## Type-check the API in mypy strict mode
+	cd api && uv run --locked mypy
+
+api-test: test-db ## Run the API tests against the test database
+	cd api && uv run --locked pytest
 
 spec: ## Validate every OpenSpec change and spec in strict mode
 	$(OPENSPEC) validate --all --strict
