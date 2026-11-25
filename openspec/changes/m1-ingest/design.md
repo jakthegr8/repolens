@@ -133,9 +133,11 @@ Found while building (2026-11-26):
   packages replace the language pack, which downloads each grammar from its GitHub release on first use. The
   packages are locked by hash in `uv.lock`, so tests and the image need no network for grammars. Imports come
   from the same syntax tree, top-level statements only. The language is chosen by file extension.
-- **No truncation:** a line that cannot fit the model with its header raises `LineTooLong`, and the ingest
-  skips the file (a new scenario in the ingest spec). Minified files, whose whole content is one long line,
-  are skipped this way.
+- **No truncation:** a line too long for the model, even alone with its header, becomes a chunk of its own,
+  kept whole and searchable by full text, and the model reads a marker in its place. Changed while building
+  group 7: at first such a line skipped its whole file, and ingesting the demo repository skipped its
+  generated API client, `frontend/src/client/sdk.gen.ts` (384 lines), for one 1,673-character import line.
+  Only a model too small for a header and the marker still raises `LineTooLong`, and the file is skipped.
 - **Parts:** the parts of a split unit never merge with neighbours, so each part names a single definition.
 - **Deep nesting:** syntax nested past Python's recursion limit, such as a 600-branch else-if chain, is chunked
   by line windows with a warning, rather than failing the ingest.
@@ -256,6 +258,20 @@ index plus `last_attempt`, so a failure stays visible while the old index keeps 
 
 - Rejected: a job queue. That is infrastructure for a second user who does not exist; the production write-up
   names Azure Service Bus or SQS.
+
+Found while building (2026-11-26):
+- **Model loading:** the embedding model loads on first use, so the API starts and reports health without
+  it. A missing model fails that ingest, or that search with 503, naming the command that fetches it.
+- **Recovery:** marking interrupted attempts at startup is best effort. While the database is down the API
+  still starts, and an attempt left in `indexing` then blocks new ingests until the next start. It also
+  assumes one API process, which is the M1 scope.
+- **Report:** it counts the lines too long to embed, beside files, skips and chunks. `repolens ingest` prints
+  the same JSON that `GET /repos/current` returns.
+- **Full-text input:** Postgres splits snake_case at its underscores, but keeps `verifyToken` as one word, so
+  mixed-case identifiers are split before indexing, and in queries too.
+- **Errors:** an attempt's recorded reason is RepoLens's own message for the errors it explains (source,
+  scan, walk, model). Any other error is recorded as "internal error" with its type only, because a
+  library's message could quote repository content. Spans never record exceptions, for the same reason.
 
 ### 13. Evals: an independent golden set, generated tables, pinned thresholds
 
