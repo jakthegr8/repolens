@@ -21,8 +21,10 @@ setup: ## Install the API and web dependencies from their lockfiles
 tools: ## Fetch pinned dev tools (gitleaks) into .tools/bin, checksum-verified
 	@scripts/fetch-gitleaks.sh $(GITLEAKS_VERSION) $(TOOLS_BIN)
 
-models: ## Fetch the test embedding model, at its pinned revision, into .tools/models
-	cd api && HF_HUB_CACHE="$(MODELS_DIR)" uv run --locked python -m repolens.embeddings $(TEST_MODEL)
+models: ## Fetch the test embedding model, at its pinned revision, into .tools/models (no network when cached)
+	@cd api && export HF_HUB_CACHE="$(MODELS_DIR)" && \
+		{ uv run --locked python -m repolens.embeddings --offline $(TEST_MODEL) 2>/dev/null || \
+		  uv run --locked python -m repolens.embeddings $(TEST_MODEL); }
 
 check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke ## Run every CI gate except the compose smoke
 

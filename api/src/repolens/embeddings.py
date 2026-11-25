@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Protocol
 
 from fastembed import TextEmbedding
+
+# Internal to fastembed, but it builds the exact tokenizer and input limit fastembed itself uses. The version
+# is capped below 0.10 in pyproject.toml, so a change to it shows up as a deliberate upgrade.
 from fastembed.common.preprocessor_utils import load_tokenizer
 from huggingface_hub import snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
@@ -73,6 +76,7 @@ MODELS = {
     ),
 }
 _TOKENIZER_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
+_REQUIRED_TOKENIZER_FILES = ["tokenizer.json", "tokenizer_config.json"]  # the others are optional
 
 
 class ModelMissing(RuntimeError):
@@ -92,21 +96,28 @@ def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False
             local_files_only=offline,
         )
     except LocalEntryNotFoundError as missing:
-        raise ModelMissing(
-            f"embedding model {model_id} at {model.revision[:7]} is not cached; "
-            f"fetch it with `python -m repolens.embeddings {model_id}`"
-        ) from missing
+        raise _missing(model_id) from missing
+    # Offline, the cache returns the revision's folder even when a fetch stopped partway.
+    if any(not (Path(folder) / name).is_file() for name in [model.onnx_file, *_REQUIRED_TOKENIZER_FILES]):
+        raise _missing(model_id)
     return Path(folder)
+
+
+def _missing(model_id: str) -> ModelMissing:
+    return ModelMissing(
+        f"embedding model {model_id} at {MODELS[model_id].revision[:7]} is not cached; "
+        f"fetch it with `python -m repolens.embeddings {model_id}`"
+    )
 
 
 class FastEmbedEmbedder:
     """One pinned model, run by fastembed, that counts tokens with the model's own tokenizer."""
 
-    def __init__(self, model_id: str, folder: Path, *, batch_size: int = 32) -> None:
+    def __init__(self, model_id: str, model: Model, folder: Path, *, batch_size: int = 32) -> None:
         self.model_id = model_id
         self.folder = folder
         self.batch_size = batch_size
-        self._model = _model(model_id)
+        self._model = model
         self._engine = TextEmbedding(model_id, specific_model_path=str(folder), local_files_only=True)
         self.dim = self._engine.embedding_size
         # The tokenizer fastembed feeds the model, which cuts input at the model's limit. A copy without the
@@ -132,7 +143,7 @@ class FastEmbedEmbedder:
 def load_embedder(
     model_id: str, cache_dir: Path | None = None, *, offline: bool = False
 ) -> FastEmbedEmbedder:
-    return FastEmbedEmbedder(model_id, fetch(model_id, cache_dir, offline=offline))
+    return FastEmbedEmbedder(model_id, _model(model_id), fetch(model_id, cache_dir, offline=offline))
 
 
 def _model(model_id: str) -> Model:
