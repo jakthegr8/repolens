@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test
+.PHONY: help setup check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke
 
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
 PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
@@ -13,7 +13,7 @@ setup: ## Install the API and web dependencies from their lockfiles
 	cd api && uv sync --locked
 	cd web && npm ci
 
-check: spec secrets api-lint api-types api-test web-lint web-types web-test ## Run every CI gate except the compose smoke
+check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke ## Run every CI gate except the compose smoke
 
 test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already runs)
 	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
@@ -48,3 +48,6 @@ web-types: ## Type-check the web app
 
 web-test: ## Run the web tests
 	cd web && npm test
+
+eval-smoke: ## Validate the golden set and its fixtures
+	cd api && uv run --locked python -m repolens.evals smoke
