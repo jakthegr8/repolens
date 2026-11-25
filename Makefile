@@ -1,7 +1,9 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke smoke
+.PHONY: help setup tools check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke smoke
 
-GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
+GITLEAKS_VERSION := 8.30.1
+GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
+TOOLS_BIN := $(CURDIR)/.tools/bin
 PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
 OPENSPEC := npx --yes @fission-ai/openspec@2.0.0
 TEST_DB := repolens-test-db
@@ -12,6 +14,9 @@ help: ## List the targets
 setup: ## Install the API and web dependencies from their lockfiles
 	cd api && uv sync --locked
 	cd web && npm ci
+
+tools: ## Fetch pinned dev tools (gitleaks) into .tools/bin, checksum-verified
+	@scripts/fetch-gitleaks.sh $(GITLEAKS_VERSION) $(TOOLS_BIN)
 
 check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke ## Run every CI gate except the compose smoke
 
@@ -28,8 +33,8 @@ api-lint: ## Lint and format-check the API
 api-types: ## Type-check the API in mypy strict mode
 	cd api && uv run --locked mypy
 
-api-test: test-db ## Run the API tests against the test database
-	cd api && uv run --locked pytest
+api-test: test-db tools ## Run the API tests against the test database
+	cd api && PATH="$(TOOLS_BIN):$$PATH" uv run --locked pytest
 
 spec: ## Validate every OpenSpec change and spec in strict mode
 	$(OPENSPEC) validate --all --strict

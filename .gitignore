@@ -21,6 +21,9 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 
+# Pinned dev tools fetched by make tools
+.tools/
+
 # OS and editors
 .DS_Store
 .idea/
