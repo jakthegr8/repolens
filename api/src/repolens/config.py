@@ -1,0 +1,17 @@
+"""Runtime settings, read from REPOLENS_* environment variables and the standard OTEL_* ones."""
+
+from typing import Literal
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="REPOLENS_", extra="ignore")
+
+    database_url: str = "postgresql://repolens:repolens@localhost:5432/repolens"
+    db_check_timeout_s: float = Field(default=2.0, gt=0)
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    otel_traces_exporter: Literal["none", "console", "otlp"] = Field(
+        default="none", validation_alias="OTEL_TRACES_EXPORTER"
+    )
