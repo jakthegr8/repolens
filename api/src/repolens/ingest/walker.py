@@ -84,11 +84,13 @@ def read_bytes(path: Path) -> bytes:
 
 
 def is_environment_file(name: str) -> bool:
-    return (name == ".env" or name.startswith(".env.")) and name not in ENV_EXAMPLES
+    lowered = name.lower()  # .ENV and .Env.local are still environment files
+    return (lowered == ".env" or lowered.startswith(".env.")) and lowered not in ENV_EXAMPLES
 
 
 def line_count(text: str) -> int:
-    """Lines as GitHub numbers them: split on newline, with a last line that may lack one."""
+    """Lines as git and GitHub number them: split on newline (CRLF included), with a last line that may lack
+    one. A file using bare carriage returns, the classic Mac convention, counts as one line, as in git."""
     return text.count("\n") + (0 if text.endswith("\n") else 1)
 
 
@@ -96,7 +98,12 @@ def walk(root: Path, *, secrets: Mapping[str, str], max_file_bytes: int, max_fil
     """Select indexable files under `root`. `secrets` maps relative paths to the scanner rule that fired."""
     result = Walk()
     candidates: list[tuple[str, Path]] = []
-    for dirpath, dirnames, filenames in os.walk(root):  # does not follow symlinked folders
+
+    def unreadable_folder(error: OSError) -> None:
+        result.skipped.append(Skip(Path(str(error.filename)).relative_to(root).as_posix(), "unreadable"))
+
+    # os.walk does not follow symlinked folders, and reports folders it cannot list to `onerror`.
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unreadable_folder):
         current = Path(dirpath)
         dirnames.sort()
         for dirname in list(dirnames):
@@ -123,7 +130,11 @@ def walk(root: Path, *, secrets: Mapping[str, str], max_file_bytes: int, max_fil
         raise WalkError(f"too many files: {len(candidates)} to index, over the cap of {max_files}")
 
     for relative, path in candidates:
-        data = read_bytes(path)
+        try:
+            data = read_bytes(path)
+        except OSError:  # unreadable, or removed while the walk ran
+            result.skipped.append(Skip(relative, "unreadable"))
+            continue
         if b"\x00" in data[:BINARY_SNIFF_BYTES]:
             result.skipped.append(Skip(relative, "binary"))
             continue
@@ -150,6 +161,10 @@ def _skip_before_reading(
         return Skip(relative, "lockfile")
     if relative in secrets:
         return Skip(relative, "secret", secrets[relative])
-    if path.lstat().st_size > max_bytes:
+    try:
+        size = path.lstat().st_size
+    except OSError:  # removed while the walk ran
+        return Skip(relative, "unreadable")
+    if size > max_bytes:
         return Skip(relative, "oversized")
     return None
