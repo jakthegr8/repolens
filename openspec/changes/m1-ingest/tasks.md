@@ -149,3 +149,11 @@ Each numbered group lands as one pull request.
   - Rejections name the accepted form rather than the specific rule, which the spec now says.
   - Declined: disabling redirects. GitHub redirects renamed repositories, and git already limits redirects
     to https.
+- 2026-11-26, group 3 built:
+  - The mixed test tree is built inside the test, not committed, so no environment file or credential
+    enters the repository.
+  - The file-count cap counts files after the name and size checks, before any file is read, so it also
+    protects memory. The spec wording now says so.
+  - `.git`, `.hg` and `.svn` are skipped without a record, since they are repository metadata, not source.
+  - Checked with the real binary: gitleaks finds both planted tokens despite a hostile in-repo config and an
+    inline allow comment.

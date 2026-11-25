@@ -50,7 +50,7 @@ SHALL fail the ingest with the reason recorded.
 
 ### Requirement: The number of indexed files is capped
 
-An ingest SHALL fail with reason "too many files" when the files left after skipping exceed the configured
+An ingest SHALL fail with reason "too many files" when the files left after the name and size checks exceed the configured
 cap (default 20,000). It SHALL NOT index a truncated subset silently.
 
 #### Scenario: Too many files (negative)
@@ -107,7 +107,7 @@ The system SHALL skip, and record with a reason, every file that is:
 
 #### Scenario: Every skip reason recorded
 
-- **WHEN** the test tree `api/tests/ingest/fixtures/mixed/` is ingested
+- **WHEN** a test tree holding one file per skip reason, built by the test so that no environment file or credential is ever committed, is ingested
 - **THEN** each planted file is skipped with its expected reason, and every other file is indexed
 - **AND** `api/tests/ingest/test_walker.py::test_skip_reasons` proves it
 
