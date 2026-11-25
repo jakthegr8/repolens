@@ -167,19 +167,16 @@ def markdown_sources(draw: st.DrawFn) -> str:
     return draw(SPACING).join(lines) + draw(st.sampled_from(["", "\n"]))
 
 
-# Any text, bare carriage returns and other Unicode line separators included, except the empty file the walker
-# skips. Lines stay short enough to fit the smallest model below with any header, so none is too long.
-PLAIN_TEXT = (
-    st.lists(
-        st.text(st.characters(codec="utf-8", exclude_characters="\n"), max_size=20), min_size=1, max_size=40
-    )
-    .map("\n".join)
-    .filter(bool)
-)
+# Any text, bare carriage returns and other Unicode line separators included. Lines stay short enough to fit
+# the smallest model below with any header, so none is too long.
+PLAIN_TEXT = st.lists(
+    st.text(st.characters(codec="utf-8", exclude_characters="\n"), max_size=20), min_size=1, max_size=40
+).map("\n".join)
 
 
 def with_paths(texts: st.SearchStrategy[str], paths: list[str]) -> st.SearchStrategy[tuple[str, str]]:
-    return texts.flatmap(lambda text: st.sampled_from(paths).map(lambda path: (path, text)))
+    """Each text under one of `paths`. Empty files are left out, as the walker skips them."""
+    return texts.filter(bool).flatmap(lambda text: st.sampled_from(paths).map(lambda path: (path, text)))
 
 
 @settings(max_examples=300, deadline=None)
