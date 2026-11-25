@@ -25,6 +25,10 @@ command -v jq >/dev/null || fail "jq is required"
 
 "${compose[@]}" up --build --wait --wait-timeout 240 || fail "the stack did not become healthy"
 
+applied="$("${compose[@]}" exec -T db psql -U repolens -d repolens -Atc "SELECT name FROM schema_migrations")" \
+  || fail "could not read schema_migrations"
+grep -qx "0001_index.sql" <<<"$applied" || fail "the migrate service did not apply 0001_index.sql"
+
 health="$(fetch "$api/health")" || fail "API health did not answer"
 grep -q '"status":"ok"' <<<"$health" || fail "API health is not ok: $health"
 home="$(fetch "$web/")" || fail "the web home page did not load"
