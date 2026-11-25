@@ -72,3 +72,36 @@ def test_real_gitleaks_finds_tokens_despite_repo_suppression(tmp_path: Path) -> 
 
     assert set(findings) == {"plain.txt", "allowed.txt"}
     assert all(rule for rule in findings.values())
+
+
+def fake_gitleaks(tmp_path: Path, script: str) -> str:
+    binary = tmp_path / "fake-gitleaks"
+    binary.write_text(f"#!/bin/sh\n{script}\n")
+    binary.chmod(0o755)
+    return str(binary)
+
+
+@pytest.mark.parametrize(
+    ("script", "timeout_s"),
+    [
+        ("exit 0", 5.0),  # no report at all must not read as "no findings"
+        ("echo 'not json'", 5.0),
+        ("""echo '[{"File": "/etc/passwd", "RuleID": "x"}]'""", 5.0),  # a finding outside the tree
+        ("sleep 5", 0.2),
+    ],
+)
+def test_unusable_scanner_output_fails_closed(tmp_path: Path, script: str, timeout_s: float) -> None:
+    scanner = GitleaksScanner(binary=fake_gitleaks(tmp_path, script), timeout_s=timeout_s)
+
+    with pytest.raises(ScanError, match="secret scan unavailable"):
+        scanner.scan(tmp_path)
+
+
+def test_relative_root_still_matches_findings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if shutil.which("gitleaks") is None:
+        pytest.fail("gitleaks is not on PATH: run `make tools`, or `make api-test`, which adds .tools/bin")
+    (tmp_path / "repo" / "pkg").mkdir(parents=True)
+    (tmp_path / "repo" / "pkg" / "settings.py").write_text(f"TOKEN = '{planted_token()}'\n")
+    monkeypatch.chdir(tmp_path)
+
+    assert set(GitleaksScanner().scan(Path("repo"))) == {"pkg/settings.py"}
