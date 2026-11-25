@@ -43,10 +43,8 @@ def test_ingest_phases_traced(database_url: str, sources: Path, fake_embedder: E
 
     spans = {span.name: span for span in exporter.get_finished_spans()}
     assert [name for name in spans if name.startswith("ingest.")] == PHASES
-    parent = spans["ingest"].context
-    assert all(
-        spans[name].parent is not None and spans[name].parent.span_id == parent.span_id for name in PHASES
-    )
+    parent, phase_parents = spans["ingest"].context, [spans[name].parent for name in PHASES]
+    assert all(context is not None and context.span_id == parent.span_id for context in phase_parents)
     walk, chunk = spans["ingest.walk"].attributes or {}, spans["ingest.chunk"].attributes or {}
     assert (walk["files"], walk["skipped"]) == (10, 0)
     assert isinstance(chunk["chunks"], int)
