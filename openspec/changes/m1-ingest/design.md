@@ -270,8 +270,16 @@ Found while building (2026-11-26):
 - **Full-text input:** Postgres splits snake_case at its underscores, but keeps `verifyToken` as one word, so
   mixed-case identifiers are split before indexing, and in queries too.
 - **Errors:** an attempt's recorded reason is RepoLens's own message for the errors it explains (source,
-  scan, walk, model). Any other error is recorded as "internal error" with its type only, because a
-  library's message could quote repository content. Spans never record exceptions, for the same reason.
+  scan, walk, model). Any other error is recorded as "internal error" with its type, and logged with its
+  type and the frames that raised it, never its message, because a library's message could quote repository
+  content. The pipeline's spans never record exceptions. The FastAPI instrumentation's request spans still
+  record an unhandled exception, which only an unexpected error reaches.
+- **Guards:** an attempt is marked failed, or swapped in as ready, only while it is still `indexing`. An
+  attempt that another process ended, by its startup recovery, keeps that reason and never replaces the
+  served index.
+- **Long lines in full-text search:** an elided line is indexed for full-text search as it is. Postgres skips
+  words over 2 KB, and the 1 MiB file cap keeps a chunk's words under its 1 MB tsvector limit, as a test with
+  100,000 distinct words on one line confirms.
 
 ### 13. Evals: an independent golden set, generated tables, pinned thresholds
 
