@@ -171,3 +171,10 @@ Each numbered group lands as one pull request.
   - Found while building: escaped invisible characters were written into a test file as raw characters, a
     small Trojan Source of our own. Tests and module now build those characters with `chr()`. A new hygiene
     test (`tests/tooling/test_repository_hygiene.py`) runs RepoLens's own detector over every tracked file.
+- 2026-11-26, group 4 review:
+  - No catastrophic backtracking, measured on a 100k-word input.
+  - The override expression now allows filler words, commas and a bare "the above". Turn markers may be
+    indented.
+  - The whole-repository tests list files with `git ls-files` and decode them as UTF-8.
+  - Accepted false positives: an LLM tool's own code can trip `instruction_like`, for example "LLMs must
+    output JSON". It is a signal, not a block.
