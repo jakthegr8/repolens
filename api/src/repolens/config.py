@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://repolens:repolens@localhost:5432/repolens"
     db_check_timeout_s: float = Field(default=2.0, gt=0)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # One exporter only; the OpenTelemetry spec also allows comma lists such as "otlp,console".
     otel_traces_exporter: Literal["none", "console", "otlp"] = Field(
         default="none", validation_alias="OTEL_TRACES_EXPORTER"
     )
