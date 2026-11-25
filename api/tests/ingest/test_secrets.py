@@ -24,7 +24,12 @@ def test_finding_skips_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     (tmp_path / "app.py").write_text("print('hi')\n")
     opened: list[str] = []
     real_read = walker.read_bytes
-    monkeypatch.setattr(walker, "read_bytes", lambda path: opened.append(path.name) or real_read(path))
+
+    def watched_read(path: Path) -> bytes:
+        opened.append(path.name)
+        return real_read(path)
+
+    monkeypatch.setattr(walker, "read_bytes", watched_read)
 
     result = walk(tmp_path, secrets={"settings.py": "github-pat"}, max_file_bytes=10_000, max_files=10)
 
