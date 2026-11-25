@@ -11,6 +11,8 @@ from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner
+from repolens.ingest.sources import parse_source
+from repolens.retrieval.search import vector_literal
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -74,6 +76,62 @@ def test_failed_ingest_keeps_previous_index(
     assert rows(database_url, "SELECT count(*) FROM chunks WHERE repo_id = %s", first.index.id) == [
         (first.index.chunks,)
     ]
+
+
+def test_failed_store_keeps_previous_index(
+    database_url: str, sources: Path, fake_embedder: Embedder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = ingest(database_url, sources, fake_embedder)
+    calls = 0
+
+    def fails_midway(vector: list[float]) -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("the store broke halfway")
+        return vector_literal(vector)
+
+    monkeypatch.setattr("repolens.ingest.pipeline.vector_literal", fails_midway)
+
+    report = ingest(database_url, sources, fake_embedder)
+
+    assert first.index is not None
+    assert report.index is not None
+    assert report.index.id == first.index.id
+    assert report.last_attempt is not None
+    assert (report.last_attempt.status, report.last_attempt.phase) == ("failed", "store")
+    assert rows(database_url, "SELECT DISTINCT repo_id FROM files") == [(first.index.id,)]
+    assert rows(database_url, "SELECT DISTINCT repo_id FROM chunks") == [(first.index.id,)]
+
+
+def test_attempt_ended_elsewhere_never_becomes_ready(
+    database_url: str, sources: Path, fake_embedder: Embedder
+) -> None:
+    first = ingest(database_url, sources, fake_embedder)
+    config = Settings(database_url=database_url, sources_root=sources)
+    source = parse_source("tiny-shop", sources)
+    with psycopg.connect(database_url) as conn:
+        repo_id = pipeline.begin(conn, source, fake_embedder.model_id)
+        pipeline.mark_interrupted(conn)  # as another process would, at its startup
+
+    pipeline.run(config, repo_id, source, embedder=fake_embedder, scanner=GitleaksScanner())
+
+    assert first.index is not None
+    assert rows(database_url, "SELECT id, status, error FROM repos ORDER BY id") == [
+        (first.index.id, "ready", None),
+        (repo_id, "failed", "interrupted"),
+    ]
+
+
+def test_huge_line_is_indexed(database_url: str, sources: Path, fake_embedder: Embedder) -> None:
+    # About 690 KB on one line, with 100,000 distinct words: elided for the model, and fully searchable.
+    words = " ".join(f"w{number}" for number in range(100_000))
+    (sources / "tiny-shop" / "words.txt").write_text(words + "\n")
+
+    report = ingest(database_url, sources, fake_embedder)
+
+    assert report.index is not None
+    assert (report.index.files, report.index.long_lines) == (11, 1)
 
 
 def test_long_line_kept_but_not_embedded(

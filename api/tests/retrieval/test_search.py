@@ -120,6 +120,7 @@ def test_http_and_cli_agree(
     [
         ({"q": ""}, "q"),
         ({"q": "   "}, "q"),
+        ({"q": "a" + chr(0) + "b"}, "q"),
         ({"q": "orders", "mode": "fuzzy"}, "mode"),
         ({"q": "orders", "k": 0}, "k"),
         ({"q": "orders", "k": 51}, "k"),
