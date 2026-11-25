@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
+
 from repolens.ingest.chunker import BUDGET, Chunk, LineTooLong, TokenCounter, chunk_file
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
