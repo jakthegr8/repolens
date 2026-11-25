@@ -165,3 +165,35 @@ def test_first_chunk_allows_a_byte_order_mark(make_counter: MakeCounter) -> None
     assert chunks[0].text.startswith(BOM)
     assert all(chunk.flags == () for chunk in chunks)
     assert "Imports: os" in chunks[0].header
+
+
+def test_markdown_backticks_followed_by_text_open_no_fence(make_counter: MakeCounter) -> None:
+    # CommonMark reads a backtick run with a backtick after it on the same line as inline code, not a fence.
+    text = "# A\n\n```js``` is inline code.\n\n## B\n\nMore.\n"
+    chunks = chunk_file("docs/inline.md", text, make_counter(512))
+
+    assert [(chunk.start_line, chunk.symbols) for chunk in chunks] == [(1, ("A",)), (5, ("B",))]
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        # A left-nested sum over 1,500 lines: each operator nests one level deeper.
+        ("deep.py", "total = (\n" + "".join(f"    a{i} +\n" for i in range(1500)) + "    0\n)\n"),
+        # A 600-branch else-if chain: each branch nests inside the one before.
+        (
+            "deep.js",
+            "if (x === 0) {\n  f(0);\n}"
+            + "".join(f" else if (x === {i}) {{\n  f({i});\n}}" for i in range(1, 600))
+            + "\n",
+        ),
+    ],
+)
+def test_deeply_nested_code_is_chunked(
+    path: str, text: str, make_counter: MakeCounter, assert_covers: AssertCovers
+) -> None:
+    counter = make_counter(512)
+    chunks = chunk_file(path, text, counter)
+
+    assert_covers(text, chunks)
+    assert all(counter.count_tokens(chunk.document) <= 512 for chunk in chunks)

@@ -60,6 +60,7 @@ PY_STATEMENTS = st.sampled_from(
         'text = """first\nsecond"""',
         "data = {\n    'a': 1,\n    'b': [2, 3],\n}",
         "if value:\n    value -= 1",
+        "value = 1; items.append(value)",  # two statements on one row
     ]
 )
 
@@ -98,6 +99,7 @@ TS_STATEMENTS = st.sampled_from(
         "const text = `first\nsecond`;",
         "const data = {\n  a: 1,\n  b: [2, 3],\n};",
         "if (value) {\n  value -= 1;\n}",
+        "function n_a() { return 1; } function n_b() { return 2; }",  # two definitions on one row
     ]
 )
 
@@ -142,11 +144,51 @@ def typescript_sources(draw: st.DrawFn) -> str:
     return draw(SPACING).join(statements(0)) + draw(st.sampled_from(["", "\n", "\n\n"]))
 
 
-@settings(max_examples=150, deadline=None)
+@st.composite
+def markdown_sources(draw: st.DrawFn) -> str:
+    lines: list[str] = []
+    for _ in range(draw(st.integers(1, 12))):
+        kind = draw(st.sampled_from(["heading", "paragraph", "fence", "inline", "blank", "item"]))
+        if kind == "heading":
+            lines.append(f"{'#' * draw(st.integers(1, 6))} {draw(NAMES)}")
+        elif kind == "paragraph":
+            lines.append(" ".join(draw(st.lists(NAMES, min_size=1, max_size=8))))
+        elif kind == "fence":  # sometimes left open to the end of the file
+            fence = draw(st.sampled_from(["```", "~~~", "````"]))
+            lines += [f"{fence}bash", f"# {draw(NAMES)}", "make setup"] + (
+                [fence] if draw(st.booleans()) else []
+            )
+        elif kind == "inline":
+            lines.append(f"```{draw(NAMES)}``` is inline code")
+        elif kind == "blank":
+            lines += [""] * draw(st.integers(1, 3))
+        else:
+            lines.append(f"- {draw(NAMES)}")
+    return draw(SPACING).join(lines) + draw(st.sampled_from(["", "\n"]))
+
+
+# Any text, bare carriage returns and other Unicode line separators included, except the empty file the walker
+# skips. Lines stay short enough to fit the smallest model below with any header, so none is too long.
+PLAIN_TEXT = (
+    st.lists(
+        st.text(st.characters(codec="utf-8", exclude_characters="\n"), max_size=20), min_size=1, max_size=40
+    )
+    .map("\n".join)
+    .filter(bool)
+)
+
+
+def with_paths(texts: st.SearchStrategy[str], paths: list[str]) -> st.SearchStrategy[tuple[str, str]]:
+    return texts.flatmap(lambda text: st.sampled_from(paths).map(lambda path: (path, text)))
+
+
+@settings(max_examples=300, deadline=None)
 @given(
     source=st.one_of(
-        python_sources().map(lambda text: ("gen.py", text)),
-        typescript_sources().map(lambda text: ("gen.ts", text)),
+        with_paths(python_sources(), ["gen.py"]),
+        with_paths(typescript_sources(), ["gen.ts", "gen.tsx", "gen.js"]),  # JavaScript rejects the types
+        with_paths(markdown_sources(), ["gen.md"]),
+        with_paths(PLAIN_TEXT, ["gen.txt", "gen.py", "gen.ts"]),  # code paths: mostly files that do not parse
     ),
     budget=st.integers(20, 600),
     max_tokens=st.integers(64, 512),
@@ -159,5 +201,9 @@ def test_chunks_cover_generated_files_exactly(
     assert_covers: AssertCovers,
 ) -> None:
     path, text = source
+    counter = make_counter(max_tokens)
 
-    assert_covers(text, chunk_file(path, text, make_counter(max_tokens), budget=budget))
+    chunks = chunk_file(path, text, counter, budget=budget)
+
+    assert_covers(text, chunks)
+    assert all(counter.count_tokens(chunk.document) <= max_tokens for chunk in chunks)
