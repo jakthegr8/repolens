@@ -4,24 +4,24 @@ Each numbered group lands as one pull request.
 
 ## 1. Decisions and schema (PR `feat/ingest-schema`)
 
-- [ ] 1.1 Write ADR-0002 (AST chunking, fitted to the embedder) and ADR-0003 (pgvector with exact search, OR-mode full-text search, RRF), with their source links. verify: each ADR lists the options, the choice, the reasons and what would change it.
-- [ ] 1.2 Write the failing tests first: migrations apply to an empty database, a re-run changes nothing, and two concurrent runs do not collide. verify: `api/tests/db/test_migrations.py` fails before 1.3.
-- [ ] 1.3 Add the migration runner and migration `0001_index.sql`: repos with permalink fields and `counts`, files, skipped_files, and chunks with flags and a GIN index on `search`. Add the one-ingest-at-a-time index, and the one-shot compose `migrate` service the API waits for. Each new setting arrives with the code that reads it. verify: `make api-test` and `make smoke` pass, and the built wheel contains the `.sql` files.
+- [x] 1.1 Write ADR-0002 (AST chunking, fitted to the embedder) and ADR-0003 (pgvector with exact search, OR-mode full-text search, RRF), with their source links. verify: each ADR lists the options, the choice, the reasons and what would change it.
+- [x] 1.2 Write the failing tests first: migrations apply to an empty database, a re-run changes nothing, and two concurrent runs do not collide. verify: `api/tests/db/test_migrations.py` fails before 1.3.
+- [x] 1.3 Add the migration runner and migration `0001_index.sql`: repos with permalink fields and `counts`, files, skipped_files, and chunks with flags and a GIN index on `search`. Add the one-ingest-at-a-time index, and the one-shot compose `migrate` service the API waits for. Each new setting arrives with the code that reads it. verify: `make api-test` and `make smoke` pass, and the built wheel contains the `.sql` files.
 
 ## 2. Sources (PR `feat/ingest-sources`)
 
-- [ ] 2.1 Write the failing tests first in `api/tests/ingest/test_sources.py`:
+- [x] 2.1 Write the failing tests first in `api/tests/ingest/test_sources.py`:
   - URL tables of accepted and rejected sources;
   - the local root, including symlink escapes;
   - clone timeout, and a clone stopped at its size cap, both through an injected runner;
   - permalinks for GitHub sources and none for local ones.
 
   verify: they fail before 2.2.
-- [ ] 2.2 Implement URL validation, the bounded shallow clone with its size watcher (records owner, repository and commit SHA), local-root resolution, and permalink building. verify: the source tests pass, with no network.
+- [x] 2.2 Implement URL validation, the bounded shallow clone with its size watcher (records owner, repository and commit SHA), local-root resolution, and permalink building. verify: the source tests pass, with no network.
 
 ## 3. Walker and secret scan (PR `feat/ingest-walker`)
 
-- [ ] 3.1 Add the `mixed` test tree, one file per skip reason. Write the failing tests first:
+- [x] 3.1 Add the `mixed` test tree, one file per skip reason. Write the failing tests first:
   - skip reasons, and the file-count cap;
   - environment files never opened (open watched);
   - a scanner finding skips the file and its content never appears;
@@ -29,17 +29,17 @@ Each numbered group lands as one pull request.
   - the scanner is called with RepoLens's config, inline allows ignored, and its own ignore path.
 
   verify: they fail before 3.2.
-- [ ] 3.2 Implement the walker, the binary, UTF-8 and empty checks, and the gitleaks scanner behind an interface. Ship the config and the empty ignore file in the package. verify: the walker and secret tests pass.
-- [ ] 3.3 Add `make tools` (gitleaks at the Makefile's single `GITLEAKS_VERSION`, checksum-verified, into `.tools/bin`), and the same pinned install in CI. verify: `make tools` is idempotent, and CI runs the binary.
+- [x] 3.2 Implement the walker, the binary, UTF-8 and empty checks, and the gitleaks scanner behind an interface. Ship the config and the empty ignore file in the package. verify: the walker and secret tests pass.
+- [x] 3.3 Add `make tools` (gitleaks at the Makefile's single `GITLEAKS_VERSION`, checksum-verified, into `.tools/bin`), and the same pinned install in CI. verify: `make tools` is idempotent, and CI runs the binary.
 
 ## 4. Guardrail flags (PR `feat/ingest-flags`)
 
-- [ ] 4.1 Write the failing tests first: bidirectional override, tag characters, joiners not flagged, the override phrase, ordinary code unflagged (`api/src` and tiny-shop), and flags reaching search and the report. verify: `api/tests/guardrails/test_flags.py` fails before 4.2.
-- [ ] 4.2 Implement the character-class and expression scanners. The module documents each expression's purpose, with no literal example phrases. verify: the flag tests pass, with no flags on ordinary code.
+- [x] 4.1 Write the failing tests first: bidirectional override, tag characters, joiners not flagged, the override phrase, ordinary code unflagged (`api/src` and tiny-shop), and flags reaching search and the report. verify: `api/tests/guardrails/test_flags.py` fails before 4.2.
+- [x] 4.2 Implement the character-class and expression scanners. The module documents each expression's purpose, with no literal example phrases. verify: the flag tests pass, with no flags on ordinary code.
 
 ## 5. Chunker (PR `feat/ingest-chunker`)
 
-- [ ] 5.1 Write the failing tests first:
+- [x] 5.1 Write the failing tests first:
   - methods keep their class, and chunks never span two parents;
   - oversized functions split, and the unparsable-file fallback works;
   - code and Markdown headers are right;
@@ -47,7 +47,7 @@ Each numbered group lands as one pull request.
   - coverage holds on real files and on Hypothesis-generated Python and TypeScript.
 
   verify: they fail before 5.2.
-- [ ] 5.2 Implement the chunker for Python, TS, TSX and JS, the Markdown heading split with paths, line windows, trailing-gap handling, and token fitting. verify: the chunker and invariant tests pass.
+- [x] 5.2 Implement the chunker for Python, TS, TSX and JS, the Markdown heading split with paths, line windows, trailing-gap handling, and token fitting. verify: the chunker and invariant tests pass.
 
 ## 6. Embeddings (PR `feat/ingest-embeddings`)
 
@@ -61,7 +61,9 @@ Each numbered group lands as one pull request.
   - re-ingest replaces the index, a failed ingest keeps the previous one, and ingesting RepoLens's own tree works;
   - dense, OR-mode full-text, RRF fusion and tie order;
   - `POST /search` results, embedder mismatch, missing index, invalid fields, HTTP and CLI agreement;
-  - phase spans, and no content or query text in telemetry (distinctive query).
+  - phase spans, and no content or query text in telemetry (distinctive query);
+  - flags reaching search and the report, and a file with a line too long skipped, both moved here from
+    groups 4 and 5 because they need the pipeline.
 
   verify: they fail before 7.2.
 - [ ] 7.2 Implement the pipeline, the three search modes, `POST /repos`, `GET /repos/current`, `POST /search`, the `repolens ingest` and `repolens search` commands, and the ingest spans. verify: all API tests pass.
@@ -186,3 +188,12 @@ Each numbered group lands as one pull request.
   - Found by chunking the demo repository: `bun.lock`, Bun's text lockfile, was not on the walker's lockfile
     list. It is now, with a test.
   - The flags of a chunk cover its header too, since a file path can carry hidden characters.
+- 2026-11-26, group 5 review. What changed:
+  - Syntax nested past the recursion limit is chunked by lines instead of failing the ingest (tested on a
+    1,500-level sum and a 600-branch else-if chain).
+  - A backtick run with another backtick after it no longer opens a fence.
+  - The property test checks the token fit as well as coverage, on Markdown, plain text with bare carriage
+    returns, TSX, JavaScript that does not parse, and definitions sharing a row.
+  - The imports line is cut to size by binary search.
+  - The design no longer cites a line count for the chunker, or demo-repository results that are not committed.
+  - Accepted: a section that holds only its heading joins the next one under that section's heading path.
