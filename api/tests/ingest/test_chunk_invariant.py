@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+
 from repolens.ingest.chunker import BUDGET, Chunk, TokenCounter, chunk_file
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
