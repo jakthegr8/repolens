@@ -16,6 +16,7 @@ from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner
+from repolens.telemetry import JsonFormatter
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
 PHASES = ["ingest.fetch", "ingest.scan", "ingest.walk", "ingest.chunk", "ingest.embed", "ingest.store"]
@@ -49,6 +50,39 @@ def test_ingest_phases_traced(database_url: str, sources: Path, fake_embedder: E
     assert (walk["files"], walk["skipped"]) == (10, 0)
     assert isinstance(chunk["chunks"], int)
     assert chunk["chunks"] >= 10
+
+
+def test_failure_details_stay_out_of_logs(
+    database_url: str,
+    sources: Path,
+    fake_embedder: Embedder,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    quoted = "def verify_token(token: str) -> int:"  # a fixture line, as a library error might quote it
+    provider, exporter = recording()
+
+    def leaky_chunker(*_: object, **__: object) -> list[object]:
+        raise RuntimeError(f"could not parse {quoted}")
+
+    monkeypatch.setattr(pipeline, "chunk_file", leaky_chunker)
+    settings = Settings(database_url=database_url, sources_root=sources)
+
+    with caplog.at_level(logging.DEBUG):
+        report = pipeline.ingest(
+            settings,
+            "tiny-shop",
+            embedder=fake_embedder,
+            scanner=GitleaksScanner(),
+            tracer=provider.get_tracer("test"),
+        )
+
+    assert report.last_attempt is not None
+    assert report.last_attempt.error == "internal error: RuntimeError"
+    formatted = [JsonFormatter().format(record) for record in caplog.records]
+    assert [line for line in formatted if quoted in line] == []
+    events = [str(event.attributes) for span in exporter.get_finished_spans() for event in span.events]
+    assert [event for event in events if quoted in event] == []
 
 
 def test_no_content_in_telemetry(

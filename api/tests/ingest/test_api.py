@@ -67,14 +67,34 @@ def test_concurrent_ingest_refused(
     )
 
     first = api.post("/repos", json={"source": "tiny-shop"})
-    assert scanner.started.wait(timeout=30)
-    second = api.post("/repos", json={"source": "tiny-shop"})
-    scanner.gate.set()
+    try:
+        assert scanner.started.wait(timeout=30)
+        progress = api.get("/repos/current").json()["last_attempt"]
+        second = api.post("/repos", json={"source": "tiny-shop"})
+    finally:
+        scanner.gate.set()
 
+    assert (progress["status"], progress["phase"]) == ("indexing", "scan")
     assert first.status_code == 202
     assert second.status_code == 409
     assert second.json()["detail"] == "an ingest is already running"
     assert settle(api)["index"]["id"] == first.json()["id"]  # the running ingest was unaffected
+
+
+def test_model_load_failure_ends_the_attempt(
+    make_api: MakeApi, settle: Settle, database_url: str, sources: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken_loader(*_: object, **__: object) -> Embedder:
+        raise RuntimeError("the ONNX runtime broke")
+
+    monkeypatch.setattr("repolens.main.load_embedder", broken_loader)
+    api = make_api(Settings(database_url=database_url, sources_root=sources), scanner=GitleaksScanner())
+
+    api.post("/repos", json={"source": "tiny-shop"})
+    attempt = settle(api)["last_attempt"]
+
+    assert (attempt["status"], attempt["error"]) == ("failed", "internal error: RuntimeError")
+    assert api.post("/repos", json={"source": "tiny-shop"}).status_code == 202  # the slot was freed
 
 
 def test_interrupted_ingest_marked_failed(
