@@ -49,7 +49,8 @@ def test_leading_byte_order_mark_is_not_flagged() -> None:
 
 def test_joiners_not_flagged() -> None:
     technologist = chr(0x1F469) + ZWJ + chr(0x1F4BB)  # an emoji ZWJ sequence
-    persian = chr(0x0645) + chr(0x06CC) + ZWNJ + chr(0x062E) + chr(0x0648) + chr(0x0627) + chr(0x0647) + chr(0x0645)
+    mi, khaham = [0x0645, 0x06CC], [0x062E, 0x0648, 0x0627, 0x0647, 0x0645]
+    persian = "".join(map(chr, mi)) + ZWNJ + "".join(map(chr, khaham))
 
     assert flags_for(f"Built by {technologist} engineers\n") == []
     assert flags_for(persian + "\n") == []
