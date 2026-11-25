@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help check spec secrets secrets-selftest test-db api-lint api-types api-test
+.PHONY: help setup check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test
 
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1
 PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
@@ -9,7 +9,11 @@ TEST_DB := repolens-test-db
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-17s %s\n", $$1, $$2}'
 
-check: spec secrets api-lint api-types api-test ## Run every CI gate except the compose smoke
+setup: ## Install the API and web dependencies from their lockfiles
+	cd api && uv sync --locked
+	cd web && npm ci
+
+check: spec secrets api-lint api-types api-test web-lint web-types web-test ## Run every CI gate except the compose smoke
 
 test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already runs)
 	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
@@ -35,3 +39,12 @@ secrets: ## Scan the full git history for secrets
 
 secrets-selftest: ## Prove the secret scan fails on a planted credential
 	GITLEAKS_IMAGE=$(GITLEAKS_IMAGE) scripts/check-secret-scan.sh
+
+web-lint: ## Lint the web app
+	cd web && npm run lint
+
+web-types: ## Type-check the web app
+	cd web && npm run typecheck
+
+web-test: ## Run the web tests
+	cd web && npm test
