@@ -17,10 +17,17 @@ fail() {
   exit 1
 }
 
+# Responses are captured before grep reads them: piping curl into `grep -q` under pipefail can fail a
+# correct page when grep exits early and curl gets SIGPIPE.
+fetch() { curl -fsS --max-time 15 "$1"; }
+
+command -v jq >/dev/null || fail "jq is required"
+
 "${compose[@]}" up --build --wait --wait-timeout 240 || fail "the stack did not become healthy"
 
-curl -fsS "$api/health" | grep -q '"status":"ok"' || fail "API health is not ok"
-home="$(curl -fsS "$web/")" || fail "the web home page did not load"
+health="$(fetch "$api/health")" || fail "API health did not answer"
+grep -q '"status":"ok"' <<<"$health" || fail "API health is not ok: $health"
+home="$(fetch "$web/")" || fail "the web home page did not load"
 grep -q "RepoLens" <<<"$home" || fail "the home page does not mention RepoLens"
 grep -q "API ok" <<<"$home" || fail "the home page does not show API ok"
 
@@ -29,6 +36,11 @@ jq -e '[.[] | select(.Service == "db") | (.Publishers // [])[] | select(.Publish
   <<<"$services" >/dev/null || fail "the database publishes a port"
 jq -e '[.[] | (.Publishers // [])[] | select(.PublishedPort != 0) | .URL] | all(. == "127.0.0.1")' \
   <<<"$services" >/dev/null || fail "a port is published beyond 127.0.0.1"
+# Guards the check above, which would pass vacuously if no port were found at all.
+jq -e '[.[] | select(.Service == "api" or .Service == "web")
+        | select([(.Publishers // [])[] | select(.PublishedPort != 0 and .URL == "127.0.0.1")] | length > 0)
+        | .Service] | sort == ["api", "web"]' \
+  <<<"$services" >/dev/null || fail "api and web do not both publish a port on 127.0.0.1"
 
 for service in api web; do
   uid="$("${compose[@]}" exec -T "$service" id -u)"
@@ -36,8 +48,9 @@ for service in api web; do
 done
 
 "${compose[@]}" stop db >/dev/null
-code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$api/health")"
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$api/health")"
 [[ "$code" == "503" ]] || fail "API health returned $code with the database stopped, expected 503"
-curl -fsS "$web/" | grep -q "API degraded: database unavailable" || fail "the home page does not show the degraded state"
+home="$(fetch "$web/")" || fail "the web home page did not load with the database stopped"
+grep -q "API degraded: database unavailable" <<<"$home" || fail "the home page does not show the degraded state"
 
 echo "ok: compose smoke passed"
