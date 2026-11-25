@@ -102,7 +102,9 @@ The system SHALL skip, and record with a reason, every file that is:
 - under a vendored or build folder;
 - larger than the size cap;
 - not valid UTF-8;
-- an environment file;
+- an environment file, in any letter case;
+- a symlink;
+- unreadable;
 - empty.
 
 #### Scenario: Every skip reason recorded
