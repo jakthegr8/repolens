@@ -9,6 +9,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from repolens.config import Settings
 from repolens.main import create_app
@@ -41,6 +42,6 @@ def fresh_database_url() -> Iterator[str]:
     name = f"repolens_test_{uuid.uuid4().hex[:12]}"
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-    yield f"{TEST_DATABASE_URL.rsplit('/', 1)[0]}/{name}"
+    yield make_conninfo(TEST_DATABASE_URL, dbname=name)
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as admin:
         admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
