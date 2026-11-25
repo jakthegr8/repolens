@@ -84,6 +84,13 @@ def test_answerable_case_without_files_rejected(tmp_path: Path) -> None:
         load_golden(golden, FIXTURES)
 
 
+def test_missing_required_field_rejected(tmp_path: Path) -> None:
+    golden = golden_file(tmp_path, "  - id: no-question\n    target: tiny-shop\n    answerable: false\n")
+
+    with pytest.raises(GoldenSetError, match=r"no-question.*question"):
+        load_golden(golden, FIXTURES)
+
+
 def test_unanswerable_case_needs_no_files(tmp_path: Path) -> None:
     golden = golden_file(tmp_path, case(answerable="false", files="[]"))
 
