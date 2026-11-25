@@ -4,37 +4,37 @@ Each numbered group lands as one pull request.
 
 ## 1. Repository foundation (PR `chore/repo-foundation`)
 
-- [ ] 1.1 Add `.gitignore`, `.env.example`, `Makefile`, a README that claims only what exists, and ADR-0001 (stack). verify: `make help` lists every target, and `git status` shows no ignored artifact tracked.
-- [ ] 1.2 Add `AGENTS.md`, a `CLAUDE.md` that imports it, `CONTRIBUTING.md` with the review standard for AI-written code, and the PR template. verify: every command named in `AGENTS.md` exists in the `Makefile`.
-- [ ] 1.3 Add the read-only reviewer agent (`.claude/agents/reviewer.md`) and the `.env*` read guard (`.claude/settings.json`, `.claude/hooks/block_env_read.py`). verify: `api/tests/tooling/test_block_env_read.py` passes (it lands with group 2's pytest setup and is run by hand in this group).
-- [ ] 1.4 Add the CI workflow with jobs `spec` (OpenSpec strict validation) and `secrets` (gitleaks over full history), plus `scripts/check-secret-scan.sh`. verify: both jobs are green on the PR, and the script exits 0 because the scan fails on its planted token.
+- [x] 1.1 Add `.gitignore`, `.env.example`, `Makefile`, a README that claims only what exists, and ADR-0001 (stack). verify: `make help` lists every target, and `git status` shows no ignored artifact tracked.
+- [x] 1.2 Add `AGENTS.md`, a `CLAUDE.md` that imports it, `CONTRIBUTING.md` with the review standard for AI-written code, and the PR template. verify: every command named in `AGENTS.md` exists in the `Makefile`.
+- [x] 1.3 Add the read-only reviewer agent (`.claude/agents/reviewer.md`) and the `.env*` read guard (`.claude/settings.json`, `.claude/hooks/block_env_read.py`). verify: `api/tests/tooling/test_block_env_read.py` passes (it lands with group 2's pytest setup and is run by hand in this group).
+- [x] 1.4 Add the CI workflow with jobs `spec` (OpenSpec strict validation) and `secrets` (gitleaks over full history), plus `scripts/check-secret-scan.sh`. verify: both jobs are green on the PR, and the script exits 0 because the scan fails on its planted token.
 
 ## 2. API skeleton (PR `feat/api-skeleton`)
 
-- [ ] 2.1 Create the uv project (`api/pyproject.toml`, lock, Python 3.12 pin) with ruff, mypy strict, pytest and pytest-socket configured. verify: `uv sync --locked` then `uv run pytest` runs, and `test_no_network.py::test_external_connection_is_refused` passes.
-- [ ] 2.2 Write the failing tests first: `test_health.py` (ok and unavailable), `test_request_id.py` (fresh id, traceparent, malformed header, log line inside and outside a request) and `test_telemetry.py` (no exporter by default, unknown exporter rejected). verify: they fail before 2.3, and the failing commit lands first.
-- [ ] 2.3 Implement settings, the async pool, the app factory with `/health`, the OpenTelemetry bootstrap, the request-id middleware and the JSON formatter. verify: all API tests pass, and `ruff check`, `ruff format --check` and `mypy` are clean.
-- [ ] 2.4 Add CI job `api`. It runs the same make targets as a local run: `make api-lint`, `make api-types`, and `make api-test`, which starts its own pgvector container. verify: the job is green on the PR.
+- [x] 2.1 Create the uv project (`api/pyproject.toml`, lock, Python 3.12 pin) with ruff, mypy strict, pytest and pytest-socket configured. verify: `uv sync --locked` then `uv run pytest` runs, and `test_no_network.py::test_external_connection_is_refused` passes.
+- [x] 2.2 Write the failing tests first: `test_health.py` (ok and unavailable), `test_request_id.py` (fresh id, traceparent, malformed header, log line inside and outside a request) and `test_telemetry.py` (no exporter by default, unknown exporter rejected). verify: they fail before 2.3, and the failing commit lands first.
+- [x] 2.3 Implement settings, the async pool, the app factory with `/health`, the OpenTelemetry bootstrap, the request-id middleware and the JSON formatter. verify: all API tests pass, and `ruff check`, `ruff format --check` and `mypy` are clean.
+- [x] 2.4 Add CI job `api`. It runs the same make targets as a local run: `make api-lint`, `make api-types`, and `make api-test`, which starts its own pgvector container. verify: the job is green on the PR.
 
 ## 3. Web shell (PR `feat/web-shell`)
 
-- [ ] 3.1 Scaffold Next.js 16 with TypeScript, Tailwind 4, ESLint and vitest with Testing Library. verify: `npm run lint`, `npm run typecheck` and `npm test` run.
-- [ ] 3.2 Write the failing tests first: `src/lib/api.test.ts` (ok, 503 degraded, network failure, malformed body) and `src/components/HealthBadge.test.tsx` (ok, degraded, unavailable). verify: they fail before 3.3.
-- [ ] 3.3 Implement `getApiHealth`, `HealthBadge` and the home page. verify: the web tests pass, and lint and typecheck are clean.
-- [ ] 3.4 Add CI job `web` (npm ci, lint, typecheck, test). verify: the job is green on the PR.
+- [x] 3.1 Scaffold Next.js 16 with TypeScript, Tailwind 4, ESLint and vitest with Testing Library. verify: `npm run lint`, `npm run typecheck` and `npm test` run.
+- [x] 3.2 Write the failing tests first: `src/lib/api.test.ts` (ok, 503 degraded, network failure, malformed body) and `src/components/HealthBadge.test.tsx` (ok, degraded, unavailable). verify: they fail before 3.3.
+- [x] 3.3 Implement `getApiHealth`, `HealthBadge` and the home page. verify: the web tests pass, and lint and typecheck are clean.
+- [x] 3.4 Add CI job `web` (npm ci, lint, typecheck, test). verify: the job is green on the PR.
 
 ## 4. Golden set (PR `test/golden-set`)
 
-- [ ] 4.1 Write the failing tests first in `api/tests/evals/test_golden.py`: the committed set is valid; duplicate ids, a missing expected file and an unknown target are rejected; an unanswerable case needs no files. verify: they fail before 4.2.
-- [ ] 4.2 Add the `evals/fixtures/tiny-shop/` fixture, ten cases in `evals/golden.yaml` (eight answerable, two not), the loader and `python -m repolens.evals smoke`. verify: the eval tests pass, and the smoke prints the case count.
-- [ ] 4.3 Add CI job `eval-smoke` and the `make eval-smoke` target. verify: the job is green on the PR.
+- [x] 4.1 Write the failing tests first in `api/tests/evals/test_golden.py`: the committed set is valid; duplicate ids, a missing expected file and an unknown target are rejected; an unanswerable case needs no files. verify: they fail before 4.2.
+- [x] 4.2 Add the `evals/fixtures/tiny-shop/` fixture, ten cases in `evals/golden.yaml` (eight answerable, two not), the loader and `python -m repolens.evals smoke`. verify: the eval tests pass, and the smoke prints the case count.
+- [x] 4.3 Add CI job `eval-smoke` and the `make eval-smoke` target. verify: the job is green on the PR.
 
 ## 5. Local stack (PR `build/compose`)
 
-- [ ] 5.1 Write `scripts/compose-smoke.sh` first. It runs `up --wait`, checks that `/health` is ok and the home page contains "RepoLens", checks loopback-only ports with no DB port, checks non-root users, then stops the DB and checks for 503 and the degraded page, then runs `down -v`. verify: it fails while no compose file exists.
-- [ ] 5.2 Add the multi-stage, non-root `api/Dockerfile` and `web/Dockerfile` with healthchecks, the `.dockerignore` files and `docker-compose.yml`. verify: `make smoke` passes locally.
-- [ ] 5.3 Add CI job `compose-smoke`. verify: the job is green on the PR.
-- [ ] 5.4 Check the running shell in a browser: "API ok", then "API degraded: database unavailable" with the DB stopped. verify: screenshots of both states.
+- [x] 5.1 Write `scripts/compose-smoke.sh` first. It runs `up --wait`, checks that `/health` is ok and the home page contains "RepoLens", checks loopback-only ports with no DB port, checks non-root users, then stops the DB and checks for 503 and the degraded page, then runs `down -v`. verify: it fails while no compose file exists.
+- [x] 5.2 Add the multi-stage, non-root `api/Dockerfile` and `web/Dockerfile` with healthchecks, the `.dockerignore` files and `docker-compose.yml`. verify: `make smoke` passes locally.
+- [x] 5.3 Add CI job `compose-smoke`. verify: the job is green on the PR.
+- [x] 5.4 Check the running shell in a browser: "API ok", then "API degraded: database unavailable" with the DB stopped. verify: screenshots of both states.
 
 ## Workflow follow-up
 
