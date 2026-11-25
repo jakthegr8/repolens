@@ -1,4 +1,4 @@
-"""Which files are indexed, which are skipped and why; skips decided by name never open the file (spec: ingest)."""
+"""Which files are indexed and why others are skipped; name-based skips never open the file (spec: ingest)."""
 
 from pathlib import Path
 
@@ -27,6 +27,12 @@ def make_mixed_tree(root: Path) -> None:
     (root / "blank.md").write_text("\n\n  \n")
     (root / "link.py").symlink_to(root / "app.py")
     (root / "config.txt").write_text("flagged by the scanner\n")
+    (root / ".ENV").write_text("API_TOKEN=do-not-read\n")
+    (root / "nested").mkdir()
+    (root / "nested" / ".Env.Production").write_text("API_TOKEN=do-not-read\n")
+    (root / "docs").mkdir()
+    (root / "docs" / "guide.md").write_text("# Guide\n")
+    (root / "linked-docs").symlink_to(root / "docs", target_is_directory=True)
 
 
 EXPECTED_SKIPS = {
@@ -41,6 +47,9 @@ EXPECTED_SKIPS = {
     "blank.md": "empty",
     "link.py": "symlink",
     "config.txt": "secret",
+    ".ENV": "environment file",
+    "nested/.Env.Production": "environment file",
+    "linked-docs": "symlink",
 }
 
 
@@ -50,7 +59,7 @@ def test_skip_reasons(tmp_path: Path) -> None:
     result = walk(tmp_path, secrets={"config.txt": "generic-api-key"}, max_file_bytes=CAP, max_files=100)
 
     assert {skip.path: skip.reason for skip in result.skipped} == EXPECTED_SKIPS
-    assert sorted(f.path for f in result.files) == [".env.example", "README.md", "app.py"]
+    assert sorted(f.path for f in result.files) == [".env.example", "README.md", "app.py", "docs/guide.md"]
 
 
 def test_env_files_never_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -66,7 +75,8 @@ def test_env_files_never_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     walk(tmp_path, secrets={"config.txt": "generic-api-key"}, max_file_bytes=CAP, max_files=100)
 
-    assert not {".env", ".env.local", "config.txt", "package-lock.json", "link.py", "big.txt"} & set(opened)
+    never_read = {".env", ".env.local", ".ENV", "nested/.Env.Production", "config.txt", "package-lock.json"}
+    assert not (never_read | {"link.py", "big.txt"}) & set(opened)
     assert not [path for path in opened if path.startswith("node_modules/")]
     assert ".env.example" in opened
 
@@ -89,3 +99,32 @@ def test_kept_file_records_content_hash_and_lines(tmp_path: Path) -> None:
     assert files["no_newline.py"].line_count == 2
     assert files["two.py"].text == "a = 1\nb = 2\n"
     assert len(files["two.py"].sha256) == 64
+
+
+def test_unreadable_entries_are_recorded(tmp_path: Path) -> None:
+    (tmp_path / "ok.py").write_text("A = 1\n")
+    (tmp_path / "locked.py").write_text("B = 2\n")
+    (tmp_path / "locked-dir").mkdir()
+    (tmp_path / "locked-dir" / "inside.py").write_text("C = 3\n")
+    (tmp_path / "locked.py").chmod(0)
+    (tmp_path / "locked-dir").chmod(0)
+    try:
+        result = walk(tmp_path, secrets={}, max_file_bytes=CAP, max_files=10)
+    finally:
+        (tmp_path / "locked.py").chmod(0o644)
+        (tmp_path / "locked-dir").chmod(0o755)
+
+    assert {skip.path: skip.reason for skip in result.skipped} == {
+        "locked.py": "unreadable",
+        "locked-dir": "unreadable",
+    }
+    assert [f.path for f in result.files] == ["ok.py"]
+
+
+def test_crlf_lines_counted_like_git(tmp_path: Path) -> None:
+    (tmp_path / "windows.py").write_bytes(b"a = 1\r\nb = 2\r\n")
+
+    (only,) = walk(tmp_path, secrets={}, max_file_bytes=CAP, max_files=10).files
+
+    assert only.line_count == 2
+    assert only.text == "a = 1\r\nb = 2\r\n"
