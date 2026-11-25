@@ -1,0 +1,4 @@
+# RepoLens's own gitleaks rules: the upstream defaults, with nothing allow-listed.
+# The scanner passes this file with --config, so a .gitleaks.toml inside a scanned repository is never used.
+[extend]
+useDefault = true
