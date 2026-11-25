@@ -17,13 +17,15 @@ from repolens.ingest.sources import (
     run_bounded,
 )
 
+TEMPLATE = "full-stack-fastapi-template"
+
 
 @pytest.mark.parametrize(
     ("raw", "owner", "name"),
     [
-        ("https://github.com/fastapi/full-stack-fastapi-template", "fastapi", "full-stack-fastapi-template"),
-        ("https://github.com/fastapi/full-stack-fastapi-template.git", "fastapi", "full-stack-fastapi-template"),
-        ("https://github.com/fastapi/full-stack-fastapi-template/", "fastapi", "full-stack-fastapi-template"),
+        (f"https://github.com/fastapi/{TEMPLATE}", "fastapi", TEMPLATE),
+        (f"https://github.com/fastapi/{TEMPLATE}.git", "fastapi", TEMPLATE),
+        (f"https://github.com/fastapi/{TEMPLATE}/", "fastapi", TEMPLATE),
         ("https://github.com/a-b/c.d_e", "a-b", "c.d_e"),
     ],
 )
@@ -129,10 +131,10 @@ def test_head_revision_reads_the_commit(tmp_path: Path) -> None:
 def test_local_folder_inside_root_accepted(tmp_path: Path) -> None:
     (tmp_path / "project").mkdir()
 
-    assert parse_source("project", sources_root=tmp_path) == LocalSource(path=(tmp_path / "project").resolve())
-    assert parse_source(str(tmp_path / "project"), sources_root=tmp_path) == LocalSource(
-        path=(tmp_path / "project").resolve()
-    )
+    expected = LocalSource(path=(tmp_path / "project").resolve())
+
+    assert parse_source("project", sources_root=tmp_path) == expected
+    assert parse_source(str(tmp_path / "project"), sources_root=tmp_path) == expected
 
 
 def test_local_escapes_rejected(tmp_path: Path) -> None:
