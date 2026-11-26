@@ -109,6 +109,7 @@ class Outcome:
     content: list[dict[str, Any]] = field(default_factory=list)
     stop_reason: str | None = None
     first_text_at: float | None = None  # when the first text delta arrived, on the client's clock
+    last: Usage | None = None  # the usage of the attempt that completed, alone
     failure: FailureKind | None = None
     detail: str = ""
 
@@ -275,7 +276,8 @@ class Claude:
                     total.add(reported)  # a cancelled attempt still counts what it reported
                 raise
             else:
-                total.add(_usage_of(message.usage))
+                last = _usage_of(message.usage)
+                total.add(last)
                 return Outcome(
                     status=_status_of(message.stop_reason),
                     model=message.model,
@@ -284,6 +286,7 @@ class Claude:
                     content=[block.model_dump(mode="json", exclude_none=True) for block in message.content],
                     stop_reason=message.stop_reason,
                     first_text_at=first_text_at,
+                    last=last,
                 )
             if reported is not None:
                 total.add(reported)
