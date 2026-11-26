@@ -9,6 +9,21 @@
 export type Pair = { text: string; on: string; where: string };
 
 export const PAIRS: Pair[] = [
+  // The redesign's frame (web-redesign). The light ground is bg-sage-50, the dark one dark:bg-sage-950.
+  { text: "text-sage-900", on: "bg-sage-50", where: "page text on the ground" },
+  { text: "text-sage-900", on: "bg-white", where: "the answers-on pill" },
+  { text: "text-sage-600", on: "bg-sage-50", where: "the hero's eyebrow and lead, the cost footer, checking the API" },
+  { text: "text-emerald-800", on: "bg-emerald-50", where: "the health badge, ok" },
+  { text: "text-amber-900", on: "bg-amber-50", where: "the health badge, degraded; answer notices" },
+  { text: "text-rose-800", on: "bg-rose-50", where: "the health badge, unavailable" },
+  { text: "text-lens-800", on: "bg-lens-50", where: "the search-only banner" },
+  { text: "dark:text-sage-100", on: "dark:bg-sage-950", where: "page text on the ground" },
+  { text: "dark:text-sage-100", on: "dark:bg-sage-900", where: "the answers-on pill" },
+  { text: "dark:text-sage-400", on: "dark:bg-sage-950", where: "the hero's eyebrow and lead, the cost footer, checking the API" },
+  { text: "dark:text-emerald-300", on: "dark:bg-emerald-950", where: "the health badge, ok" },
+  { text: "dark:text-amber-200", on: "dark:bg-amber-950", where: "the health badge, degraded; answer notices" },
+  { text: "dark:text-rose-200", on: "dark:bg-rose-950", where: "the health badge, unavailable" },
+  { text: "dark:text-lens-300", on: "dark:bg-lens-950", where: "the search-only banner" },
   // The light theme. The page is bg-white.
   { text: "text-zinc-900", on: "bg-white", where: "page text" },
   { text: "text-zinc-600", on: "bg-white", where: "muted text, the drawer's table headings" },
@@ -19,8 +34,6 @@ export const PAIRS: Pair[] = [
   { text: "placeholder:text-zinc-500", on: "bg-white", where: "input placeholders" },
   { text: "text-white", on: "bg-zinc-900", where: "buttons" },
   { text: "text-zinc-900", on: "bg-zinc-100", where: "code blocks in answers" },
-  { text: "text-amber-900", on: "bg-amber-50", where: "answer notices" },
-  { text: "text-sky-900", on: "bg-sky-50", where: "the search-only banner" },
   { text: "text-zinc-700", on: "bg-zinc-100", where: "citation chips" },
   { text: "text-zinc-700", on: "hover:bg-zinc-200", where: "citation chips, hovered" },
   { text: "text-zinc-100", on: "bg-zinc-900", where: "cited lines" },
@@ -35,8 +48,6 @@ export const PAIRS: Pair[] = [
   { text: "dark:placeholder:text-zinc-400", on: "dark:bg-zinc-950", where: "input placeholders" },
   { text: "dark:text-zinc-900", on: "dark:bg-zinc-100", where: "buttons" },
   { text: "dark:text-zinc-100", on: "dark:bg-zinc-900", where: "code blocks in answers" },
-  { text: "dark:text-amber-200", on: "dark:bg-amber-950", where: "answer notices" },
-  { text: "dark:text-sky-200", on: "dark:bg-sky-950", where: "the search-only banner" },
   { text: "dark:text-zinc-300", on: "dark:bg-zinc-800", where: "citation chips" },
   { text: "dark:text-zinc-300", on: "dark:hover:bg-zinc-700", where: "citation chips, hovered" },
   { text: "text-zinc-100", on: "dark:bg-zinc-900", where: "cited lines" },

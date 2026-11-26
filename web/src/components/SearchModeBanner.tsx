@@ -6,7 +6,7 @@ export function SearchModeBanner({ answers, searchMode }: { answers: Answers; se
   return (
     <p
       role="note"
-      className="rounded-md border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200"
+      className="rounded-2xl border border-lens-100 bg-lens-50 px-4 py-3 text-sm text-lens-800 dark:border-lens-900 dark:bg-lens-950 dark:text-lens-300"
     >
       Answers need an Anthropic API key. Without one, the results shown are search results, not answers.
     </p>
