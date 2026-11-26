@@ -274,3 +274,7 @@ Each numbered group lands as one pull request.
     included, so a large local folder can reach the scan's 300-second limit. The default `REPOLENS_SOURCES`
     mounts the repository itself, whose environment file the API already receives through `env_file`; the
     walker never opens it. The base images and apt packages are not pinned to digests.
+- 2026-11-26, after group 9: a CI run of the archive PR failed `test_report_shows_failed_last_attempt` once.
+  Cause: `GET /repos/current` read the ready index and the latest attempt in two statements, so a swap committed
+  between them gave a torn report, an attempt shown as ready with no index. The report now reads both in one
+  statement, and a test commits a swap between the reads deterministically.
