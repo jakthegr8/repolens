@@ -7,6 +7,7 @@ import pytest
 
 from repolens.answering import prompts
 from repolens.answering.budgets import Budgets
+from repolens.answering.citations import NOT_FOUND
 from repolens.answering.prompts import PROMPTS, prompt_version, version_of
 
 TOOLS = [
@@ -46,3 +47,13 @@ def test_every_fixed_text_is_versioned() -> None:
 
     assert set(PROMPTS) == {"answer_system", "rewrite_system", "preamble", "final_pass", "repair"}
     assert files == set(PROMPTS)  # no prompt file escapes the version
+
+
+def test_not_found_rule_covers_absent_features() -> None:
+    """The sentence also opens a reply about a feature the code lacks, not only one about missing sources."""
+    rules = [line for line in PROMPTS["answer_system"].splitlines() if NOT_FOUND in line]
+    assert len(rules) == 1  # the rule quotes the sentence exactly, once
+    condition, after = rules[0].split(NOT_FOUND)
+
+    assert "does not do what the question asks" in condition
+    assert "cite" in after  # evidence of the absence follows the sentence
