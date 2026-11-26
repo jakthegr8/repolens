@@ -100,9 +100,10 @@ still gets its test first.
 
 ### 2026-11-26: the runbook (tasks 3.1 and 3.2)
 
-- **Checked with tests:** both runbook tests failed on the missing collection, and pass with `RUNBOOK.md`. The
-  collection finds the codes `upstream`, `auth`, `spend_limit` and `internal`, and the statuses 400, 403, 404,
-  409, 415, 422, 429, 500, 502 and 503, as design decision 4 lists them.
+- **Checked with tests:** both runbook tests failed on the missing helpers, which landed with `RUNBOOK.md` in
+  the next commit, and both pass now. The collection finds the codes `upstream`, `auth`, `spend_limit` and
+  `internal`, and the statuses 400, 403, 404, 409, 415, 422, 429, 500, 502 and 503, as design decision 4 lists
+  them.
 - Each row comes from the code: the messages, the settings, the startup recovery that fails an interrupted
   ingest, and the migration runner, which applies only the files it has.
 - Found while building: compose tags no image, so the deploy rollback rebuilds the last good commit. Design

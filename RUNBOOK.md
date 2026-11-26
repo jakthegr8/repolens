@@ -13,10 +13,10 @@ help everywhere:
 
 | Symptom | Where to look | Fix |
 |---|---|---|
-| `upstream`: "The model's API could not be reached." | The ledger row's `error`. The API retries a timeout, a 408, a 429, a 5xx and a dropped connection before it gives up. A failed embedding call during the question reports the same code, and so does a request that Anthropic refuses, such as one for a model name it does not know. | Ask again in a minute. If it keeps failing, check that the API container can reach the internet, and check the provider's status. |
+| `upstream`: "The model's API could not be reached." | The ledger row's `error`. The API retries a timeout, a 408, a 429, a 5xx and a dropped connection before it gives up, unless the response asks it to wait more than 10 s. A failed embedding call during the question reports the same code, and so does a request that Anthropic refuses, such as one for a model name it does not know. | Ask again in a minute. If it keeps failing, check that the API container can reach the internet, and check the provider's status. |
 | `auth`: "The Anthropic API key was rejected." | `GET /health` shows `"answers": "enabled"`, so a key is set, but Anthropic answered 401 or 403. | Put a valid `ANTHROPIC_API_KEY` in `.env.local`, then recreate the API container: `docker compose up --wait --force-recreate api`. A restart alone keeps the old key. |
 | `spend_limit`: `enforced_spend_limit_reached` | Anthropic answered 429 with that error code. RepoLens does not retry it. | Raise the spend limit in the Anthropic console, or wait for it to reset, then ask again. |
-| `internal`: "the answer failed" | The API's `ask failed` log line at the trace id, which names the error's type. | This is a bug in RepoLens. Ask again, and if it repeats, report it with the trace id. The log holds ids and shapes, never the question or the code. |
+| `internal`: "the answer failed" | The API's `answer failed` or `ask failed` log line at the trace id, which names the error's type. | This is a bug in RepoLens. Ask again, and if it repeats, report it with the trace id. The log holds ids and shapes, never the question or the code. |
 
 ## HTTP statuses
 
