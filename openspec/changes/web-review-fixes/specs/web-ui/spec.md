@@ -62,18 +62,23 @@ try again.
 
 ### Requirement: Text meets WCAG AA contrast
 
-Every text colour class the components use SHALL have a contrast ratio of at least 4.5:1 against its
-background, in the light and the dark theme, computed from the installed Tailwind palette. The test SHALL list
-every pair. A class it finds in the components but not in that list, or a class or modifier it cannot resolve,
-SHALL fail it. A listed pair that no element can show, a dark-theme text class on a light-theme background, SHALL
-fail it too. The test SHALL read the components' class strings as string literals, so that a quote in a comment
-or in an element's text cannot hide one.
+Every text colour class the components use SHALL reach 4.5:1 against its background in both themes, computed from
+the installed Tailwind palette and the app's tokens in `web/src/app/globals.css`. The test SHALL list every pair,
+and fail on a component class the list lacks, on a class or modifier it cannot resolve, and on a pair no element
+can show: a dark-theme text class on a light-theme background. It SHALL read class strings as string literals, so
+no quote in a comment or text can hide one.
 
 #### Scenario: The palette passes
 
 - **WHEN** the test resolves every text and background pair in the components
 - **THEN** each ratio is at least 4.5:1
 - **AND** `web/src/lib/contrast.test.ts` ("every text pair meets AA") proves it
+
+#### Scenario: The app's own tokens resolve
+
+- **WHEN** the test reads the global stylesheet's theme
+- **THEN** the tokens resolve to their values, such as `lens-700` to `#00706b`
+- **AND** `web/src/lib/contrast.test.ts` ("reads the app's own tokens") proves it
 
 #### Scenario: A low-contrast pair (negative)
 
