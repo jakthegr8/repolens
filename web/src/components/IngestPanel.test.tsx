@@ -134,9 +134,21 @@ describe("IngestPanel", () => {
   });
 
   it("shows a report it cannot read", async () => {
-    api({ "GET /api/repos/current": [[200, "<html>gateway error</html>"]] });
-    render(<IngestPanel pollMs={POLL_MS} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("The web server sent a report this page cannot read.");
+    const unreadable: unknown[] = [
+      "<html>gateway error</html>",
+      "null",
+      "[]",
+      { index: { ...INDEX, skips_by_reason: undefined }, last_attempt: null },
+      { index: null, last_attempt: "indexing" },
+    ];
+    for (const body of unreadable) {
+      api({ "GET /api/repos/current": [[200, body]] });
+      const { unmount } = render(<IngestPanel pollMs={POLL_MS} />);
+      expect(await screen.findByRole("alert"), JSON.stringify(body)).toHaveTextContent(
+        "The web server sent a report this page cannot read.",
+      );
+      unmount();
+    }
   });
 
   it("shows a failed ingest", async () => {
