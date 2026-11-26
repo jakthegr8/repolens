@@ -22,8 +22,17 @@ do not show the answer, open the reply with exactly "Not found in this codebase.
 absence, cited. That matches the outcome rule, which already keeps the citations of an answer that opens with the
 sentence (M2, design decision 6).
 
-The change alters every recorded request, so `make record-answers` records the 9 runs again. `make eval-answers`
-then runs once more, and ADR-0006 gets the new refusal numbers beside the old ones.
+The change alters every recorded request, so `make record-answers` records the 9 runs again. If the new recording
+of the `unanswerable` run does not end `not_found`, it is not recorded again in the hope of another answer. The
+Notes record it, and the next step goes to the maintainer.
+
+`make eval-answers` then runs once more. Its bar is set here, before the run, as a parameter and not a finding:
+- agent mode gives the not-found outcome on more than M3's 3 of the 6 unanswerable cases;
+- both modes still answer all 24 answerable cases, as they did in M3.
+
+If the run misses the bar, the numbers go in as measured, and ADR-0006 says the change did not work. A second
+attempt waits for the maintainer's call, since it costs another run. Either way, ADR-0006 puts the new numbers
+beside M3's. M3's stay readable in the commit that recorded them, and the ADR links that commit.
 
 - Rejected: recognising absence in other words, such as "It doesn't", in code. That is fragile, and it would
   turn some real answers into refusals.
@@ -31,13 +40,15 @@ then runs once more, and ADR-0006 gets the new refusal numbers beside the old on
 
 ### 2. The README's numbers are generated
 
-`python -m repolens.evals report` writes two README sections, the retrieval table and the answer table, between
-`<!-- results:retrieval -->` and `<!-- results:answers -->`, each closed by `<!-- /results -->`. They are the
-same tables as `retrieval.md` and `answers.md`, without those files' headings.
+`python -m repolens.evals report` writes two README sections, between `<!-- results:retrieval -->` and
+`<!-- results:answers -->`, each closed by `<!-- /results -->`. Each holds its results file as the report renders
+it, without the title line, and with each heading two levels lower. So the retrieval file's `##` heading for each
+repository becomes `####`, under the README's own `###` headings. The line that says the text is generated stays.
 
-With `--check`, as in CI, the report fails when a README section differs from what the results produce, or when
-a marker is missing or appears twice. Prose elsewhere in the README gives no metric. It points at
-these sections instead.
+With `--check`, as in CI, the report fails when a README section differs from what its results produce. With or
+without `--check`, it fails and writes nothing when a section's opening marker is missing or appears twice, or
+when no closing marker follows it before the next section or the end of the file. Prose elsewhere in the README
+gives no metric. It points at these sections instead.
 
 - Rejected: quoting numbers in prose, as M3 did. They can drift from the results with nothing to catch it.
 
@@ -52,26 +63,44 @@ test needs no network.
 ### 4. The runbook
 
 `RUNBOOK.md` is a table with three columns: Symptom (what the user sees), Where to look (the log line, endpoint or
-command), and Fix. It has a row for each `error` event code (`upstream`, `auth`, `spend_limit`, `internal`). It
-has a row for each HTTP status the API returns (400, 404, 409, 422, 429, 503), and for those the web routes add
-(403, 415, 502). It also covers the failures that are not statuses: a Voyage 429, an ingest that stays
-`indexing`, a stale results check, and the smoke.
+command), and Fix. It has a row for each `error` event code and each error status, as collected below. It also
+covers the failures that are not statuses: a Voyage 429, an ingest that stays `indexing`, a stale results check,
+and the smoke.
 
 Two rollbacks follow the table: a bad deploy, back to the previous image tag, and a bad index, ingest the
 previous source again.
 
-A test lists the codes and statuses from the code and checks that the runbook names each one, so a new error
-code cannot land unexplained. It takes the codes from `FailureKind` and every literal `"code"` in the API. It
-takes the statuses from every `HTTPException` and `status_code` in the API, from FastAPI's 422 for a request that
-fails validation, and from every `status` in the web routes.
+A test collects the codes and statuses from the source with plain regular expressions, and checks that the
+runbook names each one, so a new code cannot land unexplained. In `api/src/repolens/`, it collects:
+- codes: the arguments of `FailureKind`, and the value of every `"code": "<name>"` pair. Today these are
+  `upstream`, `auth`, `spend_limit` and `internal`;
+- statuses: the first argument of every `HTTPException(` call, across a line break, and every
+  `status_code = <n>`, whether set on a response or passed as a keyword. Today these are 400, 404, 409, 429 and
+  503.
+
+In `web/src/app/api/`, it collects the statuses of every `refuse(<n>` call and every `status: <n>` literal. Today
+these are 400, 403, 415 and 502.
+
+The framework returns two statuses that the source never names, so the test adds them by name: 422, which FastAPI
+returns for a request that fails validation, and 500, which Starlette returns for an unhandled error. Only
+statuses of 400 and above count, so the 202 of `POST /repos` is left out. The 400 row also covers
+`TrustedHostMiddleware`'s refusal of an unknown host, and the 404 row covers an unknown path. Starlette's 405, for
+a method a route does not serve, is left out, since the web app sends none.
 
 - Rejected: a runbook written once and left to drift.
+- Rejected: a list typed into the test. It would drift as the runbook would.
+- Rejected: parsing the source properly. That needs a TypeScript parser, a new dependency, for four patterns.
 
 ### 5. The README's shape and skeletons
 
 The README follows the order in the proposal. The judgment sections hold bullets that start `[ARUN: …]`. Each
 gives the facts and links the maintainer needs, such as the ADR, the eval row or the measured weak spot. The
 wording is left to them.
+
+These bullets are the one placeholder allowed on `main`, and only in `README.md`. CONTRIBUTING's rule against
+TODO markers holds everywhere else. The README's status line names the sections still to be written. None may
+remain when the repository goes public: `git grep -n '\[ARUN:' -- README.md` returning nothing is a step of the
+hand-off.
 
 The architecture diagram is Mermaid. Solid lines mean built, and dashed lines mean the production plan, which is
 App Service or Container Apps, Azure Database for PostgreSQL, and Key Vault. Beside it, a Layer / Choice / Why
@@ -82,14 +111,16 @@ table gives one line for each layer, with a link to its ADR.
 
 ### 6. The clean-clone run
 
-The repository is cloned fresh into a temporary folder, with no `.env.local` and no `.tools`. Its images are
-built with `--no-cache`. A fresh agent with no other context follows only the README:
+Once group 3 is merged, `main` is cloned fresh into a temporary folder, with no `.env.local` and no `.tools`. Its
+images are built with `--no-cache`. A fresh agent with no other context follows only the README:
 1. the keyless quickstart;
 2. then one keyed question.
 
 Agents never read or copy key files, so for the keyed question a compose override points the clean clone's `api`
 service at the maintainer's existing key file. That is the one step not taken from the README, and the Notes say
-so. The agent reports every step that fails or confuses. Each finding is fixed, and the Notes record the run.
+so. The agent keeps a step log, giving each command it ran from the README and what happened, and reports every
+step that fails or confuses. Each finding is fixed. The Notes give the commit cloned, the log in short, and each
+finding with its fix.
 
 - Rejected: claiming a clean machine. Docker's base images and the host's tools are already present, and the
   Notes say so.
@@ -103,12 +134,14 @@ removed, and the Notes record what changed.
 ## Delivery
 
 Four groups, each one pull request:
-1. the not-found wording, recorded and measured again;
-2. the generated README sections and the link check;
+1. the generated README sections and the link check;
+2. the not-found wording, recorded and measured again;
 3. the README rewrite, the diagram, and `RUNBOOK.md` with its check;
 4. the clean-clone run and the cold read, with their fixes.
 
-Groups 1 and 2 can run side by side. Group 3 needs group 2's markers, and group 4 needs the rest.
+Group 2 can start beside group 1, but its eval run waits until group 1 merges, so that the report writes the new
+numbers into the README as well as into `answers.md`. Group 3 needs group 1's markers, and group 4 needs the
+rest.
 
 ## Risks / Trade-offs
 
