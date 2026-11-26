@@ -39,6 +39,15 @@ describe("chatReducer", () => {
     expect(turn.usage).toEqual(USAGE);
     expect(turn.error).toBeNull();
     expect(turn.done).toBe(true);
+    expect(turn.answerId).toBe(12);
+  });
+
+  it("keeps the answer id only when done carries a positive integer", async () => {
+    for (const answer_id of [null, "12", -1, 0, 1.5, undefined]) {
+      const [turn] = (await feed(asked("q"), [sse("done", { answer_id })])).turns;
+      expect(turn.answerId, String(answer_id)).toBeNull();
+      expect(turn.done).toBe(true);
+    }
   });
 
   it("discards text on reset", async () => {
@@ -59,6 +68,7 @@ describe("chatReducer", () => {
     });
     expect(state.turns[0].answer).toBeNull();
     expect(state.turns[0].text).toBe("");
+    expect(state.turns[0].answerId).toBe(13);
     expect(busy(state)).toBe(false);
 
     const next: ChatAction = { type: "ask", question: "Where is the token checked?" };
