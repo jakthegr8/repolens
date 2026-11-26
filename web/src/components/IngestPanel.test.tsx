@@ -15,7 +15,8 @@ function api(replies: Record<string, Reply[]>) {
       calls.push({ key, body: init?.body });
       const reply = replies[key]?.shift();
       if (!reply) throw new Error(`no reply left for ${key}`);
-      return Response.json(reply[1], { status: reply[0] });
+      const [status, body] = reply;
+      return typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status });
     }),
   );
   return { calls, gets: () => calls.filter((call) => call.key.startsWith("GET ")).length };
@@ -130,6 +131,12 @@ describe("IngestPanel", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     await settle();
     expect(fake.gets()).toBe(4);
+  });
+
+  it("shows a report it cannot read", async () => {
+    api({ "GET /api/repos/current": [[200, "<html>gateway error</html>"]] });
+    render(<IngestPanel pollMs={POLL_MS} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The web server sent a report this page cannot read.");
   });
 
   it("shows a failed ingest", async () => {

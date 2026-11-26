@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import * as highlighting from "@/lib/highlight";
 
 import { CitationChip } from "./CitationChip";
 
@@ -19,6 +21,10 @@ function rows(group: HTMLElement) {
 }
 
 describe("CitationChip", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("opens the cited lines", async () => {
     const permalink = "https://github.com/acme/tiny-shop/blob/0123abc/app/auth.py#L12-L18";
     const { container } = render(
@@ -70,5 +76,21 @@ describe("CitationChip", () => {
     expect(group).toHaveAttribute("data-language", "text");
     expect(rows(group).map((row) => row.textContent)).toEqual(["3id,total_cents", "417,4200"]);
     expect(group.querySelector("[style]")).toBeNull();
+  });
+
+  it("says when highlighting cannot load", async () => {
+    vi.spyOn(highlighting, "highlight").mockRejectedValueOnce(new Error("a chunk failed to load"));
+    render(
+      <CitationChip
+        citation={{ n: 1, path: "app/auth.py", start_line: 14, end_line: 15, permalink: null, lines: LINES.slice(2, 4) }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "app/auth.py:14-15" }));
+
+    const group = screen.getByRole("group", { name: "app/auth.py:14-15" });
+    expect(await within(group).findByText("Highlighting could not load, so the lines are plain text.")).toBeInTheDocument();
+    expect(group).toHaveAttribute("data-language", "text");
+    expect(rows(group).map((row) => row.textContent)).toEqual(["14" + LINES[2], "15" + LINES[3]]);
   });
 });
