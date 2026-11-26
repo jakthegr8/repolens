@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,21 @@ import packageJson from "./package.json";
 import config from "./vitest.config.mjs";
 
 const web = fileURLToPath(new URL(".", import.meta.url));
+
+type Floors = { statements: number; branches: number; functions: number; lines: number };
+
+const configured = (config.test?.coverage as { thresholds: Floors }).thresholds;
+
+/** The floors a README's sentence about `make web-test` gives, or null when it has no such sentence. */
+function statedFloors(readme: string): Floors | null {
+  // The README wraps its lines, so the sentence is read with its whitespace collapsed.
+  const stated = /fails below (\d+)% of statements, (\d+)% of branches, (\d+)% of functions and (\d+)% of lines/.exec(
+    readme.replace(/\s+/g, " "),
+  );
+  if (!stated) return null;
+  const [statements, branches, functions, lines] = stated.slice(1).map(Number);
+  return { statements, branches, functions, lines };
+}
 
 describe("the coverage gate", () => {
   it("measures every source file against four floors", () => {
@@ -55,4 +70,24 @@ describe("the coverage gate", () => {
       rmSync(reports, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it("states the same floors in the README", () => {
+    // The floors stand in two places, so one raised without the other fails here.
+    const readme = readFileSync(join(web, "..", "README.md"), "utf8");
+    expect(statedFloors(readme)).toEqual(configured);
+  });
+
+  it("tells a README that states other floors, or none", () => {
+    const sentence = (floors: Floors) =>
+      `\`make web-test\` fails below ${floors.statements}% of statements, ${floors.branches}% of branches,\n` +
+      `${floors.functions}% of functions and ${floors.lines}% of lines.`;
+    // The sentence is found across a line break, and its numbers are read in order.
+    expect(statedFloors(sentence(configured))).toEqual(configured);
+    for (const metric of ["statements", "branches", "functions", "lines"] as const) {
+      const other = { ...configured, [metric]: configured[metric] - 1 };
+      expect(statedFloors(sentence(other)), metric).toEqual(other);
+      expect(statedFloors(sentence(other)), metric).not.toEqual(configured);
+    }
+    expect(statedFloors("`make web-test` runs the web tests.")).toBeNull();
+  });
 });
