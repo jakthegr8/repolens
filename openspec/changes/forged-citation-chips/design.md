@@ -54,6 +54,19 @@ broken too.
 - Rejected: removing every link the model writes. Answers may link nowhere today, but breaking them all would
   change answers that quote Markdown.
 
+Found while building (2026-11-27), in the review of the first fix:
+- The first version read a destination up to the next white space, and a substitution does not look again
+  inside what it has read. Of two forged links with nothing between them, only the first was broken, and a link
+  inside another's destination was missed. Each `](` and `]:` is now judged by its own destination.
+- A destination is now read as CommonMark reads one: in angle brackets to the closing `>`, otherwise to a
+  space, a control character, or a `)` that closes no `(` inside it. So an ordinary link is no longer broken
+  because an encoded mention follows it.
+- CR and CRLF now count as the line ending before a destination, as Markdown takes them. The first version
+  accepted only LF.
+- A destination is read for at most 512 characters, a design parameter. One that runs past that is escaped
+  unread. That bounds the work a hostile answer can cause: measured by hand on one machine, 32,000 characters of
+  nothing but openers took 0.66 s, and ordinary prose of that length 2 ms.
+
 ## Risks / Trade-offs
 
 - [An answer that quotes such a link inside a code block gets the backslash too] → Only a link that decodes to a

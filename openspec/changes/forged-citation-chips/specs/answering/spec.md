@@ -9,7 +9,8 @@ citation SHALL be valid only when its handle was given out for this question and
 block, or inside another block of the same file given out for this question. Valid citations SHALL be rendered
 as numbered references, and links the model wrote to those references SHALL be neutralised, however their
 destination is spelled: literally, or with backslash escapes, character references or percent-escapes that decode
-to it.
+to it. Each link SHALL be judged by its own destination, and a link whose destination is too long to read to its
+end SHALL be neutralised as well.
 
 #### Scenario: A valid citation is rendered
 
@@ -49,3 +50,12 @@ to it.
   is left as it was
 - **AND** `api/tests/answering/test_citations.py::test_encoded_references_neutralised` and the property test
   `api/tests/answering/test_citations.py::test_no_spelling_of_a_reference_survives` prove it
+
+#### Scenario: Forged links run together (negative)
+
+- **GIVEN** two such links with nothing between them, one inside another's destination, one whose destination
+  follows a CR or a CRLF, or a link whose destination runs past 512 characters
+- **WHEN** the answer is rendered
+- **THEN** each of them is no longer a link, and an ordinary link that an encoded mention follows is left as it
+  was
+- **AND** `api/tests/answering/test_citations.py::test_each_link_is_judged_by_its_own_destination` proves it
