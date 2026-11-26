@@ -45,6 +45,14 @@ describe("Answer", () => {
     expect(screen.getByText("Not found in this codebase.")).toBeInTheDocument();
   });
 
+  it("marks a not-found answer for its warm tint", () => {
+    const { container, rerender } = render(<Answer answer={answer({ text: "Not found in this codebase.", outcome: "not_found" })} />);
+    expect(container.firstElementChild).toHaveAttribute("data-outcome", "not_found");
+
+    rerender(<Answer answer={answer({ text: "Totals are kept in cents." })} />);
+    expect(container.firstElementChild).toHaveAttribute("data-outcome", "answered");
+  });
+
   it("renders an unknown reference as text", () => {
     const { container } = render(
       <Answer
