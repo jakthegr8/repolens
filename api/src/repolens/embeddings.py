@@ -78,6 +78,13 @@ MODELS = {
 _TOKENIZER_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 _REQUIRED_TOKENIZER_FILES = ["tokenizer.json", "tokenizer_config.json"]  # the others are optional
 
+# Parameters. Attention memory grows with the square of an input's length, and fastembed pads a batch to its
+# longest document: measured on 2026-11-26, one 830-token document in a batch of 32 took nomic to a 5 GB peak.
+# So no document may exceed MAX_INPUT_TOKENS, whatever the model accepts (the chunker gives a longer line
+# its own chunk, with a marker for the model), and a batch holds at most TOKENS_PER_BATCH, padding included.
+MAX_INPUT_TOKENS = 1024
+TOKENS_PER_BATCH = 8192
+
 
 class ModelMissing(RuntimeError):
     """The model is not in the local cache, and downloading is not allowed."""
@@ -117,17 +124,17 @@ def _missing(model_id: str) -> ModelMissing:
 class FastEmbedEmbedder:
     """One pinned model, run by fastembed, that counts tokens with the model's own tokenizer."""
 
-    def __init__(self, model_id: str, model: Model, folder: Path, *, batch_size: int = 32) -> None:
+    def __init__(self, model_id: str, model: Model, folder: Path) -> None:
         self.model_id = model_id
         self.folder = folder
-        self.batch_size = batch_size
         self._model = model
         self._engine = TextEmbedding(model_id, specific_model_path=str(folder), local_files_only=True)
         self.dim = self._engine.embedding_size
         # The tokenizer fastembed feeds the model, which cuts input at the model's limit. A copy without the
         # cut counts a long text in full, so the chunker can tell when it would not fit.
         tokenizer, _ = load_tokenizer(folder)
-        self.max_tokens = int((tokenizer.truncation or {})["max_length"])
+        self.model_limit = int((tokenizer.truncation or {})["max_length"])  # what the model itself accepts
+        self.max_tokens = min(self.model_limit, MAX_INPUT_TOKENS)
         tokenizer.no_truncation()
         tokenizer.no_padding()
         self._tokenizer = tokenizer
@@ -137,11 +144,30 @@ class FastEmbedEmbedder:
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         documents = [self._model.document_prefix + text for text in texts]
-        return [vector.tolist() for vector in self._engine.embed(documents, batch_size=self.batch_size)]
+        lengths = [len(encoding.ids) for encoding in self._tokenizer.encode_batch(documents)]
+        vectors: list[list[float]] = [[] for _ in documents]
+        for batch in token_batches(lengths, TOKENS_PER_BATCH):
+            embedded = self._engine.embed([documents[index] for index in batch], batch_size=len(batch))
+            for index, vector in zip(batch, embedded, strict=True):
+                vectors[index] = vector.tolist()
+        return vectors
 
     def embed_query(self, text: str) -> list[float]:
         (vector,) = self._engine.embed([self._model.query_prefix + text])
         return list(vector.tolist())
+
+
+def token_batches(lengths: Sequence[int], budget: int) -> list[list[int]]:
+    """Group document indexes, shortest first, so that each batch's size times its longest document stays
+    within `budget`. A document over the budget forms a batch of its own."""
+    batches: list[list[int]] = []
+    batch: list[int] = []
+    for index in sorted(range(len(lengths)), key=lengths.__getitem__):
+        if batch and (len(batch) + 1) * lengths[index] > budget:
+            batches.append(batch)
+            batch = []
+        batch.append(index)
+    return [*batches, batch] if batch else batches
 
 
 def load_embedder(
@@ -168,7 +194,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     for model_id in args.models:
         embedder = load_embedder(model_id, offline=args.offline)
         revision = MODELS[model_id].revision[:7]
-        print(f"{model_id} at {revision}: {embedder.dim} dimensions, {embedder.max_tokens} tokens")
+        limit = f"{embedder.model_limit} tokens"
+        if embedder.max_tokens < embedder.model_limit:
+            limit += f", of which RepoLens uses {embedder.max_tokens}"
+        print(f"{model_id} at {revision}: {embedder.dim} dimensions, {limit}")
 
 
 if __name__ == "__main__":
