@@ -116,3 +116,12 @@
     - the replays compared every event, so they now skip the internal `recorded` item.
 
     No request changed, so M2's recordings still replay without being recorded again.
+- 2026-11-26, review of group 2 by the reviewer agent: no blockers. Fixed, each with a failing test first:
+  - A keyless run that failed with anything but an embedding error wrote no row. Every keyless failure is now
+    recorded, as `internal` or `upstream`.
+  - A row that could not be built, or a value the database could not store, would have broken the stream after
+    the answer was sent. The ledger write now catches any failure, builds the row inside its own try, and logs
+    the error type. Cancellation still passes through.
+  - The one-row test now counts the rows.
+  - Also tested now: recovering a transaction that an earlier failed query left unusable, and that a client who
+    leaves through `/ask` leaves no row.
