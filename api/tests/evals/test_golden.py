@@ -88,6 +88,24 @@ def test_golden_hash_covers_the_set_and_its_fixtures(tmp_path: Path) -> None:
     assert len({first, after_fixture, golden_hash(golden, fixtures)}) == 3
 
 
+def test_golden_hash_ignores_untargeted_fixtures(tmp_path: Path) -> None:
+    # No golden case targets the injection suite's fixture, so changing it must not stale retrieval results.
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES / "tiny-shop", fixtures / "tiny-shop")
+    before = golden_hash(GOLDEN, fixtures)
+    (fixtures / "hostile-repo").mkdir()
+    (fixtures / "hostile-repo" / "README.md").write_text("No golden case targets this folder.\n")
+
+    assert golden_hash(GOLDEN, fixtures) == before
+
+
+def test_demo_set_size() -> None:
+    demo = [case for case in load_golden(GOLDEN, FIXTURES) if case.target == DEMO]
+
+    assert len(demo) >= 18
+    assert sum(not case.answerable for case in demo) >= 4
+
+
 def test_golden_hash_ignores_tooling_litter(tmp_path: Path) -> None:
     # Files git ignores in the fixtures would otherwise make the hash differ between machines.
     fixtures = tmp_path / "fixtures"
