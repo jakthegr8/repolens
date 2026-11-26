@@ -75,7 +75,13 @@ jobs:
           version: "0.12.13"
           enable-cache: true
           cache-dependency-glob: api/uv.lock
+      # The smoke's embedding model, keyed on the module that pins its revision.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/models
+          key: models-${{ hashFiles('api/src/repolens/embeddings.py') }}
       - run: make eval-smoke
+      - run: make eval-report
 
   compose-smoke:
     runs-on: ubuntu-24.04
