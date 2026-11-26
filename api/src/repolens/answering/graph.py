@@ -26,16 +26,17 @@ from opentelemetry import trace
 from opentelemetry.trace import Tracer, TracerProvider
 from psycopg import AsyncConnection
 
+from repolens.answering import ledger
 from repolens.answering.budgets import Budgets
 from repolens.answering.citations import NOT_FOUND, Problem, check, render, repair_message
 from repolens.answering.prompts import PROMPTS, fill, prompt_version, version_of
-from repolens.answering.sources import Sources, file_lines
+from repolens.answering.sources import Source, Sources, file_lines
 from repolens.answering.tools import Tools, definitions
-from repolens.embeddings import Embedder
+from repolens.embeddings import Embedder, EmbeddingFailed
 from repolens.guardrails.flags import show_hidden
 from repolens.ingest.sources import GithubSource, permalink
 from repolens.llm import PRICES_AS_OF, Claude, Outcome, Usage, cost_of
-from repolens.retrieval.search import SearchRequest, chunks_by_id, search
+from repolens.retrieval.search import Hit, SearchRequest, chunks_by_id, search
 from repolens.telemetry import current_trace_id
 
 log = logging.getLogger(__name__)
@@ -159,6 +160,11 @@ class Run:
     appended_chars: int = 0
     forwarded: bool = False
     current: list[str] = field(default_factory=list)  # provisional text of the call in flight
+    # For the ledger row (m3-quality, design decision 8).
+    retrieved: list[dict[str, Any]] = field(default_factory=list)  # the first search's hits
+    tool_log: list[dict[str, Any]] = field(default_factory=list)  # every tool call, run or refused
+    final: dict[str, Any] | None = None  # the answer event
+    error_code: str | None = None
 
     @property
     def deadline(self) -> float:
@@ -294,6 +300,7 @@ async def _retrieve(state: State, runtime: Runtime[Run]) -> State:
             repo_id=run.repository.id,
         )
         rows = await chunks_by_id(run.conn, run.repository.id, [hit.chunk_id for hit in results.hits])
+        hits = {hit.chunk_id: hit for hit in results.hits}
         history = _history_text(run.history)
         run.sources.fix_tag([run.question, history, *(row.text for row in rows), *(row.path for row in rows)])
         blocks = []
@@ -305,6 +312,7 @@ async def _retrieve(state: State, runtime: Runtime[Run]) -> State:
                 flags=row.flags,
                 chunk_id=row.chunk_id,
             )
+            run.retrieved.append(_retrieved(source, hits[row.chunk_id]))
             blocks.append(run.sources.block(source))
         parts = [fill("preamble", tag=run.sources.tag)]
         if run.history:
@@ -376,6 +384,7 @@ async def _tools(state: State, runtime: Runtime[Run]) -> State:
             elif run.elapsed() >= run.budgets.tool_cutoff_s:
                 error = "time budget used up: answer from what you have read"
             if error is not None:
+                run.tool_log.append(_tool_entry(block, is_error=True, result_chars=len(error)))
                 results.append(
                     {"type": "tool_result", "tool_use_id": block["id"], "content": error, "is_error": True}
                 )
@@ -383,6 +392,9 @@ async def _tools(state: State, runtime: Runtime[Run]) -> State:
             run.tool_calls += 1
             with run.tracer.start_as_current_span("answer.tool") as span:
                 result = await run.tools.run(block["name"], block.get("input", {}))
+                run.tool_log.append(
+                    _tool_entry(block, is_error=result.is_error, result_chars=len(result.content))
+                )
                 span.set_attribute("gen_ai.tool.name", block["name"])
                 span.set_attribute("repolens.result_chars", len(result.content))
                 span.set_attribute("repolens.error", result.is_error)
@@ -456,6 +468,7 @@ async def _finish(state: State, runtime: Runtime[Run]) -> State:
     with run.tracer.start_as_current_span("answer.finish"):
         if run.failure is not None:
             code, detail = run.failure
+            run.error_code = code
             run.emit("error", {"code": code, "message": _FAILURES.get(code, detail)})
             return {}
         if run.refused:
@@ -476,17 +489,15 @@ async def _finish(state: State, runtime: Runtime[Run]) -> State:
             else:
                 text, outcome = NOT_FOUND, "not_found"
         run.outcome = outcome
-        run.emit(
-            "answer",
-            {
-                "mode": run.mode,
-                "outcome": outcome,
-                "stop_reason": run.stop_reason,
-                "text": text,
-                "citations": citations,
-                "dropped": dropped,
-            },
-        )
+        run.final = {
+            "mode": run.mode,
+            "outcome": outcome,
+            "stop_reason": run.stop_reason,
+            "text": text,
+            "citations": citations,
+            "dropped": dropped,
+        }
+        run.emit("answer", run.final)
     return {}
 
 
@@ -577,10 +588,17 @@ async def answer(
                 {"route": ""}, context=run, stream_mode="custom", config={"recursion_limit": RECURSION_LIMIT}
             ):
                 yield chunk
+        except EmbeddingFailed as error:  # the embedding model's API, during the first search
+            span.set_attribute("repolens.error", type(error).__name__)
+            log.warning("answer failed", extra={"fields": {"error": type(error).__name__}})
+            run.error_code = "upstream"
+            yield ("error", {"code": "upstream", "message": _FAILURES["upstream"]})
         except Exception as error:  # an unexpected failure still ends the stream with an error event
             span.set_attribute("repolens.error", type(error).__name__)
             log.warning("answer failed", extra={"fields": {"error": type(error).__name__}})
+            run.error_code = "internal"
             yield ("error", {"code": "internal", "message": "the answer failed"})
+        usage: dict[str, Any] | None = None
         if run.model_calls:
             usage = _usage(run, budgets)
             span.set_attribute("repolens.cost_usd", usage["cost_usd"] or 0.0)
@@ -592,6 +610,53 @@ async def answer(
             if run.outcome is not None:
                 span.set_attribute("repolens.outcome", run.outcome)
             yield ("usage", usage)
+        # A run cancelled by its client never gets here, so it writes no row.
+        yield ("recorded", {"answer_id": await ledger.record(run.conn, _row(run, usage))})
+
+
+def _row(run: Run, usage: dict[str, Any] | None) -> dict[str, Any]:
+    final = run.final
+    return {
+        "trace_id": current_trace_id(),
+        "repo_id": run.repository.id,
+        "revision": run.repository.revision,
+        "question": run.question,
+        "history_turns": run.trimmed,
+        "rewritten": run.standalone,
+        "mode": run.mode,
+        "outcome": final["outcome"] if final else "error",
+        "stop_reason": final["stop_reason"] if final else None,
+        "error": run.error_code,
+        "text": final["text"] if final else None,
+        "citations": final["citations"] if final else [],
+        "dropped": final["dropped"] if final else [],
+        "retrieved": run.retrieved,
+        "tools": run.tool_log,
+        "usage": usage,
+    }
+
+
+def _retrieved(source: Source, hit: Hit) -> dict[str, Any]:
+    """One shown search hit, as the ledger keeps it: the block that showed it, and how it ranked."""
+    return {
+        "handle": source.handle,
+        "path": source.path,
+        "start_line": source.start_line,
+        "end_line": source.end_line,
+        "rank": hit.rank,
+        "dense_rank": hit.dense_rank,
+        "fts_rank": hit.fts_rank,
+        "score": hit.score,
+    }
+
+
+def _tool_entry(block: dict[str, Any], *, is_error: bool, result_chars: int) -> dict[str, Any]:
+    return {
+        "name": block["name"],
+        "input": block.get("input", {}),
+        "is_error": is_error,
+        "result_chars": result_chars,
+    }
 
 
 def _usage(run: Run, budgets: Budgets) -> dict[str, Any]:
@@ -630,55 +695,87 @@ async def search_answer(
     """The answer without an API key: the top hybrid results, cited, and a note that answers need a key."""
     budgets = budgets if budgets is not None else Budgets()
     started = clock()
-    results = await search(
-        conn,
-        embedder,
-        SearchRequest(q=question[:1000], mode="hybrid", k=budgets.prefetch_k),
-        repo_id=repository.id,
-    )
+    row: dict[str, Any] = {
+        "trace_id": current_trace_id(),
+        "repo_id": repository.id,
+        "revision": repository.revision,
+        "question": question,
+        "history_turns": 0,
+        "rewritten": None,
+        "mode": "search",
+        "outcome": "error",
+        "stop_reason": None,
+        "error": None,
+        "text": None,
+        "citations": [],
+        "dropped": [],
+        "retrieved": [],
+        "tools": [],
+        "usage": None,
+    }
+    try:
+        results = await search(
+            conn,
+            embedder,
+            SearchRequest(q=question[:1000], mode="hybrid", k=budgets.prefetch_k),
+            repo_id=repository.id,
+        )
+    except EmbeddingFailed as error:  # the embedding model's API
+        log.warning("answer failed", extra={"fields": {"error": type(error).__name__}})
+        yield ("error", {"code": "upstream", "message": _FAILURES["upstream"]})
+        yield ("recorded", {"answer_id": await ledger.record(conn, {**row, "error": "upstream"})})
+        return
     rows = await chunks_by_id(conn, repository.id, [hit.chunk_id for hit in results.hits])
+    hits = {hit.chunk_id: hit for hit in results.hits}
     yield ("step", {"kind": "retrieve", "hits": len(rows)})
     sources = Sources(permalink_for=repository.permalink, line_chars=budgets.line_chars)
-    citations = []
-    for number, row in enumerate(rows, start=1):
+    citations, retrieved = [], []
+    for number, chunk in enumerate(rows, start=1):
         source, _ = sources.add(
-            path=row.path, start_line=row.start_line, lines=file_lines(row.text), flags=row.flags
+            path=chunk.path, start_line=chunk.start_line, lines=file_lines(chunk.text), flags=chunk.flags
         )
+        retrieved.append(_retrieved(source, hits[chunk.chunk_id]))
         citations.append(
             {
                 "n": number,
-                "path": row.path,
+                "path": chunk.path,
                 "start_line": source.start_line,
                 "end_line": source.end_line,
-                "permalink": repository.permalink(row.path, source.start_line, source.end_line),
+                "permalink": repository.permalink(chunk.path, source.start_line, source.end_line),
                 "lines": list(source.lines),
             }
         )
     references = " ".join(f"[{number}](#cite-{number})" for number in range(1, len(citations) + 1))
-    yield (
-        "answer",
-        {
-            "mode": "search",
-            "outcome": "search_only",
-            "stop_reason": "no_key",
-            "text": "Answers need an Anthropic API key. These are the most relevant places in the code: "
-            + references,
-            "citations": citations,
-            "dropped": [],
-        },
-    )
-    yield (
-        "usage",
-        {
-            "models": {},
-            "cost_usd": 0.0,
-            "prices_as_of": PRICES_AS_OF,
-            "model_calls": 0,
-            "attempts": 0,
-            "latency_ms": round((clock() - started) * 1000),
-            "ttft_ms": None,
-            "prompt_version": prompt_version(definitions()),
-            "graph_version": graph_version(budgets),
-            "trace_id": current_trace_id(),
-        },
-    )
+    final: dict[str, Any] = {
+        "mode": "search",
+        "outcome": "search_only",
+        "stop_reason": "no_key",
+        "text": "Answers need an Anthropic API key. These are the most relevant places in the code: "
+        + references,
+        "citations": citations,
+        "dropped": [],
+    }
+    yield ("answer", final)
+    usage: dict[str, Any] = {
+        "models": {},
+        "cost_usd": 0.0,
+        "prices_as_of": PRICES_AS_OF,
+        "model_calls": 0,
+        "attempts": 0,
+        "latency_ms": round((clock() - started) * 1000),
+        "ttft_ms": None,
+        "prompt_version": prompt_version(definitions()),
+        "graph_version": graph_version(budgets),
+        "trace_id": current_trace_id(),
+    }
+    yield ("usage", usage)
+    finished = {
+        **row,
+        "outcome": final["outcome"],
+        "stop_reason": final["stop_reason"],
+        "text": final["text"],
+        "citations": citations,
+        "retrieved": retrieved,
+        "usage": usage,
+    }
+    yield ("recorded", {"answer_id": await ledger.record(conn, finished)})

@@ -7,10 +7,11 @@ import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import version
-from typing import Literal
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Path as PathParam
 from fastapi.responses import StreamingResponse
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
@@ -19,6 +20,7 @@ from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from repolens.answering import ledger
 from repolens.answering.graph import Event, Models, Turn, answer, load_repository, search_answer
 from repolens.config import Settings
 from repolens.db import create_pool, database_ok
@@ -80,14 +82,18 @@ async def _stream(events: AsyncIterator[Event], request: Request) -> AsyncIterat
     queue: asyncio.Queue[str | None] = asyncio.Queue()
 
     async def produce() -> None:
+        answer_id = None
         try:
             async for name, data in events:
+                if name == "recorded":  # the ledger row's id travels in `done`, which ends every stream
+                    answer_id = data["answer_id"]
+                    continue
                 await queue.put(_sse(name, data))
         except Exception as error:  # the stream has started, so the failure travels as an event
             logger.warning("ask failed", extra={"fields": {"error": type(error).__name__}})
             await queue.put(_sse("error", {"code": "internal", "message": "the answer failed"}))
         finally:
-            await queue.put(_sse("done", {}))
+            await queue.put(_sse("done", {"answer_id": answer_id}))
             await queue.put(None)
 
     producer = asyncio.create_task(produce())
@@ -250,6 +256,17 @@ def create_app(
             raise HTTPException(503, str(failed)) from failed
         except (PoolTimeout, psycopg.OperationalError) as unavailable:
             raise HTTPException(503, "the database is unavailable") from unavailable
+
+    @app.get("/answers/{answer_id}")
+    async def answer_record(answer_id: Annotated[int, PathParam(ge=1, le=2**63 - 1)]) -> ledger.Record:
+        try:
+            async with pool.connection(timeout=config.db_check_timeout_s) as conn:
+                found = await ledger.read(conn, answer_id)
+        except (PoolTimeout, psycopg.OperationalError) as unavailable:
+            raise HTTPException(503, "the database is unavailable") from unavailable
+        if found is None:
+            raise HTTPException(404, f"no answer has the id {answer_id}")
+        return found
 
     @app.post("/ask")
     async def ask(body: AskRequest, request: Request) -> StreamingResponse:

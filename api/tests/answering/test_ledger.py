@@ -2,7 +2,7 @@
 
 import asyncio
 import shutil
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
 from typing import Any
 
@@ -118,7 +118,9 @@ def test_failed_write_keeps_answer(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(ledger, "INSERT", "INSERT INTO no_such_table DEFAULT VALUES RETURNING 1")
+    monkeypatch.setattr(
+        ledger, "INSERT", ledger.INSERT.replace("INSERT INTO answers", "INSERT INTO no_such_table")
+    )
     api = make_api(
         keyed(shop), embedder=fake_embedder, claude_factory=factory(ModelStub(cite("app/auth.py")))
     )
@@ -137,13 +139,16 @@ def test_cancelled_run_writes_no_row(shop: Settings, fake_embedder: Embedder) ->
     async def leave_early() -> None:
         stub = ModelStub(open_auth(), cite("app/auth.py"))
         async with await psycopg.AsyncConnection.connect(shop.database_url) as conn:
+            repository = await load_repository(conn)
+            assert repository is not None
             stream = answer(
                 conn=conn,
-                repository=await load_repository(conn),
+                repository=repository,
                 embedder=fake_embedder,
                 claude=Claude("test-key", transport=stub.transport()),
                 question=QUESTION["question"],
             )
+            assert isinstance(stream, AsyncGenerator)
             async for name, _ in stream:
                 if name == "step":
                     break  # the client leaves after the first step

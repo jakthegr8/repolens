@@ -166,9 +166,11 @@ async def run(
 
 
 def comparable(events: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
-    """The events without what changes from run to run: timings and the trace id."""
+    """The events without what changes from run to run: timings, the trace id, and the ledger row's id."""
     kept = []
     for name, data in events:
+        if name == "recorded":  # added after the recordings; the stream sends it as `done`'s answer_id
+            continue
         if name == "usage":
             data = {
                 key: value for key, value in data.items() if key not in ("latency_ms", "ttft_ms", "trace_id")
