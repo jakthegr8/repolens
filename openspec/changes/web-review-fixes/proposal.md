@@ -29,8 +29,9 @@ None.
 
 ### Modified Capabilities
 
-- `web-ui`: "Why this answer" gains the time limit and the retry. "Text meets WCAG AA contrast" gains the rule on
-  mixed themes and the rule on how class strings are read.
+- `web-ui`: a new requirement, "The drawer's load has a time limit", gives the time limit and the retry, and
+  "Why this answer" stays as it is. "Text meets WCAG AA contrast" gains the rule on mixed themes and the rule on
+  how class strings are read.
 
 ## Out of Scope
 

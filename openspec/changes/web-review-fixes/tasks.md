@@ -50,11 +50,23 @@ One group, one pull request.
 - 2026-11-27, the first follow-up was added after pull request #45 merged and its change was archived. This
   branch's delta for "Text meets WCAG AA contrast" was written against the requirement as it stood before that,
   so it lacks #45's words on the colour tokens and its scenario. Checked once by hand: `make spec` passed on a
-  trial merge of this branch with #45 before that archive, so it does not flag two changes that modify one
-  requirement.
+  trial merge of this branch with #45 before that archive. That showed only that the check says nothing while
+  both changes are open. Once #45 was archived it refused this delta, as the next note says.
 - 2026-11-27, rebased onto `main` after web-redesign (#45) and its archive (#47) merged. The rebase applied without
   a conflict, but `make spec` then refused the MODIFIED "Text meets WCAG AA contrast" block: written against the old
   base, it dropped web-redesign's tokens sentence and its scenario "The app's own tokens resolve". The block is now
   the union of both, as web-redesign's tasks.md asks of whichever change archives second: that sentence, this
   change's two rules (mixed-theme pairs, class strings read as literals), and all six scenarios. The text was
   tightened to stay under the 500 characters strict validation allows.
+- 2026-11-27, after the merge: the delta still modified "Why this answer", and that block's text ran past the
+  same 500 characters. Checked by hand, in a checkout that was then thrown away: on `main` at `cb2706b`, the
+  command `npx @fission-ai/openspec@2.0.0 archive web-review-fixes --yes` and then `make spec` fail on
+  `spec/web-ui`, with "Requirement text is very long (>500 characters)". The delta now adds "The drawer's load
+  has a time limit", which holds the two sentences and the scenario it had put into "Why this answer", and it
+  leaves that requirement as `main` has it. The scenario is unchanged, and the sentences changed only to name
+  the row and the drawer. Checked the same way: with this delta, `make spec` passes before that archive command
+  and after it. That run covers the contrast block too, which is 498 characters by `wc -m`, two under the limit.
+- 2026-11-27, review by the reviewer agent, of that rewrite: no blockers. It asked that the contrast block's
+  margin be stated, which the note above now does, and found nothing lost: all seven scenarios the delta had
+  under "Why this answer" are either in `main`'s requirement or in the new one. It could not run `make spec` or
+  an archive.
