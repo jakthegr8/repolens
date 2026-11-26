@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import re
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -51,6 +52,7 @@ class Failure:
     headers: dict[str, str] = field(default_factory=dict)
 
 
+BLOCK = re.compile(r'<source-[0-9a-f]+ id="(S\d+)" path="([^"]+)" lines="(\d+)-(\d+)"')
 CONNECTION_ERROR = "connection error"
 Step = Reply | Failure | str
 Script = Step | Callable[[dict[str, Any]], Step]  # a reply may be built from the request it answers
@@ -202,3 +204,32 @@ class ModelStub:
         if code is not None:
             error["details"] = {"error_code": code}
         return httpx2.Response(status, headers=headers, json={"type": "error", "error": error})
+
+
+def texts(request: dict[str, Any]) -> str:
+    """Every piece of text in a request's messages, joined."""
+    pieces: list[str] = []
+    for message in request["messages"]:
+        content = message["content"]
+        for block in [content] if isinstance(content, str) else content:
+            if isinstance(block, str):
+                pieces.append(block)
+            elif block.get("type") == "text":
+                pieces.append(block["text"])
+            elif block.get("type") == "tool_result":
+                pieces.append(
+                    block["content"] if isinstance(block["content"], str) else str(block["content"])
+                )
+    return "\n".join(pieces)
+
+
+def cite(path: str | None = None, prefix: str = "", **reply: Any) -> Callable[[dict[str, Any]], Reply]:
+    """A reply that cites the first line of the first block shown for the path, or of any block."""
+
+    def build(request: dict[str, Any]) -> Reply:
+        for handle, shown_path, start, _end in BLOCK.findall(texts(request)):
+            if path is None or shown_path == path:
+                return Reply(text=f"{prefix}It is here [{handle}:{start}].", **reply)
+        raise AssertionError(f"no block for {path} in the request")
+
+    return build

@@ -43,8 +43,22 @@ TEST_DATABASE_URL = os.environ.get(
 UNREACHABLE_DATABASE_URL = "postgresql://repolens:repolens@127.0.0.1:1/repolens"
 
 
+@pytest.fixture(autouse=True)
+def _no_keys_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never pick up a developer's keys or tracing switches: each test that needs one sets it."""
+    for name in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "VOYAGE_API_KEY",
+        "LANGSMITH_TRACING",
+        "LANGCHAIN_TRACING_V2",
+        "ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 def _client(settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), base_url="http://localhost") as client:
         yield client
 
 
@@ -106,7 +120,9 @@ def make_api() -> Iterator[Callable[..., TestClient]]:
     with contextlib.ExitStack() as stack:
 
         def start(settings: Settings, **options: Any) -> TestClient:
-            return stack.enter_context(TestClient(create_app(settings, **options)))
+            return stack.enter_context(
+                TestClient(create_app(settings, **options), base_url="http://localhost")
+            )
 
         yield start
 

@@ -5,16 +5,14 @@ A scripted reply can be built from the request it answers, so it can cite the ha
 """
 
 import asyncio
-import re
 import shutil
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import psycopg
 import pytest
-from model_stub import Failure, ModelStub, Reply, Script, ToolCall
+from model_stub import Failure, ModelStub, Reply, Script, ToolCall, cite, texts
 
 from repolens.answering import graph
 from repolens.answering.budgets import Budgets
@@ -30,7 +28,6 @@ from repolens.retrieval.search import SearchRequest
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
 TAG = "feedfacecafebeef"
-BLOCK = re.compile(rf'<source-{TAG} id="(S\d+)" path="([^"]+)" lines="(\d+)-(\d+)"')
 
 
 @dataclass(frozen=True)
@@ -102,35 +99,6 @@ def run(
             ]
 
     return Run(asyncio.run(go()), stub)
-
-
-def texts(request: dict[str, Any]) -> str:
-    """Every piece of text in a request's messages, joined."""
-    pieces: list[str] = []
-    for message in request["messages"]:
-        content = message["content"]
-        for block in [content] if isinstance(content, str) else content:
-            if isinstance(block, str):
-                pieces.append(block)
-            elif block.get("type") == "text":
-                pieces.append(block["text"])
-            elif block.get("type") == "tool_result":
-                pieces.append(
-                    block["content"] if isinstance(block["content"], str) else str(block["content"])
-                )
-    return "\n".join(pieces)
-
-
-def cite(path: str | None = None) -> Callable[[dict[str, Any]], Reply]:
-    """A reply that cites the first line of the first block shown for the path, or of any block."""
-
-    def reply(request: dict[str, Any]) -> Reply:
-        for handle, shown_path, start, _end in BLOCK.findall(texts(request)):
-            if path is None or shown_path == path:
-                return Reply(text=f"It is here [{handle}:{start}].")
-        raise AssertionError(f"no block for {path} in the request")
-
-    return reply
 
 
 def search(query: str = "hash password") -> Reply:
