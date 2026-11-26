@@ -35,10 +35,10 @@
 
 ## 3. Answer evals (PR `feat/answer-evals`)
 
-- [ ] 3.1 Write the failing tests first: `api/tests/evals/test_answer_checks.py`, `test_judge.py`,
+- [x] 3.1 Write the failing tests first: `api/tests/evals/test_answer_checks.py`, `test_judge.py`,
   `test_answer_stats.py`, `test_answer_run.py`, and the four new tests in `test_report.py`. verify: they fail
   before 3.2.
-- [ ] 3.2 Build the answer evals:
+- [x] 3.2 Build the answer evals:
   - the checks;
   - the judge, with its own prompt version;
   - the bootstrap;
@@ -141,3 +141,11 @@
 - 2026-11-26, review of group 1 by the reviewer agent: no blockers. Fixed: the thresholds' comment still said the
   hash covered every fixture. Also, a target written as `./tiny-shop` passed validation but dropped its fixture
   from the hash; targets are now read as paths, with a failing test first.
+- 2026-11-26, group 3 built, checked with scripted answers and judgments only; the live run is group 6. Found
+  while building:
+  - The judge tests drive the real SDK through the model stub, which lived in `tests/answering/` and so could
+    not be imported from `tests/evals/`. It moved up to `tests/`, unchanged.
+  - The runner takes the index, ask and judge steps as functions, so tests run its loop, cap and files with
+    scripted answers. `live()` wires the real ones, one target at a time, since the index holds one repository.
+  - `report --check` now checks both tables and their golden-set hashes, and passes with a message while there
+    are no answer results.
