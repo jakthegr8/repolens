@@ -33,11 +33,11 @@ plain-text ones from the framework: "Invalid host header" and "Internal Server E
 | HTTP 403 "requests from other sites are refused", from the web app | The request's `Origin`: another site sent it. | Use the app's own pages. This refusal is deliberate. |
 | HTTP 404 "no repository has been ingested" or "no repository is indexed" | `GET /repos/current`. | Ingest a repository with `POST /repos` or the ingest panel, and wait until it is `ready`. |
 | HTTP 404 "no answer has the id …" | The id, and whether the database volume was removed. `docker compose down -v` removes it. | Use an id from this database. |
-| HTTP 404 "Not Found" | The path. The API serves only the routes in `api/src/repolens/main.py`. | Fix the path. |
+| HTTP 404 "Not Found" | The path. The API serves `GET /health`, `POST /repos`, `GET /repos/current`, `POST /search`, `POST /ask` and `GET /answers/{id}`. | Fix the path. |
 | HTTP 409 "an ingest is already running" | `GET /repos/current` shows the running ingest and its phase. | Wait for it to finish. If its phase stops moving, see the row for an ingest that stays `indexing`, below. |
 | HTTP 409 "the index was built with …, but … is configured; re-ingest to ask" | `REPOLENS_EMBEDDER` changed after the index was built. | Ingest the repository again, or set the embedder back. |
 | HTTP 415 "the body must be JSON, sent as application/json", from the web app | The request's `Content-Type`. | Send JSON, with `Content-Type: application/json`. |
-| HTTP 422 | The `detail` lists each field that failed validation, such as an empty question, one over 2,000 characters, or a field the API does not know. | Fix the request body. |
+| HTTP 422 | The `detail` lists each field that failed validation, such as an empty question, one over 2,000 characters, or a field that `POST /ask` does not know. `POST /search` takes `q`, `mode` and `k`. | Fix the request body. |
 | HTTP 429 "3 questions are already being answered: ask again shortly" | The API answers at most 3 questions at once. That is a parameter, not a measured limit. | Ask again when an answer finishes. |
 | HTTP 500 "Internal Server Error" | `docker compose logs api`, at the request's `X-Request-ID`. | This is a bug in RepoLens. Report it with the request id. |
 | HTTP 502 "the API could not be reached", from the web app | `docker compose ps`, then `curl -fsS localhost:8000/health`. The web app calls the API at `API_URL`, which compose sets to `http://api:8000`. | Start the API with `docker compose up --wait api`. If it does not become healthy, read `docker compose logs api`. |
