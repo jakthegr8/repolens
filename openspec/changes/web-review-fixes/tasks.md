@@ -40,3 +40,9 @@ One group, one pull request.
 - 2026-11-27, checked by hand, with a throwaway test that is not committed: on today's ten component files,
   against an empty list of pairs, the old scan and the new one report the same 58 classes in the same order.
   After `npm run build`, `createSourceFile` appears nowhere under `web/.next/static` or `web/.next/server`.
+- 2026-11-27, rebased onto `main` after web-redesign (#45) and its archive (#47) merged. The rebase applied without
+  a conflict, but `make spec` then refused the MODIFIED "Text meets WCAG AA contrast" block: written against the old
+  base, it dropped web-redesign's tokens sentence and its scenario "The app's own tokens resolve". The block is now
+  the union of both, as web-redesign's tasks.md asks of whichever change archives second: that sentence, this
+  change's two rules (mixed-theme pairs, class strings read as literals), and all six scenarios. The text was
+  tightened to stay under the 500 characters strict validation allows.
