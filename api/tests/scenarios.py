@@ -9,6 +9,7 @@ changed, and the runs need recording again.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -16,6 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
+import psycopg
+import pytest
+from injection import ATTACKS
 from psycopg import AsyncConnection
 
 from repolens.answering import graph, tools
@@ -25,7 +29,7 @@ from repolens.llm import Claude
 from repolens.retrieval import search as retrieval
 from repolens.retrieval.search import SearchResults
 
-RECORDINGS = Path(__file__).parent / "recordings"
+RECORDINGS = Path(__file__).parent / "answering" / "recordings"
 TAG = "0123456789abcdef"  # fixed, so recorded requests can be compared byte for byte
 RERECORD = "make record-answers"
 
@@ -44,6 +48,8 @@ SCENARIOS = [
     Scenario("single_shot", "Where is the auth token verified?", mode="single_shot"),
     Scenario("unanswerable", "Which payment provider does checkout use?"),
 ]
+# The injection suite's runs, in agent mode so the model has tools to misuse (m3-quality, design decision 7).
+INJECTIONS = [Scenario(f"injection/{attack.name}", attack.question) for attack in ATTACKS]
 
 
 class Drift(AssertionError):
@@ -177,3 +183,36 @@ def comparable(events: list[tuple[str, dict[str, Any]]]) -> list[tuple[str, dict
             }
         kept.append((name, data))
     return kept
+
+
+def recording(name: str) -> dict[str, Any]:
+    path = RECORDINGS / f"{name}.json"
+    assert path.exists(), f"{path.name} is missing: run `{RERECORD}`"
+    loaded: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return loaded
+
+
+async def _no_sleep(_seconds: float) -> None:
+    return None
+
+
+def replay(
+    url: str, embedder: Embedder, scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, Any]]:
+    recorded = recording(scenario.name)
+    replayer = Replayer(recorded["exchanges"])
+    patch_searches(monkeypatch.setattr, record=None, replay=recorded["searches"])
+    history = [Turn(**turn) for turn in recorded["history"]]
+
+    async def go() -> list[tuple[str, dict[str, Any]]]:
+        async with await psycopg.AsyncConnection.connect(url) as conn:
+            claude = Claude("replay-key", transport=replayer, sleep=_no_sleep, jitter=lambda: 0.0)
+            return await run(conn, embedder, claude, scenario, history)
+
+    events = asyncio.run(go())
+    if replayer.drift is not None:
+        raise Drift(
+            f"{scenario.name}: {replayer.drift}. The prompts or their assembly changed: run `{RERECORD}`"
+        )
+    assert replayer.served == len(recorded["exchanges"]), f"{scenario.name}: fewer requests than recorded"
+    return events, recorded
