@@ -181,7 +181,8 @@ def test_each_link_is_judged_by_its_own_destination() -> None:
         "> Forged [2][r]\n>\n> [r]:\n>   <#cite\\-1>": "> Forged [2][r]\n>\n> [r]\\:\n>   <#cite\\-1>",
     }
     for block, broken in quoted.items():
-        assert render(f"{block}\n\nA real one [S2:12].", registry()).text == f"{broken}\n\nA real one [1](#cite-1)."
+        rendered = render(f"{block}\n\nA real one [S2:12].", registry())
+        assert rendered.text == f"{broken}\n\nA real one [1](#cite-1).", block
 
     # What follows a link is not part of its destination, so these two links stay.
     kept = "[a](b)#cite&#45;1 and [c](d(e)f)&#35;cite&#45;2"

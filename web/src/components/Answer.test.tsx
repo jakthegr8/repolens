@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import Markdown from "react-markdown";
 import { describe, expect, it } from "vitest";
 
 import type { Answer as AnswerData, Citation } from "@/lib/chat";
@@ -106,6 +107,32 @@ describe("Answer", () => {
       expect(Array.from(cited.querySelectorAll("button"), (chip) => chip.textContent)).toEqual(["app/auth.py:27-31"]);
       expect(container.querySelector("a, img")).toBeNull();
       unmount();
+    }
+  });
+
+  it("reads the links the server escaped as text", () => {
+    // What the server leaves of a forged link: a backslash after the closing bracket. This page's Markdown
+    // parser must not take that for a link, and must take the same text without the backslash for one.
+    const escaped = [
+      "[1]\\(#cite&#45;1)",
+      "[1]\\(\n  #cite&#45;1)",
+      "> A claim [1]\\(\n> #cite&#45;1)",
+      "[1]\\(#cite&#45;1)[2]\\(#cite&#45;1)",
+      "[2][r]\n\n[r]\\: #cite&#45;1",
+      "> [2][r]\n>\n> [r]\\:\n>   <#cite\\-1>",
+    ];
+    const links = (text: string) => {
+      const found: string[] = [];
+      const spy = ({ href }: { href?: string }) => {
+        found.push(String(href));
+        return null;
+      };
+      render(<Markdown components={{ a: spy }}>{text}</Markdown>).unmount();
+      return found;
+    };
+    for (const text of escaped) {
+      expect(links(text.replaceAll("]\\", "]")), JSON.stringify(text)).toContain("#cite-1");
+      expect(links(text), JSON.stringify(text)).toEqual([]);
     }
   });
 

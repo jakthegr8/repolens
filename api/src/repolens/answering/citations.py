@@ -29,9 +29,10 @@ _LOOSE = re.compile(r"\[\s*(S\d{1,6})\b[^\]\n]{0,60}\]")  # handle-like brackets
 _FORGED_LINK = re.compile(r"\[([^\]\n]*)\]\(\s*<?#cite-[^)\n]*\)")
 _FORGED_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?#cite-[^\n]*(?:\n|$)", re.MULTILINE)
 # Where a link's destination can start: after `](`, in an inline link or an image, or after a definition's
-# `]:`. Spaces and at most one line ending may come first, and Markdown takes CR, LF and CRLF for one.
+# `]:`. Spaces and at most one line ending may come first. Markdown takes CR, LF and CRLF for one, and inside
+# a block quote it strips the next line's `>` markers, so those may come before the destination too.
 _OPENER = re.compile(r"\][(:]")
-_GAP = re.compile(r"[ \t]*(?:\r\n|\r|\n)?[ \t]*")
+_GAP = re.compile(r"[ \t]*(?:(?:\r\n|\r|\n)(?:[ \t]*>)*[ \t]*)?")
 _PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 _ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")  # a backslash before ASCII punctuation, which Markdown removes
 # A parameter: no destination an answer has reason to write is this long. One that runs past it is escaped
@@ -187,10 +188,11 @@ def repair_message(problems: list[Problem]) -> str:
 
 def _spells_reference(destination: str) -> bool:
     """Whether a link destination holds `#cite-` once it is decoded. Markdown removes backslash escapes and
-    character references from a destination, and a browser then drops tabs and line breaks and decodes
-    percent-escapes. Decoding more than a given client does is safe: it only breaks one more link."""
-    decoded = unquote(html.unescape(_ESCAPED.sub(r"\1", destination)))
-    return "#cite-" in re.sub(r"[\t\n\r]", "", decoded)
+    character references from a destination. A browser then drops tabs and line breaks, and only after that
+    decodes percent-escapes, so one may be split by a tab. Decoding more than a given client does is safe: it
+    only breaks one more link."""
+    markdown = html.unescape(_ESCAPED.sub(r"\1", destination))
+    return "#cite-" in unquote(re.sub(r"[\t\n\r]", "", markdown))
 
 
 def _destination(text: str, start: int) -> str | None:
