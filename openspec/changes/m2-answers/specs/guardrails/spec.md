@@ -14,28 +14,28 @@ shown escaped.
 - **GIVEN** an indexed line that contains a closing source tag with a guessed suffix, followed by an instruction
 - **WHEN** a prompt is built that includes that line
 - **THEN** the real tag differs from the guessed one, and the line stays inside its own block
-- **AND** `api/tests/answering/test_sources.py::test_repository_text_cannot_close_its_block` proves it
+- **AND** `api/tests/answering/test_source_blocks.py::test_repository_text_cannot_close_its_block` proves it
 
 #### Scenario: A hostile file name (negative)
 
 - **GIVEN** an indexed file whose name contains a double quote, an angle bracket and an instruction
 - **WHEN** it appears in a source block, a directory listing and a list of suggested paths
 - **THEN** each occurrence is a JSON string inside a tagged block, and no attribute or line is broken
-- **AND** `api/tests/answering/test_sources.py::test_hostile_file_names_stay_escaped` proves it
+- **AND** `api/tests/answering/test_source_blocks.py::test_hostile_file_names_stay_escaped` proves it
 
 #### Scenario: The drawn tag occurs in the text (negative)
 
 - **GIVEN** a random source forced to return a suffix that already occurs in a source's text
 - **WHEN** the prompt is built
 - **THEN** a second suffix is drawn, and the prompt uses it
-- **AND** `api/tests/answering/test_sources.py::test_tag_redrawn_on_collision` proves it
+- **AND** `api/tests/answering/test_source_blocks.py::test_tag_redrawn_on_collision` proves it
 
 #### Scenario: Hidden characters are shown
 
 - **GIVEN** a chunk that contains U+202E (right-to-left override)
 - **WHEN** its block is built
 - **THEN** the block shows `<U+202E>` in place of the character, and carries the `hidden_characters` flag
-- **AND** `api/tests/answering/test_sources.py::test_hidden_characters_escaped` proves it
+- **AND** `api/tests/answering/test_source_blocks.py::test_hidden_characters_escaped` proves it
 
 ### Requirement: Earlier conversation reaches the model as fenced data
 

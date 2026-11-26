@@ -2,6 +2,7 @@
 
 from hypothesis import given
 from hypothesis import strategies as st
+
 from repolens.answering.citations import NOT_FOUND, check, render
 from repolens.answering.sources import Sources
 
