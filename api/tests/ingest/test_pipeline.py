@@ -3,9 +3,11 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from repolens.config import Settings
 from repolens.embeddings import Embedder
@@ -171,3 +173,67 @@ def test_ingest_repolens_own_source(database_url: str, fake_embedder: Embedder) 
     assert report.index is not None
     assert report.index.files > 20
     assert report.index.chunks >= report.index.files
+
+
+class FinishesAfterFirstRead:
+    """A connection on which another session swaps the attempt in right after the first statement runs, as a
+    concurrent ingest's store can."""
+
+    def __init__(self, conn: psycopg.Connection[Any], finish: Callable[[], None]) -> None:
+        self._conn, self._finish, self._reads = conn, finish, 0
+
+    def cursor(self, **options: Any) -> Any:
+        inner, outer = self._conn.cursor(**options), self
+
+        class Reader:
+            def __enter__(self) -> "Reader":
+                inner.__enter__()
+                return self
+
+            def __exit__(self, *exc: object) -> None:
+                inner.__exit__(*exc)
+
+            def execute(self, *args: Any, **kwargs: Any) -> Any:
+                result = inner.execute(*args, **kwargs)
+                outer._reads += 1
+                if outer._reads == 1:
+                    outer._finish()
+                return result
+
+        return Reader()
+
+
+def test_report_reads_one_snapshot(database_url: str, sources: Path, fake_embedder: Embedder) -> None:
+    source = parse_source("tiny-shop", sources)
+    with psycopg.connect(database_url) as conn:
+        repo_id = pipeline.begin(conn, source, fake_embedder.model_id)
+
+    def swap_in() -> None:
+        with psycopg.connect(database_url) as other:
+            other.execute(
+                "UPDATE repos SET status = 'ready', revision = 'r', finished_at = now(), counts = %s"
+                " WHERE id = %s",
+                (
+                    Jsonb(
+                        {
+                            "files": 0,
+                            "skipped": 0,
+                            "chunks": 0,
+                            "long_lines": 0,
+                            "skips_by_reason": {},
+                            "flags_by_kind": {},
+                            "flagged_files": [],
+                        }
+                    ),
+                    repo_id,
+                ),
+            )
+
+    with psycopg.connect(database_url) as conn:
+        found = pipeline.report(cast(Any, FinishesAfterFirstRead(conn, swap_in)))
+
+    assert found is not None
+    # One snapshot: before the swap, the attempt is still running. Never "ready" with no index beside it.
+    assert found.index is None
+    assert found.last_attempt is not None
+    assert found.last_attempt.status == "indexing"
