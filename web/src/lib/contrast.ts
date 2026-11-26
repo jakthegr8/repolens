@@ -11,6 +11,7 @@ export type Pair = { text: string; on: string; where: string };
 export const PAIRS: Pair[] = [
   // The redesign's frame (web-redesign). The light ground is bg-sage-50, the dark one dark:bg-sage-950.
   { text: "text-sage-900", on: "bg-sage-50", where: "page text on the ground" },
+  { text: "text-sage-700", on: "bg-sage-50", where: "the hero's eyebrow, over the patterned ground" },
   { text: "text-sage-900", on: "bg-white", where: "the answers-on pill" },
   { text: "text-sage-600", on: "bg-sage-50", where: "the hero's eyebrow and lead, the cost footer, checking the API" },
   { text: "text-emerald-800", on: "bg-emerald-50", where: "the health badge, ok" },
