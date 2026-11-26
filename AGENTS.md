@@ -54,7 +54,7 @@ and the server validates each citation. The tree today holds:
 | `make api-lint` | Runs ruff check and ruff format --check. |
 | `make api-types` | Runs mypy in strict mode. |
 | `make tools` | Fetches the pinned gitleaks into `.tools/bin`, checksum-verified. |
-| `make models` | Fetches the test embedding model, at its pinned revision, into `.tools/models`. |
+| `make models` | Fetches the test embedding model and the voyage-code-4 tokenizer, at their pinned revisions, into `.tools/models`. |
 | `make api-test` | Runs pytest, with `.tools/bin` on PATH and models loaded offline from `.tools/models`. Python sockets in tests may reach localhost only. |
 | `make setup` | Installs API and web dependencies from their lockfiles. |
 | `make web-lint` | Runs ESLint on the web app. |
@@ -62,6 +62,6 @@ and the server validates each citation. The tree today holds:
 | `make web-test` | Runs vitest. |
 | `make eval-smoke` | Validates the golden set, then gates keyless retrieval on the fixtures against `evals/thresholds.yaml`. |
 | `make eval-report` | Fails if `evals/results/retrieval.md` no longer matches its results file. |
-| `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network the first time. |
+| `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network the first time. Measures voyage-code-4 only with `VOYAGE_API_KEY` in `.env.local`, which sends every chunk to Voyage. |
 | `make record-answers` | Records the live answers that CI replays. Needs `ANTHROPIC_API_KEY`, costs about $0.50, and prints its estimate first. |
 | `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |
