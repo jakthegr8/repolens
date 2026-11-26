@@ -60,6 +60,9 @@ test needs no network.
 
 - Rejected: a link-checking tool. It would be a new dependency for one loop.
 
+Found while building (2026-11-26): a link inside code, fenced or inline, is not a link once rendered, so the
+check skips it. This decision's own `[text](path)` is one.
+
 ### 4. The runbook
 
 `RUNBOOK.md` is a table with three columns: Symptom (what the user sees), Where to look (the log line, endpoint or
