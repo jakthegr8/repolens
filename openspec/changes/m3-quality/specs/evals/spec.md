@@ -5,9 +5,9 @@
 ### Requirement: Answer evals score both modes
 
 `make eval-answers` SHALL ask every golden case in agent and single-shot mode against the live model, and score
-each answer with checks in code: outcome, citation validity, expected-file hit, refusal on unanswerable cases,
-latency and cost. A case with no answer SHALL score zero. The run SHALL print its estimate first, refuse to
-start above its cost cap, and stop and write nothing if its spend passes the cap.
+each answer in code: outcome, citation validity, expected-file hit, refusal, latency and cost. A failed run
+SHALL score zero on every quality check, with latency and cost averaged over finished runs. The run SHALL
+print its estimate, refuse to start above its cost cap, and stop at the cap keeping finished cases.
 
 #### Scenario: Checks on scripted answers
 
@@ -20,7 +20,8 @@ start above its cost cap, and stop and write nothing if its spend passes the cap
 
 - **GIVEN** a scripted run that ends with an `error` event
 - **WHEN** it is scored
-- **THEN** every check and the judge's scores are zero for that case and mode
+- **THEN** every quality check is zero and its key facts count as absent, it is not judged, and its latency
+  and cost are left out of the means and counted as a failure
 - **AND** `api/tests/evals/test_answer_checks.py::test_failed_run_scores_zero` proves it
 
 #### Scenario: An estimate over the cap (negative)
@@ -34,15 +35,23 @@ start above its cost cap, and stop and write nothing if its spend passes the cap
 
 - **GIVEN** scripted answers whose reported costs pass the cap after the second question
 - **WHEN** the run goes on
-- **THEN** it stops before the third question and writes no results file
+- **THEN** it stops before the third question and exits non-zero, `answers.partial.json` holds the two finished
+  cases, and `answers.json` is untouched
 - **AND** `api/tests/evals/test_answer_run.py::test_run_stops_at_cap` proves it
+
+#### Scenario: An answer with no cost (negative)
+
+- **GIVEN** a scripted answer whose `usage` reports a null cost
+- **WHEN** the run reaches it
+- **THEN** it stops and exits non-zero, saying the cap cannot be enforced
+- **AND** `api/tests/evals/test_answer_run.py::test_run_stops_on_unknown_cost` proves it
 
 ### Requirement: A judge scores faithfulness and key facts
 
 Claude Haiku 5.5 SHALL judge each answered case through a forced tool call: faithfulness to the cited lines from
 1 to 5, and each key fact present or absent. It SHALL see the question, the key facts, the answer and the cited
-lines, fenced as data, under a versioned prompt. A judgment that is not a valid tool call, or that fails the
-schema, SHALL count as missing and score zero.
+lines, fenced as data, under a prompt with its own version. A judgment that is not a valid tool call, or fails
+the schema, SHALL be missing: left out of the means, and counted.
 
 #### Scenario: A judgment is parsed
 
@@ -62,8 +71,15 @@ schema, SHALL count as missing and score zero.
 
 - **GIVEN** a judge reply that is text instead of a tool call, or one with faithfulness 7
 - **WHEN** it is parsed
-- **THEN** the judgment is missing, and the case scores zero for faithfulness and facts
-- **AND** `api/tests/evals/test_judge.py::test_unusable_judgment_scores_zero` proves it
+- **THEN** the judgment is missing: the case is left out of faithfulness and fact coverage, and the mode's
+  missing count goes up by one
+- **AND** `api/tests/evals/test_judge.py::test_unusable_judgment_is_missing` proves it
+
+#### Scenario: The judge leaves the answer prompts' version alone
+
+- **WHEN** the judge prompt changes
+- **THEN** the judge's version changes, and the answer prompts' version does not
+- **AND** `api/tests/evals/test_judge.py::test_judge_version_is_separate` proves it
 
 ### Requirement: The modes are compared with intervals
 
@@ -93,8 +109,9 @@ difference, agent minus single-shot, with a 95% interval from a paired bootstrap
 
 ### Requirement: Answer results are written with their versions
 
-`make eval-answers` SHALL write `evals/results/answers.json` with the golden-set hash, the prompt, graph and
-judge versions, the model ids, the date, one row per case and mode with every check, and the aggregates.
+A complete `make eval-answers` run SHALL write `evals/results/answers.json` with the golden-set hash, the prompt,
+graph and judge versions, the model ids, the date, one row per case and mode with every check, and the
+aggregates.
 
 #### Scenario: A scripted run's results
 
@@ -113,7 +130,7 @@ judge versions, the model ids, the date, one row per case and mode with every ch
 
 ### Requirement: A retrieval golden set over a real repository
 
-`evals/golden.yaml` SHALL hold about 20 cases over the demo repository, at least 4 of them unanswerable,
+`evals/golden.yaml` SHALL hold at least 18 cases over the demo repository, at least 4 of them unanswerable,
 pinned to one commit. They SHALL be written from that repository's own code by an agent that has not read
 RepoLens's code. Before measuring, a full run SHALL confirm that every expected file exists at the pinned
 commit.
@@ -132,11 +149,19 @@ commit.
 - **AND** `api/tests/evals/test_full_run.py::test_missing_file_at_pinned_commit_stops_run` proves it, with a
   local bare repository and no network
 
+#### Scenario: The demo set's size (negative)
+
+- **GIVEN** the committed golden set
+- **WHEN** its demo cases are counted
+- **THEN** there are at least 18, and at least 4 are unanswerable; fewer fails the test
+- **AND** `api/tests/evals/test_golden.py::test_demo_set_size` proves it
+
 ### Requirement: The results table is generated, never typed
 
 `python -m repolens.evals report` SHALL regenerate `evals/results/retrieval.md` and `evals/results/answers.md`
 from their results files. With `--check`, as run in CI, it SHALL fail when either table no longer matches its
-results, or when a results file's golden-set hash is not the current one.
+results, or when a results file's golden-set hash is not the current one. When neither `answers.json` nor
+`answers.md` exists, it SHALL pass and say so; when only one exists, it SHALL fail.
 
 #### Scenario: Table generated from results
 
@@ -164,3 +189,55 @@ results, or when a results file's golden-set hash is not the current one.
 - **WHEN** `report --check` runs
 - **THEN** it exits non-zero, naming the file and both hashes
 - **AND** `api/tests/evals/test_report.py::test_results_from_another_golden_set_rejected` proves it
+
+#### Scenario: No answer results yet
+
+- **GIVEN** neither `answers.json` nor `answers.md` exists
+- **WHEN** `report --check` runs
+- **THEN** it checks the retrieval table, says there are no answer results yet, and exits 0
+- **AND** `api/tests/evals/test_report.py::test_no_answer_results_yet` proves it
+
+#### Scenario: One answers file without the other (negative)
+
+- **GIVEN** `answers.md` exists without `answers.json`
+- **WHEN** `report --check` runs
+- **THEN** it exits non-zero, naming the missing file
+- **AND** `api/tests/evals/test_report.py::test_answers_table_without_results_fails` proves it
+
+### Requirement: The CI smoke gates keyless retrieval
+
+The eval smoke SHALL do the following, with no API key:
+- ingest the fixture targets with the local embedder;
+- compute hit@5 and MRR@10 for each mode;
+- fail when any value falls below its threshold in `evals/thresholds.yaml`.
+
+Thresholds SHALL be set just under the values measured when they were last set. They SHALL record the
+golden-set hash: a SHA-256 over `golden.yaml` and the fixtures its cases target. A changed golden set or
+targeted fixture SHALL fail the smoke until the thresholds are re-measured.
+
+#### Scenario: Retrieval meets the thresholds
+
+- **WHEN** `python -m repolens.evals smoke` runs against the test database
+- **THEN** it prints hit@5 and MRR@10 per mode, and exits 0
+- **AND** `api/tests/evals/test_smoke_retrieval.py::test_smoke_reports_metrics_per_mode` proves it
+
+#### Scenario: Retrieval regresses (negative)
+
+- **GIVEN** a threshold above the measured value
+- **WHEN** the smoke runs
+- **THEN** it exits non-zero, naming the metric, the mode, the measured value and the threshold
+- **AND** `api/tests/evals/test_smoke_retrieval.py::test_smoke_fails_below_threshold` proves it
+
+#### Scenario: Golden set changed without re-measuring (negative)
+
+- **GIVEN** thresholds recorded against an older golden-set hash
+- **WHEN** the smoke runs
+- **THEN** it exits non-zero, saying the golden set or fixtures changed and the thresholds must be re-measured
+- **AND** `api/tests/evals/test_smoke_retrieval.py::test_stale_thresholds_fail` proves it
+
+#### Scenario: A fixture that no case targets
+
+- **GIVEN** a fixture folder that no golden case targets
+- **WHEN** a file in it changes
+- **THEN** the golden-set hash is unchanged
+- **AND** `api/tests/evals/test_golden.py::test_golden_hash_ignores_untargeted_fixtures` proves it

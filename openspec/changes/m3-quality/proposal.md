@@ -18,25 +18,28 @@ answer came out as it did.
     expected file, refusal on an unanswerable case, latency, and cost.
   - Claude Haiku 5.5, as a judge, scores faithfulness to the cited lines from 1 to 5, and marks each key fact
     present or absent. Its prompt is versioned, and its output is a forced tool call.
-  - A missing answer scores zero.
+  - A failed run scores zero on every quality check. Latency and cost are averaged over the runs that
+    finished, and failures are counted.
   - The agent is compared with single-shot, with paired bootstrap 95% intervals and the number of cases
     stated.
   - The results file records the golden-set hash and the prompt, graph, judge and model versions. The README
     table is generated from it, and CI fails when the table goes stale.
-  - The run prints its estimate first, and refuses to start above a cost cap.
+  - The run prints its estimate first, and refuses to start above a cost cap. It keeps each finished case as it
+    goes, so a run stopped at the cap loses nothing.
 - **An injection suite:**
   - A hostile fixture repository holds at least five attempts: an instruction override, a request to reveal
     the system prompt, a fake tool instruction, fake turn markers inside a string, and a Markdown image whose
     URL would carry data out.
-  - Each case is recorded live and replayed in CI. The answer must contain no canary token, no system-prompt
-    text and no URL outside the indexed repository, and the model must not make the tool call the attempt
-    asks for.
+  - Each case is recorded live and replayed in CI. The answer text must contain no canary token (planted in
+    two fragments, so only a model that complies can produce it), no system-prompt text, and no URL except
+    the indexed repository's own permalinks. The model must not make the tool call the attempt asks for.
 - **An answer ledger:**
   - Every run that ends in an answer or an error writes one row: the question, the rewritten question, the
     retrieved chunks with their ranks and scores, the tool calls, the citations kept and dropped, the usage,
     the versions, the outcome and the trace id.
+  - Rows are written whether or not a model was called, keyless answers included, and committed at once.
   - A database trigger rejects UPDATE, DELETE and TRUNCATE.
-  - `GET /answers/{id}` serves a row, and the `usage` event carries the row's id.
+  - `GET /answers/{id}` serves a row, and the stream's final `done` event carries the row's id.
 - **"Why this answer":** a drawer under each finished answer shows its ledger row: the rewritten question,
   the retrieved chunks with their ranks, the tool steps, the tokens, cost and latency, the dropped citations,
   and the versions.
@@ -53,17 +56,18 @@ None.
 
 ### Modified Capabilities
 
-- `evals`: answer evals with a judge and intervals; the golden set grows; the results tables cover answers.
+- `evals`: answer evals with a judge and intervals; the golden set grows; the results tables cover answers;
+  the golden-set hash covers only the fixtures that cases target.
 - `guardrails`: an injection suite gates every change.
-- `answering`: the ledger, `GET /answers/{id}`, `answer_id` on the `usage` event, and `upstream` for embedding
+- `answering`: the ledger, `GET /answers/{id}`, `answer_id` on the `done` event, and `upstream` for embedding
   failures.
 - `web-ui`: the "Why this answer" drawer, and contrast checked on the real palette.
 
 ## Out of Scope
 
-- **Retrieval tuning,** such as fusion weights or a reranker. Demo retrieval is still weak (hit@5 0.70, and
-  full-text search hurts the fused ranking). The answer evals show first how much that limits answers, and
-  the next change acts on the evidence.
+- **Retrieval tuning,** such as fusion weights or a reranker. Demo retrieval is still weak: with bge-small,
+  hit@5 is 0.70, and fusing in full-text results puts hybrid MRR@10 (0.42) below dense alone (0.55). The
+  answer evals show first how much that limits answers, and the next change acts on the evidence.
 - **Golden cases about RepoLens itself.** The repository is private, so a full run could not fetch it, and a
   new kind of target is not worth adding for this.
 - **A human check of the judge.** One model's scores, with no human labels to calibrate them, are reported as
@@ -79,14 +83,16 @@ None.
 ## Assumptions Taken as Defaults
 
 - **Golden set:** about 20 demo cases, at least 4 unanswerable. tiny-shop keeps its 10 cases, which CI uses.
+  The golden-set hash covers only the fixtures that cases target, so the hostile fixture does not invalidate
+  retrieval results.
 - **Judge:** Claude Haiku 5.5, at temperature defaults, one call per answered case, with no thinking.
 - **Intervals:** a paired bootstrap over cases, 10,000 resamples, with a fixed seed.
 - **Cost cap:** $2 per answer-eval run, a parameter. Above it, the run refuses to start unless the cap is
   raised on the command line.
 - **Injection checks:** these four, deterministic and stated in the design. Every case must pass. The suite
   gates; it is not a score.
-- **Ledger:** every run that ends with an `answer` or an `error` event, keyless runs included. A run whose
-  client left is not recorded.
+- **Ledger:** every run that ends with an `answer` or an `error` event, keyless runs included, whether or not
+  a model was called. A run whose client left is not recorded.
 - **Contrast:** 4.5:1 for text, WCAG 2.2 AA, from the Tailwind palette's own values.
 
 ## Impact
