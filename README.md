@@ -118,7 +118,7 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
 | Embeddings | bge-small, local; voyage-code-4 opt-in | It tied the other local candidates on quality, ingests fastest, and needs no key ([ADR-0005](docs/adr/0005-embeddings.md)). |
 | Retrieval | Exact cosine and full-text search, fused by reciprocal rank (k = 60) | An exact scan is cheap and has perfect recall at a few thousand vectors, and rank fusion needs no score calibration ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
 | Answer loop | LangGraph, with every model call made by the official `anthropic` SDK in `llm.py` | Every stop condition is an explicit edge, and one module makes, retries and costs each model call ([ADR-0004](docs/adr/0004-agent-framework.md)). |
-| Models | Claude Sonnet 5.5 answers; Claude Haiku 5.5 rewrites follow-ups and judges the evals | Agent mode stays the default, on the answer evals ([ADR-0006](docs/adr/0006-agent-default.md)). |
+| Models | Claude Sonnet 5.5 answers; Claude Haiku 5.5 rewrites follow-ups and judges the evals | Haiku 5.5 lists at a twentieth of Sonnet 5.5's price in `llm.py`, so it takes the short calls. Agent mode is the default on the answer evals ([ADR-0006](docs/adr/0006-agent-default.md)). |
 | Observability | OpenTelemetry traces, JSON logs, and an append-only answer ledger | The request id is the trace id, so one id finds a request's log lines, spans and ledger row. |
 | Delivery | Docker Compose, and GitHub Actions running the gates of `make check` | One command runs the stack, and the same gates run locally and in CI. |
 
@@ -174,13 +174,20 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
 - **Cost.** Every answer reports its tokens and an estimated cost, from list prices dated in the code
   ([test_llm.py](api/tests/answering/test_llm.py)).
 
+### The compose stack
+
+- Multi-stage images that run as non-root users.
+- A healthcheck on each service.
+- Ports bound to 127.0.0.1, with none published for the database.
+- An API image that needs no network for its model, the voyage-code-4 tokenizer, its grammars or gitleaks.
+
 ## RAG decisions
 
 - [ARUN: Chunking. tree-sitter cuts Python, TypeScript and JavaScript along functions, classes and methods,
   split then merged after cAST, and no chunk exceeds the embedder's input as its own tokenizer counts it. A
   property test checks that a file's chunks cover it exactly. Pointers: [ADR-0002](docs/adr/0002-ast-chunking.md),
   [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py). Say why syntax-tree chunks over line
-  windows, and what the 1,500-character budget, a parameter, trades.]
+  windows, and what the budget of 1,500 non-whitespace characters, a parameter, trades.]
 - [ARUN: Embeddings. bge-small runs locally with no key. Three local models were measured, and bge-small won
   on speed and size with quality tied. voyage-code-4 is opt-in and unmeasured, because Voyage's limits for an
   account without a payment method stopped the run. Pointers: [ADR-0005](docs/adr/0005-embeddings.md),
@@ -198,6 +205,11 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   answer evals measured, in [ADR-0006](docs/adr/0006-agent-default.md).]
 
 ## Results
+
+The golden set holds 30 questions: 10 about a small fixture app, and 20 about the demo repository at a pinned
+commit, 4 of them unanswerable. Agents that had not read RepoLens's retrieval code wrote the demo questions. The
+retrieval results are modest, and CI gates the fixture's results against
+[evals/thresholds.yaml](evals/thresholds.yaml).
 
 These sections are generated from the results files, and CI fails when they drift. The question counts are
 small, so read each difference with its interval. [ADR-0006](docs/adr/0006-agent-default.md) says what the
@@ -324,14 +336,15 @@ Nothing here is deployed. The dashed part of the diagram is the plan.
 
 - [ARUN: Hosting. The two images on Azure Container Apps or App Service, Azure Database for PostgreSQL with the
   pgvector extension, and Key Vault for the keys. Say which host you would pick, and why.]
-- [ARUN: Identity and secrets. GitHub Actions deploys through OIDC federation to an Entra workload identity, so
+- [ARUN: Proposed, and in no ADR yet. Identity and secrets: GitHub Actions deploys through OIDC federation to an Entra workload identity, so
   no cloud key is stored, and the app reads its keys as Key Vault references.]
-- [ARUN: Infrastructure as code that ignores the image tag, so applying it never rolls back a deploy, and a
+- [ARUN: Proposed, and in no ADR yet. Infrastructure as code that ignores the image tag, so applying it never rolls back a deploy, and a
   budget alert on the resource group.]
-- [ARUN: Scale. Past about 100,000 chunks, or a p95 search above 50 ms, add an HNSW index
+- [ARUN: Scale. ADR-0003's thresholds, both parameters: past about 100,000 chunks, or a p95 search above
+  50 ms, add an HNSW index
   ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). Auth and more than one repository come before any
   real use.]
-- [ARUN: AWS, in one paragraph: the same shape on ECS Fargate or App Runner, RDS for PostgreSQL with pgvector,
+- [ARUN: Proposed, and in no ADR yet. AWS, in one paragraph: the same shape on ECS Fargate or App Runner, RDS for PostgreSQL with pgvector,
   Secrets Manager, and GitHub OIDC to an IAM role.]
 
 ## Key decisions
