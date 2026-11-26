@@ -13,8 +13,8 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/lib/events.fixture.ts"],
       reporter: ["text"],
-      // Floors, as parameters: two whole points under what the suite covered on 2026-11-27 (99.36, 95.71, 100
-      // and 100). Raise one freely. Lowering one needs a reason in the pull request.
+      // Floors, as parameters: what the suite covered on 2026-11-27 (99.36, 95.71, 100 and 100), rounded down
+      // to a whole percentage, less two. Raise one freely. Lowering one needs a reason in the pull request.
       thresholds: { statements: 97, branches: 93, functions: 98, lines: 98 },
     },
   },

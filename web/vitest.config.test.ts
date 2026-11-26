@@ -32,8 +32,9 @@ describe("the coverage gate", () => {
   });
 
   it("fails a run that covers too little", () => {
-    // One test file alone leaves most of src/ unrun, so the floors must fail it. Its report goes to a folder of
-    // its own, away from the one the run around this test is writing.
+    // One test file alone leaves most of src/ unrun, so the floors must fail it. This holds only while the file
+    // named below stays one that covers little. Its report goes to a folder of its own, away from the one the
+    // run around this test is writing.
     const reports = mkdtempSync(join(tmpdir(), "repolens-coverage-"));
     try {
       const run = spawnSync(

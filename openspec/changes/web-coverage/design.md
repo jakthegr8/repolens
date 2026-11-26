@@ -39,9 +39,9 @@ The provider is V8, vitest's default. The report is the text table on the termin
 ### 3. The floors
 
 `web/vitest.config.mts` sets one floor each for statements, branches, functions and lines, over the whole of
-`web/src/`. Each is two whole points under what the suite covers once the tests of decision 5 are in. On about
-400 lines, that leaves room for a small refactor, and none for a new component without tests. They are
-parameters. Raising one needs no reason. Lowering one needs a reason in the pull request.
+`web/src/`. Each is what the suite covers once the tests of decision 5 are in, rounded down to a whole percentage,
+less two. On about 400 lines, that leaves room for a small refactor, and none for a new component without tests.
+They are parameters. Raising one needs no reason. Lowering one needs a reason in the pull request.
 
 - Rejected: 100%. Decision 6 lists branches no test can reach without changing code to suit the test.
 - Rejected: a floor per file. One small file with one unreachable branch would set its own rule.
