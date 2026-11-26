@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 
 import { errorMessage } from "@/lib/api";
 import { useCountUp } from "@/lib/useCountUp";
@@ -52,6 +52,21 @@ const FLAGS: Record<string, string> = {
   hidden_characters: "Hidden characters",
   instruction_like: "Text that addresses an AI assistant",
 };
+
+/** A path or URL that wraps after a slash, between its parts, rather than inside a name. */
+function Path({ text }: { text: string }) {
+  const parts = text.split("/");
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {part}
+      {i < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </Fragment>
+  ));
+}
 
 const CARD =
   "rounded-[28px] border border-sage-200 bg-white p-6 shadow-sm sm:p-7 dark:border-sage-800 dark:bg-sage-900";
@@ -128,7 +143,9 @@ function Served({ index }: { index: IndexReport }) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <h3 className="break-all text-xl font-semibold tracking-tight">{index.source}</h3>
+          <h3 className="break-words text-xl font-semibold tracking-tight">
+            <Path text={index.source} />
+          </h3>
           {index.revision && (
             <code
               title={index.revision}
@@ -147,7 +164,7 @@ function Served({ index }: { index: IndexReport }) {
           Embedded with <code className="text-sage-900 dark:text-sage-100">{index.embedder}</code>
         </p>
       )}
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-3">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(130px,100%),1fr))] gap-3">
         <Tile label="Files" value={index.files} />
         <Tile label="Chunks" value={index.chunks} />
         <Tile label="Skipped files" value={index.skipped} />
@@ -351,7 +368,9 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
           {running && (
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="break-all text-xl font-semibold tracking-tight">{`Indexing ${attempt.source}`}</h3>
+                <h3 className="break-words text-xl font-semibold tracking-tight">
+                  Indexing <Path text={attempt.source} />
+                </h3>
                 <span className="inline-flex items-center gap-2 rounded-full bg-lens-50 px-3 py-1 text-sm font-semibold text-lens-800 dark:bg-lens-950 dark:text-lens-300">
                   <Spinner />
                   Indexing
