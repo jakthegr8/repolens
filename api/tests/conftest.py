@@ -206,9 +206,10 @@ def make_embedder() -> Callable[[int], Embedder]:
 @pytest.fixture(scope="session")
 def bge() -> FastEmbedEmbedder:
     """The real test model, loaded once and offline."""
-    from repolens.embeddings import load_embedder  # here, so collecting the tests never loads fastembed
+    # Imported here, so collecting the tests never loads fastembed.
+    from repolens.embeddings import MODELS, FastEmbedEmbedder, fetch
 
-    return load_embedder(TEST_MODEL, offline=True)
+    return FastEmbedEmbedder(TEST_MODEL, MODELS[TEST_MODEL], fetch(TEST_MODEL, offline=True))
 
 
 @pytest.fixture(scope="session")

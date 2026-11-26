@@ -24,7 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from repolens.config import Settings
-from repolens.embeddings import Embedder, ModelMissing, UnknownModel
+from repolens.embeddings import Embedder, EmbeddingFailed, ModelMissing, UnknownModel
 from repolens.ingest.chunker import CHUNKER_VERSION, Chunk, LineTooLong, chunk_file
 from repolens.ingest.secrets import ScanError, SecretScanner
 from repolens.ingest.sources import GithubSource, Source, SourceError, clone, parse_source
@@ -39,7 +39,7 @@ class AttemptEnded(RuntimeError):
 
 
 # Errors whose messages RepoLens wrote itself and that name no file content, so the report may show them.
-_EXPLAINED = (SourceError, ScanError, WalkError, ModelMissing, UnknownModel, AttemptEnded)
+_EXPLAINED = (SourceError, ScanError, WalkError, ModelMissing, UnknownModel, EmbeddingFailed, AttemptEnded)
 _NUL = chr(0)  # Postgres text cannot hold it; the walker only looks for it in a file's first bytes
 
 

@@ -162,7 +162,7 @@ def test_prefixes_follow_the_model_cards() -> None:
 
 
 def test_every_model_is_pinned_to_a_revision(bge: FastEmbedEmbedder) -> None:
-    assert len(MODELS) == 3
+    assert len(MODELS) == 4
     assert all(re.fullmatch(r"[0-9a-f]{40}", model.revision) for model in MODELS.values())
     assert bge.folder.name == MODELS[TEST_MODEL].revision  # the cache keeps each revision in its own folder
 

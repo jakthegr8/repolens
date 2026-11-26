@@ -11,10 +11,12 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-editable
-# The default embedding model, fetched at its pinned revision. The id is the settings' default, so the image
-# and the code cannot disagree about which model is inside. The parser grammars come with their packages.
+# The default embedding model, fetched at its pinned revision, and the voyage-code-4 tokenizer, so switching
+# to the hosted model needs no download. The id is the settings' default, so the image and the code cannot
+# disagree about which model is inside. The parser grammars come with their packages.
 RUN HF_HUB_CACHE=/opt/models /app/.venv/bin/python -c \
-    "from repolens.config import Settings; from repolens.embeddings import fetch; fetch(Settings().embedder)" \
+    "from repolens.config import Settings; from repolens.embeddings import fetch; \
+fetch(Settings().embedder); fetch('voyage-code-4')" \
   && chmod -R a+rX /opt/models
 
 FROM python:3.12.14-slim-bookworm

@@ -1,15 +1,22 @@
-"""Embedding models behind one seam, run locally with no API key and pinned to exact revisions.
+"""Embedding models behind one seam, pinned to exact revisions: local models that need no API key, and
+voyage-code-4, which runs on Voyage's API when its key is set.
 
-fastembed runs the models with ONNX Runtime, without PyTorch. It adds no query or document prefixes, so this
-module adds the ones each model card asks for. Left to itself, fastembed also fetches the newest revision of a
-model; here each model is fetched at a pinned commit, so retrieval results stay comparable between runs.
+fastembed runs the local models with ONNX Runtime, without PyTorch. It adds no query or document prefixes, so
+this module adds the ones each model card asks for. Left to itself, fastembed also fetches the newest revision
+of a model; here each model is fetched at a pinned commit, so retrieval results stay comparable between runs.
 """
 
 import argparse
-from collections.abc import Sequence
+import http.client
+import json
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from email.message import Message
 from pathlib import Path
-from typing import Protocol
+from typing import IO, Any, Protocol
 
 from fastembed import TextEmbedding
 
@@ -18,6 +25,8 @@ from fastembed import TextEmbedding
 from fastembed.common.preprocessor_utils import load_tokenizer
 from huggingface_hub import constants, snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
+from pydantic import SecretStr
+from tokenizers import Tokenizer
 
 
 class Embedder(Protocol):
@@ -43,11 +52,12 @@ class Embedder(Protocol):
 
 @dataclass(frozen=True)
 class Model:
-    """Where a model's files live, at which commit, and the prefixes its card asks for."""
+    """Where a model's files live, at which commit, and the prefixes its card asks for. A hosted model has no
+    ONNX file: only its tokenizer is fetched, to count tokens, and the model runs on its provider's API."""
 
     repository: str
     revision: str
-    onnx_file: str
+    onnx_file: str | None
     query_prefix: str = ""
     document_prefix: str = ""
 
@@ -74,6 +84,9 @@ MODELS = {
         "516f4baf13dec4ddddda8631e019b5737c8bc250",
         "onnx/model.onnx",
     ),
+    # Hosted: the tokenizer at https://huggingface.co/MongoDB/voyage-code-4, where voyageai/voyage-code-4
+    # redirects. Voyage adds its own prompts, so RepoLens adds none (m2-answers, design decision 19).
+    "voyage-code-4": Model("MongoDB/voyage-code-4", "ac780b405e54ff8b3aff681270e0e03840fed2f3", None),
 }
 _TOKENIZER_FILES = ["config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"]
 _REQUIRED_TOKENIZER_FILES = ["tokenizer.json", "tokenizer_config.json"]  # the others are optional
@@ -85,6 +98,19 @@ _REQUIRED_TOKENIZER_FILES = ["tokenizer.json", "tokenizer_config.json"]  # the o
 MAX_INPUT_TOKENS = 1024
 TOKENS_PER_BATCH = 8192
 
+# Voyage's API, from its docs on 2026-11-26 (m2-answers, design decision 19). The request names no output
+# dimension, since the docs disagree on whether voyage-code-4 takes one, so every vector's length is checked.
+VOYAGE_URL = "https://api.voyageai.com/v1/embeddings"
+VOYAGE_DIM = 1024  # the model table's default
+VOYAGE_CONTEXT_TOKENS = 32_000
+VOYAGE_MAX_INPUTS = 1000  # per request, Voyage's stated limit
+# Parameters. The docs state no per-request token limit for voyage-code-4; the lowest they state is 120,000.
+VOYAGE_TOKENS_PER_REQUEST = 100_000
+VOYAGE_TIMEOUT_S = 30.0
+VOYAGE_BACKOFF_S = (1.0, 2.0)  # the waits before the second and third attempts, as for Claude
+# Voyage prepends this to every document (its docs, `input_type`), so a document's count includes it.
+VOYAGE_DOCUMENT_PROMPT = "Represent the document for retrieval: "
+
 
 class ModelMissing(RuntimeError):
     """The model is not in the local cache, and downloading is not allowed."""
@@ -92,6 +118,11 @@ class ModelMissing(RuntimeError):
 
 class UnknownModel(ValueError):
     """The configured model is not one RepoLens can run."""
+
+
+class EmbeddingFailed(RuntimeError):
+    """A hosted model's API refused a request, sent back something unusable, or could not be reached. The
+    message names the status or the shape, never the text sent."""
 
 
 def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False) -> Path:
@@ -102,7 +133,7 @@ def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False
         folder = snapshot_download(
             model.repository,
             revision=model.revision,
-            allow_patterns=[model.onnx_file, *_TOKENIZER_FILES],
+            allow_patterns=[*_model_files(model), *_TOKENIZER_FILES],
             cache_dir=cache_dir,
             # Offline, the cache alone answers. Otherwise huggingface_hub may list the repository online, and
             # in offline mode that refuses even when every file is cached.
@@ -111,9 +142,15 @@ def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False
     except LocalEntryNotFoundError as missing:
         raise _missing(model_id) from missing
     # Offline, the cache returns the revision's folder even when a fetch stopped partway.
-    if any(not (Path(folder) / name).is_file() for name in [model.onnx_file, *_REQUIRED_TOKENIZER_FILES]):
+    if any(
+        not (Path(folder) / name).is_file() for name in [*_model_files(model), *_REQUIRED_TOKENIZER_FILES]
+    ):
         raise _missing(model_id)
     return Path(folder)
+
+
+def _model_files(model: Model) -> list[str]:
+    return [model.onnx_file] if model.onnx_file else []
 
 
 def _missing(model_id: str) -> ModelMissing:
@@ -164,6 +201,119 @@ class FastEmbedEmbedder:
         return list(vector.tolist())
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuses every redirect, which then fails as an HTTP error, so the key goes to Voyage alone."""
+
+    def redirect_request(
+        self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: Message, newurl: str
+    ) -> None:
+        return None
+
+
+class VoyageEmbedder:
+    """voyage-code-4 on Voyage's API. Every text it embeds, document or query, leaves the machine."""
+
+    def __init__(
+        self,
+        model_id: str,
+        folder: Path,
+        api_key: SecretStr,
+        *,
+        url: str = VOYAGE_URL,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.model_id = model_id
+        self.folder = folder
+        self.dim = VOYAGE_DIM
+        self.model_limit = VOYAGE_CONTEXT_TOKENS
+        self.max_tokens = MAX_INPUT_TOKENS  # the chunk cap, shared with the local models
+        self.tokens_used = 0  # as Voyage reports them
+        self._key = api_key
+        self._url = url
+        self._sleep = sleep
+        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._tokenizer = counting_tokenizer(folder)
+
+    def count_tokens(self, text: str) -> int:
+        return len(self._tokenizer.encode(VOYAGE_DOCUMENT_PROMPT + text).ids)
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        lengths = [
+            len(encoding.ids)
+            for encoding in self._tokenizer.encode_batch([VOYAGE_DOCUMENT_PROMPT + text for text in texts])
+        ]
+        vectors: list[list[float]] = [[] for _ in texts]
+        # token_batches bounds a batch's size times its longest text, which bounds the sum Voyage limits too.
+        for batch in token_batches(lengths, VOYAGE_TOKENS_PER_REQUEST):
+            for start in range(0, len(batch), VOYAGE_MAX_INPUTS):
+                part = batch[start : start + VOYAGE_MAX_INPUTS]
+                for index, vector in zip(
+                    part, self._embed([texts[i] for i in part], "document"), strict=True
+                ):
+                    vectors[index] = vector
+        return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([text], "query")[0]
+
+    def _embed(self, inputs: list[str], input_type: str) -> list[list[float]]:
+        body = {"input": inputs, "model": self.model_id, "input_type": input_type, "truncation": False}
+        payload = self._post(json.dumps(body).encode())
+        data = sorted(payload.get("data", []), key=lambda item: int(item["index"]))
+        vectors: list[list[float]] = [item["embedding"] for item in data]
+        if len(vectors) != len(inputs):
+            raise EmbeddingFailed(f"Voyage returned {len(vectors)} vectors for {len(inputs)} inputs")
+        if wrong := {len(vector) for vector in vectors} - {self.dim}:
+            raise EmbeddingFailed(f"Voyage returned vectors of {min(wrong)} values, not {self.dim}")
+        self.tokens_used += int(payload.get("usage", {}).get("total_tokens", 0))
+        return vectors
+
+    def _post(self, body: bytes) -> dict[str, Any]:
+        """POST to Voyage, retrying 429, 5xx and network errors. Three attempts in all."""
+        headers = {
+            "Authorization": f"Bearer {self._key.get_secret_value()}",
+            "Content-Type": "application/json",
+        }
+        attempt = 1
+        while True:
+            # The URL is Voyage's constant, or a test's stub on 127.0.0.1; no setting can change it.
+            request = urllib.request.Request(self._url, data=body, headers=headers, method="POST")  # noqa: S310
+            try:
+                with self._opener.open(request, timeout=VOYAGE_TIMEOUT_S) as response:
+                    payload: dict[str, Any] = json.load(response)
+                    return payload
+            except urllib.error.HTTPError as refused:
+                failure = f"Voyage answered {refused.code}{_detail(refused)}"
+                if refused.code != 429 and refused.code < 500:
+                    raise EmbeddingFailed(failure) from None
+            # Refused or dropped connections, timeouts, and a body cut short.
+            except (OSError, http.client.HTTPException) as unreachable:
+                failure = (
+                    f"could not reach Voyage: {type(getattr(unreachable, 'reason', unreachable)).__name__}"
+                )
+            if attempt > len(VOYAGE_BACKOFF_S):
+                raise EmbeddingFailed(f"{failure} (after {attempt} attempts)") from None
+            self._sleep(VOYAGE_BACKOFF_S[attempt - 1])
+            attempt += 1
+
+
+def counting_tokenizer(folder: Path) -> Tokenizer:
+    """A hosted model's tokenizer, set to count a text in full."""
+    tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+    tokenizer.no_truncation()
+    tokenizer.no_padding()
+    return tokenizer
+
+
+def _detail(refused: urllib.error.HTTPError) -> str:
+    """Voyage's own reason for a refusal, cut short. Its errors describe the request, not the text sent."""
+    try:
+        detail = json.load(refused).get("detail")
+    except (ValueError, OSError, AttributeError):
+        return ""
+    return f": {str(detail)[:200]}" if detail else ""
+
+
 def token_batches(lengths: Sequence[int], budget: int) -> list[list[int]]:
     """Group document indexes, shortest first, so that each batch's size times its longest document stays
     within `budget`. A document over the budget forms a batch of its own."""
@@ -178,9 +328,14 @@ def token_batches(lengths: Sequence[int], budget: int) -> list[list[int]]:
 
 
 def load_embedder(
-    model_id: str, cache_dir: Path | None = None, *, offline: bool = False
-) -> FastEmbedEmbedder:
-    return FastEmbedEmbedder(model_id, _model(model_id), fetch(model_id, cache_dir, offline=offline))
+    model_id: str, cache_dir: Path | None = None, *, offline: bool = False, api_key: SecretStr | None = None
+) -> FastEmbedEmbedder | VoyageEmbedder:
+    model = _model(model_id)
+    if model.onnx_file is None:
+        if api_key is None:
+            raise ModelMissing(f"{model_id} runs on Voyage's API and needs VOYAGE_API_KEY, which is not set")
+        return VoyageEmbedder(model_id, fetch(model_id, cache_dir, offline=offline), api_key)
+    return FastEmbedEmbedder(model_id, model, fetch(model_id, cache_dir, offline=offline))
 
 
 def _model(model_id: str) -> Model:
@@ -199,8 +354,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--offline", action="store_true", help="use the local cache only")
     args = parser.parse_args(argv)
     for model_id in args.models:
-        embedder = load_embedder(model_id, offline=args.offline)
         revision = MODELS[model_id].revision[:7]
+        if MODELS[model_id].onnx_file is None:
+            vocabulary = counting_tokenizer(fetch(model_id, offline=args.offline)).get_vocab_size()
+            print(
+                f"{model_id} at {revision}: tokenizer of {vocabulary} tokens; the model runs on Voyage's API"
+            )
+            continue
+        embedder = load_embedder(model_id, offline=args.offline)
         limit = f"{embedder.model_limit} tokens"
         if embedder.max_tokens < embedder.model_limit:
             limit += f", of which RepoLens uses {embedder.max_tokens}"
