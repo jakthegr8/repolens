@@ -36,6 +36,20 @@ def bare_repository(tmp_path: Path) -> tuple[Path, str]:
     return bare, git("-C", str(work), "rev-parse", "HEAD")
 
 
+def one_case_golden(tmp_path: Path, sha: str) -> Path:
+    """A golden set with one answerable case about the bare repository's app.py."""
+    golden = tmp_path / "golden.yaml"
+    golden.write_text(
+        "cases:\n"
+        "  - id: shop-start\n"
+        f"    target: github:acme/shop@{sha}\n"
+        "    question: Where does the app print hi?\n"
+        "    answerable: true\n"
+        "    expected_files: [app.py]\n"
+    )
+    return golden
+
+
 def test_pinned_commit_is_checked_out(tmp_path: Path) -> None:
     bare, sha = bare_repository(tmp_path)
 
@@ -74,15 +88,7 @@ def test_full_run_writes_results(
     tmp_path: Path, database_url: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bare, sha = bare_repository(tmp_path)
-    golden = tmp_path / "golden.yaml"
-    golden.write_text(
-        "cases:\n"
-        "  - id: shop-start\n"
-        f"    target: github:acme/shop@{sha}\n"
-        "    question: Where does the app print hi?\n"
-        "    answerable: true\n"
-        "    expected_files: [app.py]\n"
-    )
+    golden = one_case_golden(tmp_path, sha)
     out = tmp_path / "results" / "retrieval.json"
 
     full_run(
@@ -105,3 +111,24 @@ def test_full_run_writes_results(
         ("dense", 1.0, {"shop-start": 1}),
         ("fts", 1.0, {"shop-start": 1}),
     ]
+
+
+def test_hosted_embedder_skipped_without_key(
+    tmp_path: Path, database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bare, sha = bare_repository(tmp_path)
+    out = tmp_path / "results" / "retrieval.json"
+
+    full_run(
+        one_case_golden(tmp_path, sha),
+        FIXTURES,
+        database_url=database_url,
+        embedder_ids=["BAAI/bge-small-en-v1.5", "voyage-code-4"],
+        out=out,
+        remote=lambda target: str(bare),
+    )
+
+    results = json.loads(out.read_text())
+    assert "voyage-code-4 skipped: VOYAGE_API_KEY is not set" in capsys.readouterr().out
+    assert list(results["models"]) == ["BAAI/bge-small-en-v1.5"]
+    assert {run["embedder"] for run in results["runs"]} == {"BAAI/bge-small-en-v1.5"}
