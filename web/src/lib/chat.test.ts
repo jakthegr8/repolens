@@ -67,6 +67,46 @@ describe("chatReducer", () => {
     expect(busy(state)).toBe(true);
   });
 
+  it("refuses an answer that breaks the contract", async () => {
+    const citation = { n: 1, path: "app/auth.py", start_line: 18, end_line: 18, permalink: null, lines: ["x"] };
+    const valid = {
+      mode: "agent",
+      outcome: "answered",
+      stop_reason: "end_turn",
+      text: "Hashed [1](#cite-1).",
+      citations: [citation],
+      dropped: [],
+    };
+    for (const broken of [
+      { ...valid, citations: undefined },
+      { ...valid, dropped: "none" },
+      { ...valid, text: 42 },
+      { ...valid, citations: [{ ...citation, lines: "x" }] },
+      { ...valid, citations: [{ ...citation, start_line: "18" }] },
+      { ...valid, citations: [{ ...citation, permalink: 7 }] },
+    ]) {
+      const [turn] = (await feed(asked("q"), [sse("answer", broken), sse("done", {})])).turns;
+      expect(turn.answer, JSON.stringify(broken)).toBeNull();
+      expect(turn.error?.message).toBe("The answer did not match the event contract, so it is not shown.");
+      expect(turn.done).toBe(true);
+    }
+    const [turn] = (await feed(asked("q"), [sse("answer", valid), sse("done", {})])).turns;
+    expect(turn.answer).toEqual(valid);
+  });
+
+  it("keeps fields it cannot read out of the chat", async () => {
+    const [turn] = (
+      await feed(asked("q"), [
+        sse("error", { code: "internal" }),
+        sse("usage", { ...USAGE, cost_usd: "0.012" }),
+        sse("done", {}),
+      ])
+    ).turns;
+    expect(turn.error).toEqual({ code: "internal", message: "The run failed." });
+    // An unreadable cost is unknown, never zero.
+    expect(turn.usage?.cost_usd).toBeNull();
+  });
+
   it("ignores events once the run is done", async () => {
     const state = await feed(asked("q"), [...ERROR_EVENTS, sse("token", { text: "late" })]);
     expect(state.turns[0].text).toBe("");
