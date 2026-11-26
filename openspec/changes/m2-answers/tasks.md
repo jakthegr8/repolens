@@ -74,7 +74,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
   verify: the replay passes with no network and no key, the drift test fails on a changed prompt, and the
   Notes give the measured tokens and cost, checked live.
-- [ ] 2.6 Run the API with the key against tiny-shop and the demo repository. Ask questions in both modes, and
+- [x] 2.6 Run the API with the key against tiny-shop and the demo repository. Ask questions in both modes, and
   ask follow-ups. verify: the Notes record what was asked and what came back, checked live.
 
 ## 3. Web chat (PR `feat/web-chat`, built in a parallel session)
@@ -194,3 +194,21 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
   A weak spot to measure in the next change: a run that ends in one call writes its whole prompt to the cache,
   4,000 to 5,400 tokens here, and no later call reads it, so it pays the write premium for nothing.
+- 2026-11-26, task 2.6 checked live, through the compose stack with the key. `/health` reported `answers` enabled.
+
+  | Repository | Question | Mode | Outcome | Citations | Cost | Time |
+  |---|---|---|---|---|---|---|
+  | tiny-shop | How a customer places an order, and how the total is computed | agent | answered | 9 | $0.019 | 5.1 s |
+  | tiny-shop | The same question | single-shot | answered | 11 | $0.016 | 4.1 s |
+  | tiny-shop | A follow-up about the discount, rewritten first | agent | answered | 5 | $0.015 | 4.6 s |
+  | tiny-shop | How emails are sent when an order ships (absent) | agent | see below | 1 | $0.013 | 2.6 s |
+  | demo at `77e550a` | How the access token is created and verified | agent | answered, after one repair | 10 | $0.029 | 9.6 s |
+  | demo | Where the first superuser is created | agent | answered, with a checked quote | 2 | $0.016 | 3.8 s |
+  | demo | Which endpoint resets a password, and how the token is checked | single-shot | answered | 10 | $0.017 | 4.6 s |
+
+  The question about emails came back "Not found in this codebase." with one citation showing that orders have no
+  shipping status. That counted as `answered`, so an answer that opens with that sentence is now `not_found`
+  (design decision 6, found while checking live). The recordings and these checks cost about $0.19 in all.
+- 2026-11-26, review of group 2 by the reviewer agent: no blockers. Fixed, each with a failing test first: a
+  repair cut off by the hard stop, the outcome on the `answer` span, tests for the final-pass note and for
+  `reset`, the cap on concurrent questions, and logging an internal failure (design decisions 8 and 11).

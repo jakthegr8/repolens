@@ -41,6 +41,13 @@ before any stream starts.
 - **THEN** the response is 409 naming both embedders, or 503, and no stream starts
 - **AND** `api/tests/answering/test_ask_api.py::test_ask_embedder_errors` proves it
 
+#### Scenario: Too many questions at once (negative)
+
+- **GIVEN** every answer slot is taken (3 by default, a design parameter)
+- **WHEN** another question arrives
+- **THEN** the response is 429, saying questions are already being answered, and no stream starts
+- **AND** `api/tests/answering/test_ask_api.py::test_concurrent_asks_are_capped` proves it
+
 #### Scenario: The model stays unavailable (negative)
 
 - **GIVEN** a model that answers 503 to every attempt
@@ -160,8 +167,9 @@ to `none`. Citations still invalid after it SHALL be removed and listed in `drop
 ### Requirement: An answer with no valid citation says why
 
 An answer left with no valid citation after a normal end SHALL become exactly "Not found in this codebase.", with
-the outcome `not_found`, and an answer that already is that sentence SHALL need no repair. After a budget or
-`max_tokens` stop, the outcome SHALL be `incomplete`, and the text SHALL say which limit stopped the run.
+the outcome `not_found`. An answer that opens with that sentence SHALL be `not_found`, keeping its citations.
+After a budget or `max_tokens` stop, the outcome SHALL be `incomplete`, and the text SHALL say which limit stopped
+the run.
 
 #### Scenario: The model says the code does not answer
 
@@ -176,6 +184,20 @@ the outcome `not_found`, and an answer that already is that sentence SHALL need 
 - **WHEN** a question is asked
 - **THEN** the text becomes "Not found in this codebase.", and the outcome is `not_found`
 - **AND** `api/tests/answering/test_agent.py::test_uncited_answer_becomes_not_found` proves it
+
+#### Scenario: Not found, with evidence of the absence
+
+- **GIVEN** a scripted model that answers "Not found in this codebase." and then cites the lines that show why
+- **WHEN** a question is asked
+- **THEN** the outcome is `not_found`, the text keeps the sentence, and the citations are kept
+- **AND** `api/tests/answering/test_agent.py::test_not_found_with_evidence_keeps_it` proves it
+
+#### Scenario: A repair cut off by the hard stop (negative)
+
+- **GIVEN** an answer with no citation, and a repair that the hard stop cuts off before any text arrives
+- **WHEN** the run ends
+- **THEN** the stop reason is `time_budget` and the outcome is `incomplete`
+- **AND** `api/tests/answering/test_agent.py::test_hard_stop_during_repair_is_incomplete` proves it
 
 #### Scenario: A budget stop with nothing cited (negative)
 
