@@ -117,9 +117,14 @@ def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False
 
 
 def _missing(model_id: str) -> ModelMissing:
+    blocked = (
+        " (HF_HUB_OFFLINE is set, so nothing can be downloaded: unset it first)"
+        if constants.HF_HUB_OFFLINE
+        else ""
+    )
     return ModelMissing(
         f"embedding model {model_id} at {MODELS[model_id].revision[:7]} is not cached; "
-        f"fetch it with `python -m repolens.embeddings {model_id}`"
+        f"fetch it with `python -m repolens.embeddings {model_id}`{blocked}"
     )
 
 
