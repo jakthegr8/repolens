@@ -33,9 +33,6 @@ const TOO_SLOW = "The answer record took too long to load.";
 // How long the drawer waits for the row. A parameter, not a measurement.
 const LOAD_TIMEOUT_MS = 10_000;
 
-// An AbortSignal.timeout() rejection, told by its name so that it holds for any realm's DOMException.
-const timedOut = (error: unknown) => (error as { name?: unknown } | null | undefined)?.name === "TimeoutError";
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -230,13 +227,15 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
   async function load() {
     setLoading(true);
     setError(null);
+    // Only the limit aborts this signal. Engines differ on the error an aborted fetch rejects with, so the signal,
+    // not the error, says whether the limit passed.
+    const limit = AbortSignal.timeout(LOAD_TIMEOUT_MS);
     let response: Response;
     try {
-      const signal = AbortSignal.timeout(LOAD_TIMEOUT_MS);
-      response = await fetch(`/api/answers/${answerId}`, { cache: "no-store", signal });
-    } catch (error) {
+      response = await fetch(`/api/answers/${answerId}`, { cache: "no-store", signal: limit });
+    } catch {
       // fetch rejects when no response came back at all, or none within the limit; the drawer shows which.
-      setError(timedOut(error) ? TOO_SLOW : "The web server could not be reached.");
+      setError(limit.aborted ? TOO_SLOW : "The web server could not be reached.");
       setLoading(false);
       return;
     }
@@ -249,10 +248,10 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
     let late = false;
     try {
       body = await response.json();
-    } catch (error) {
+    } catch {
       // Not JSON, such as another server's page, or a body that stalled past the limit: reported below.
       body = null;
-      late = timedOut(error);
+      late = limit.aborted;
     }
     if (isLedgerRow(body)) setRow(body);
     else setError(late ? TOO_SLOW : UNREADABLE);
