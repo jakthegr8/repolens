@@ -51,7 +51,7 @@ record-answers: test-db tools models ## Record the live answers CI replays (need
 	[ -n "$$ANTHROPIC_API_KEY" ] || { echo "ANTHROPIC_API_KEY is not set: add it to .env.local" >&2; exit 1; }; \
 	cd api && RECORD_ANTHROPIC_API_KEY="$$ANTHROPIC_API_KEY" PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
 	HF_HUB_OFFLINE=1 uv run --locked pytest -o addopts="-ra --strict-markers" -p no:socket -s \
-	tests/answering/test_record_answers.py
+	tests/answering/test_record_answers.py $(ARGS)
 
 spec: ## Validate every OpenSpec change and spec in strict mode
 	$(OPENSPEC) validate --all --strict
