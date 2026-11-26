@@ -265,3 +265,14 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   an override file, because compose passes a developer's `.env.local` to the API, and a key there would turn
   `answers` to "enabled". The API image, measured with `docker image inspect`: 848.4 MB from a build before this
   change, 955.8 MB with the Claude SDK and LangGraph (group 2), and 964.8 MB with the voyage-code-4 tokenizer.
+- 2026-11-26, review of group 4 by the reviewer agent: no blockers. Fixed, each with a failing test first:
+  - A 200 from Voyage whose body was not JSON, or lacked a vector, failed as an internal error. It is now a
+    Voyage failure.
+  - A full run lost the local models' results when the hosted model's tokenizer could not be loaded. That model
+    is now left out too.
+  - Found while fixing: a run asked for voyage-code-4 alone, with no key, wrote an empty results file over the
+    committed one. A run that measures no model now fails and writes nothing.
+  - Kept, with a comment saying why: an `EvalError` from a hosted model's ingest leaves that model out, because the
+    ingest records Voyage's refusal and the measurement raises it as an `EvalError`.
+  - Notes: Voyage's own reason is kept in errors, cut to 200 characters, and the error class now says so. Error
+    bodies are closed. The constants that are parameters are labelled.
