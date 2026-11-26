@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from email.message import Message
 from pathlib import Path
-from typing import IO, Any, Protocol
+from typing import IO, Protocol
 
 from fastembed import TextEmbedding
 
@@ -104,12 +104,13 @@ VOYAGE_URL = "https://api.voyageai.com/v1/embeddings"
 VOYAGE_DIM = 1024  # the model table's default
 VOYAGE_CONTEXT_TOKENS = 32_000
 VOYAGE_MAX_INPUTS = 1000  # per request, Voyage's stated limit
-# Parameters. The docs state no per-request token limit for voyage-code-4; the lowest they state is 120,000.
-VOYAGE_TOKENS_PER_REQUEST = 100_000
-VOYAGE_TIMEOUT_S = 30.0
-VOYAGE_BACKOFF_S = (1.0, 2.0)  # the waits before the second and third attempts, as for Claude
 # Voyage prepends this to every document (its docs, `input_type`), so a document's count includes it.
 VOYAGE_DOCUMENT_PROMPT = "Represent the document for retrieval: "
+# Parameters, not facts from the docs. They state no per-request token limit for voyage-code-4, and the lowest
+# they state for any model is 120,000. The waits come before the second and third attempts, as for Claude.
+VOYAGE_TOKENS_PER_REQUEST = 100_000
+VOYAGE_TIMEOUT_S = 30.0
+VOYAGE_BACKOFF_S = (1.0, 2.0)
 
 
 class ModelMissing(RuntimeError):
@@ -122,7 +123,8 @@ class UnknownModel(ValueError):
 
 class EmbeddingFailed(RuntimeError):
     """A hosted model's API refused a request, sent back something unusable, or could not be reached. The
-    message names the status or the shape, never the text sent."""
+    message gives the status or the shape, and the API's own reason, cut short; RepoLens adds none of the text
+    it sent."""
 
 
 def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False) -> Path:
@@ -258,17 +260,22 @@ class VoyageEmbedder:
 
     def _embed(self, inputs: list[str], input_type: str) -> list[list[float]]:
         body = {"input": inputs, "model": self.model_id, "input_type": input_type, "truncation": False}
-        payload = self._post(json.dumps(body).encode())
-        data = sorted(payload.get("data", []), key=lambda item: int(item["index"]))
-        vectors: list[list[float]] = [item["embedding"] for item in data]
+        reply = self._post(json.dumps(body).encode())
+        try:
+            payload = json.loads(reply)
+            data = sorted(payload["data"], key=lambda item: int(item["index"]))
+            vectors: list[list[float]] = [list(item["embedding"]) for item in data]
+            tokens = int(payload.get("usage", {}).get("total_tokens", 0))
+        except (ValueError, KeyError, TypeError, AttributeError) as unusable:
+            raise EmbeddingFailed(f"Voyage sent an unusable reply ({type(unusable).__name__})") from None
         if len(vectors) != len(inputs):
             raise EmbeddingFailed(f"Voyage returned {len(vectors)} vectors for {len(inputs)} inputs")
         if wrong := {len(vector) for vector in vectors} - {self.dim}:
             raise EmbeddingFailed(f"Voyage returned vectors of {min(wrong)} values, not {self.dim}")
-        self.tokens_used += int(payload.get("usage", {}).get("total_tokens", 0))
+        self.tokens_used += tokens
         return vectors
 
-    def _post(self, body: bytes) -> dict[str, Any]:
+    def _post(self, body: bytes) -> bytes:
         """POST to Voyage, retrying 429, 5xx and network errors. Three attempts in all."""
         headers = {
             "Authorization": f"Bearer {self._key.get_secret_value()}",
@@ -280,8 +287,8 @@ class VoyageEmbedder:
             request = urllib.request.Request(self._url, data=body, headers=headers, method="POST")  # noqa: S310
             try:
                 with self._opener.open(request, timeout=VOYAGE_TIMEOUT_S) as response:
-                    payload: dict[str, Any] = json.load(response)
-                    return payload
+                    reply: bytes = response.read()
+                    return reply
             except urllib.error.HTTPError as refused:
                 failure = f"Voyage answered {refused.code}{_detail(refused)}"
                 if refused.code != 429 and refused.code < 500:
@@ -311,6 +318,8 @@ def _detail(refused: urllib.error.HTTPError) -> str:
         detail = json.load(refused).get("detail")
     except (ValueError, OSError, AttributeError):
         return ""
+    finally:
+        refused.close()
     return f": {str(detail)[:200]}" if detail else ""
 
 
