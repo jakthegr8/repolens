@@ -91,6 +91,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   return { turns: [...state.turns.slice(0, -1), next] };
 }
 
+// Event data is checked where the page could break on it. Steps are only printed as text, and of usage the page
+// reads only `cost_usd` and `prices_as_of`, so a wrong field there shows as wrong text, never as a crash.
 function apply(turn: Turn, { event, data }: ServerEvent): Turn {
   switch (event) {
     case "step":

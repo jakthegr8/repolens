@@ -20,8 +20,9 @@ export function CitationChip({ citation }: { citation: Citation }) {
 
   function toggle() {
     setOpen(!open);
-    if (!open && language && !highlighted && !failed) {
-      // A grammar or shiki itself failed to load: the lines stay plain, and the chip says so.
+    if (!open && language && !highlighted) {
+      setFailed(false);
+      // A grammar or shiki itself failed to load: the lines stay plain, and the chip says so until it is reopened.
       highlight(lines, language).then(setHighlighted, () => setFailed(true));
     }
   }

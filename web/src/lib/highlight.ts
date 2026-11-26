@@ -48,19 +48,24 @@ export type Highlighted = { tokens: ThemedToken[][]; fg: string; bg: string };
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
+async function createHighlighter(): Promise<HighlighterCore> {
+  const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
+    import("shiki/core"),
+    import("shiki/engine/javascript"),
+  ]);
+  return createHighlighterCore({
+    themes: [import("shiki/themes/github-dark.mjs")],
+    langs: [],
+    engine: createJavaScriptRegexEngine(),
+  });
+}
+
 /** Colours the lines. Shiki's core, its JavaScript regex engine and the theme load on the first call. */
 export async function highlight(lines: string[], language: Language): Promise<Highlighted> {
-  highlighter ??= (async () => {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
-      import("shiki/core"),
-      import("shiki/engine/javascript"),
-    ]);
-    return createHighlighterCore({
-      themes: [import("shiki/themes/github-dark.mjs")],
-      langs: [],
-      engine: createJavaScriptRegexEngine(),
-    });
-  })();
+  highlighter ??= createHighlighter().catch((error: unknown) => {
+    highlighter = undefined; // not kept, so the next chip that opens tries again
+    throw error;
+  });
   const shiki = await highlighter;
   if (!shiki.getLoadedLanguages().includes(language)) await shiki.loadLanguage(GRAMMARS[language]());
   const { tokens, fg = "", bg = "" } = shiki.codeToTokens(lines.join("\n"), { lang: language, theme: THEME });
