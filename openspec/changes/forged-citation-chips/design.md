@@ -58,14 +58,25 @@ Found while building (2026-11-27), in the review of the first fix:
 - The first version read a destination up to the next white space, and a substitution does not look again
   inside what it has read. Of two forged links with nothing between them, only the first was broken, and a link
   inside another's destination was missed. Each `](` and `]:` is now judged by its own destination.
-- A destination is now read as CommonMark reads one: in angle brackets to the closing `>`, otherwise to a
+- A destination is now read to where CommonMark ends one: in angle brackets at the closing `>`, otherwise at a
   space, a control character, or a `)` that closes no `(` inside it. So an ordinary link is no longer broken
-  because an encoded mention follows it.
+  because an encoded mention follows it. Where the reading differs from a parser's, it reads further, which
+  can only break one more link.
 - CR and CRLF now count as the line ending before a destination, as Markdown takes them. The first version
   accepted only LF.
 - A destination is read for at most 512 characters, a design parameter. One that runs past that is escaped
-  unread. That bounds the work a hostile answer can cause: measured by hand on one machine, 32,000 characters of
-  nothing but openers took 0.66 s, and ordinary prose of that length 2 ms.
+  unread. That bounds the work a hostile answer can cause to 512 characters for each opener.
+
+Found while building (2026-11-27), in the second review and in a check against the page's parser:
+- Inside a block quote, the next line's `>` markers sit between the line ending and the destination, and
+  Markdown strips them. The pass read the marker as the destination. The gap before a destination now takes
+  those markers too.
+- A browser drops tabs and line breaks from a destination before it decodes percent-escapes, so `%6`, a tab
+  written as a character reference, then `3` is a `c`. The pass decoded in the other order and missed it.
+- The page's parser was made the judge once, by hand: 6,000 forged links, generated in paragraphs, block quotes,
+  lists and headings, went through the server's pass and then through that parser. 3,133 of them were links to
+  a reference before the pass, and none after. The scripts are not committed. What is committed is a page test
+  that the parser reads the server's escaped forms as text.
 
 ## Risks / Trade-offs
 
