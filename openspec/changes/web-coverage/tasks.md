@@ -1,8 +1,8 @@
 # Tasks: web-coverage
 
-One group, one pull request, from the branch `worktree-web-coverage`.
+Two groups, one pull request each.
 
-## 1. The coverage floor, and the tests it called for
+## 1. The coverage floor, and the tests it called for (PR `worktree-web-coverage`)
 
 - [x] 1.1 Write the failing gate first:
   - add `@vitest/coverage-v8`;
@@ -17,10 +17,19 @@ One group, one pull request, from the branch `worktree-web-coverage`.
 - [x] 1.3 Say what `make web-test` now does, in the Makefile and in the commands table of AGENTS.md. verify:
   `make spec` passes.
 
+## 2. The README (PR `docs/readme-coverage`)
+
+- [ ] 2.1 Write the failing tests first, in `web/vitest.config.test.ts`: "states the same floors in the README"
+  and "tells a README that states other floors, or none" (design decision 7). verify: the first fails before
+  2.2, because the README has no such sentence yet.
+- [ ] 2.2 State the gate and its four floors in the README's Development section, and point at the gate's test
+  from the "Where to look" table. verify: `make web-lint web-types web-test` passes, and so does the link check,
+  `api/tests/tooling/test_docs.py::test_relative_links_resolve`.
+
 ## Workflow follow-up
 
-- Archive this change once it is merged. verify: `openspec list` no longer shows `web-coverage`, and `make spec`
-  passes.
+- Archive this change once both groups are merged. verify: `openspec list` no longer shows `web-coverage`, and
+  `make spec` passes.
 
 ## Notes
 
