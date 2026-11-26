@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval smoke record-answers
+.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval eval-answers smoke record-answers
 
 GITLEAKS_VERSION := 8.30.1
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
@@ -82,6 +82,12 @@ eval-retrieval: test-db tools ## Full run: every model and mode, demo repository
 	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
 		uv run --locked python -m repolens.evals retrieval && uv run --locked python -m repolens.evals report
+
+eval-answers: test-db tools models ## Answer evals: every case, agent and single-shot, live (needs ANTHROPIC_API_KEY; estimate first, $2 cap)
+	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
+	[ -n "$$ANTHROPIC_API_KEY" ] || { echo "ANTHROPIC_API_KEY is not set: add it to .env.local" >&2; exit 1; }; \
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
+		uv run --locked python -m repolens.evals answers $(ARGS) && uv run --locked python -m repolens.evals report
 
 smoke: ## Build and start the whole stack, check it end to end, then tear it down
 	scripts/compose-smoke.sh
