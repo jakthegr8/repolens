@@ -16,7 +16,7 @@
 
 ## 2. Answer ledger (PR `feat/answer-ledger`)
 
-- [ ] 2.1 Write the failing tests first:
+- [x] 2.1 Write the failing tests first:
   - `api/tests/answering/test_ledger.py`: one row per answer, a run that fails before any model call, a failed
     write, a client that left, 404, 422 and 503;
   - `api/tests/db/test_ledger_append_only.py`;
@@ -24,7 +24,7 @@
   - `test_tools.py::test_embedding_failure_is_a_tool_error`.
 
   verify: they fail before 2.2.
-- [ ] 2.2 Build the ledger:
+- [x] 2.2 Build the ledger:
   - add migration `0002_answers.sql` with its trigger;
   - write and commit the row at the end of `answer()` and `search_answer()`;
   - put its id into `done` through the internal `recorded` item, and make replays ignore that item;
@@ -107,3 +107,12 @@
     the drawer, and tool-time embedding failures.
   - **Contrast:** the test reads the installed palette and lists every pair.
   - **Rejected lines:** added to decisions 3, 6 and 11.
+- 2026-11-26, group 2 built, checked with a fake or recorded model. Found while building:
+  - `test_tools.py::test_embedding_failure_is_a_tool_error` passed before the change. The dispatcher already
+    turned any failure into a tool error, so the test pins that behaviour rather than driving new code.
+  - Four existing tests expected the old shape:
+    - the migration tests counted one migration;
+    - the agent test ended its events at `usage`;
+    - the replays compared every event, so they now skip the internal `recorded` item.
+
+    No request changed, so M2's recordings still replay without being recorded again.
