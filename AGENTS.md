@@ -63,4 +63,5 @@ and the server validates each citation. The tree today holds:
 | `make eval-smoke` | Validates the golden set, then gates keyless retrieval on the fixtures against `evals/thresholds.yaml`. |
 | `make eval-report` | Fails if `evals/results/retrieval.md` no longer matches its results file. |
 | `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network the first time. |
+| `make record-answers` | Records the live answers that CI replays. Needs `ANTHROPIC_API_KEY`, costs about $0.50, and prints its estimate first. |
 | `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |

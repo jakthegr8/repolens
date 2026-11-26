@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval smoke
+.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval smoke record-answers
 
 GITLEAKS_VERSION := 8.30.1
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
@@ -43,6 +43,13 @@ api-types: ## Type-check the API in mypy strict mode
 
 api-test: test-db tools models ## Run the API tests against the test database, with no model downloads
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 uv run --locked pytest
+
+record-answers: test-db tools models ## Record the live answers CI replays (needs ANTHROPIC_API_KEY in .env.local; about $0.50)
+	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
+	[ -n "$$ANTHROPIC_API_KEY" ] || { echo "ANTHROPIC_API_KEY is not set: add it to .env.local" >&2; exit 1; }; \
+	cd api && RECORD_ANTHROPIC_API_KEY="$$ANTHROPIC_API_KEY" PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
+	HF_HUB_OFFLINE=1 uv run --locked pytest -o addopts="-ra --strict-markers" -p no:socket -s \
+	tests/answering/test_record_answers.py
 
 spec: ## Validate every OpenSpec change and spec in strict mode
 	$(OPENSPEC) validate --all --strict
