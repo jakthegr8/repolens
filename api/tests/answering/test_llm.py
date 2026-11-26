@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 from model_stub import CONNECTION_ERROR, Failure, ModelStub, Reply, Script, ToolCall
-from repolens.llm import PRICES, Claude, Outcome, Price, Usage, cost_of, price_for
 
 from repolens import llm
+from repolens.llm import PRICES, Claude, Outcome, Price, Usage, cost_of, price_for
 
 SYSTEM = [{"type": "text", "text": "You answer questions."}]
 QUESTION = [{"role": "user", "content": "How are passwords hashed?"}]
@@ -72,7 +72,7 @@ def test_text_is_forwarded_and_the_request_is_shaped() -> None:
     assert request["cache_control"] == {"type": "ephemeral"}  # the automatic breakpoint (design decision 4)
     assert request["output_config"] == {"effort": "medium"}
     assert request["tool_choice"] == {"type": "auto"}
-    assert stub.headers[0]["x-api-key"] == "test-key"
+    assert stub.headers[0]["authorization"] == "Bearer test-key"  # how SDK 2.x sends the key
     assert stub.headers[0]["x-stainless-retry-count"] == "0"
 
 

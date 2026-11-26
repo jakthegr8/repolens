@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,3 +25,12 @@ class Settings(BaseSettings):
     clone_timeout_s: float = Field(default=120, gt=0)
     clone_max_bytes: int = Field(default=524_288_000, gt=0)
     gitleaks_bin: str = "gitleaks"
+    # Answers need a key; without one, /ask returns cited search results (m2-answers, design decision 13).
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+    answer_model: str = "claude-sonnet-5-5"
+    rewrite_model: str = "claude-haiku-5-5"
+
+    @field_validator("anthropic_api_key", mode="before")
+    @classmethod
+    def _blank_key_is_no_key(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
