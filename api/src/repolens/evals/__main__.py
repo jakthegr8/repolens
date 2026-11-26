@@ -5,7 +5,8 @@
   results file.
 - `answers` asks every golden case in agent and single-shot mode against the live model, scores the answers,
   and writes their results file. It needs `ANTHROPIC_API_KEY`, and stops at its cost cap.
-- `report` regenerates the results tables from their files; with `--check` it only verifies them, as CI does.
+- `report` regenerates the results tables from their files, and the README sections that repeat them; with
+  `--check` it only verifies them, as CI does.
 """
 
 import argparse
@@ -18,7 +19,7 @@ from pathlib import Path
 from repolens.config import Settings
 from repolens.embeddings import MODELS
 from repolens.evals.golden import GoldenSetError, golden_hash, load_golden
-from repolens.evals.report import check_hash, render_answers, write_or_check
+from repolens.evals.report import ReadmeError, check_hash, readme_with, render, render_answers, write_or_check
 from repolens.evals.retrieval import EvalError, full_run, smoke
 
 # Default locations in a repository checkout: api/src/repolens/evals/__main__.py -> the repository root.
@@ -58,6 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report.add_argument("--answers-table", type=Path, default=EVALS / "results" / "answers.md")
     report.add_argument("--golden", type=Path, default=EVALS / "golden.yaml")
     report.add_argument("--fixtures", type=Path, default=EVALS / "fixtures")
+    report.add_argument("--readme", type=Path, default=REPO_ROOT / "README.md")
     report.add_argument("--check", action="store_true", help="fail if a table is stale, and write nothing")
     args = parser.parse_args(argv)
 
@@ -111,23 +113,43 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _report(args: argparse.Namespace) -> int:
-    """Both tables: retrieval always, answers once a live run has written its results."""
+    """Both tables and their README sections: retrieval always, answers once a live run has written its
+    results. A bad README marker fails the report before anything is written."""
     current = golden_hash(args.golden, args.fixtures)
     retrieval = json.loads(args.results.read_text())
+    answers = json.loads(args.answers_results.read_text()) if args.answers_results.exists() else None
+    if answers is None and args.answers_table.exists():
+        print(f"{args.answers_table} exists, but {args.answers_results} does not", file=sys.stderr)
+        return 1
+    tables = {"retrieval": render(retrieval)}
+    if answers is not None:
+        tables["answers"] = render_answers(answers)
+    try:
+        readme, stale = readme_with(args.readme.read_text(), tables, args.readme)
+    except ReadmeError as bad:
+        print(bad, file=sys.stderr)
+        return 1
     code = (check_hash(retrieval, args.results, current) if args.check else 0) or write_or_check(
-        retrieval, args.table, check=args.check
+        retrieval, args.table, check=args.check, rendered=tables["retrieval"]
     )
-    if not args.answers_results.exists():
-        if args.answers_table.exists():
-            print(f"{args.answers_table} exists, but {args.answers_results} does not", file=sys.stderr)
-            return 1
+    if answers is None:
         print("no answer results yet")
+    else:
+        answers_code = (
+            check_hash(answers, args.answers_results, current) if args.check else 0
+        ) or write_or_check(answers, args.answers_table, check=args.check, rendered=tables["answers"])
+        code = code or answers_code
+    if not args.check:
+        if stale:
+            args.readme.write_text(readme)
         return code
-    answers = json.loads(args.answers_results.read_text())
-    answers_code = (
-        check_hash(answers, args.answers_results, current) if args.check else 0
-    ) or write_or_check(answers, args.answers_table, check=args.check, rendered=render_answers(answers))
-    return code or answers_code
+    for name in stale:
+        print(
+            f"{args.readme}: its {name} section does not match its results;"
+            " run `python -m repolens.evals report`",
+            file=sys.stderr,
+        )
+    return code or int(bool(stale))
 
 
 if __name__ == "__main__":

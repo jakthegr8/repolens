@@ -1,4 +1,5 @@
-"""The retrieval results table, generated from the results file and never typed by hand."""
+"""The results tables, and the README sections that repeat them, generated from the results files and never
+typed by hand."""
 
 import sys
 from pathlib import Path
@@ -142,3 +143,48 @@ def write_or_check(results: dict[str, Any], table: Path, *, check: bool, rendere
         print(f"{table} does not match its results; run `python -m repolens.evals report`", file=sys.stderr)
         return 1
     return 0
+
+
+# The README repeats each table between its opening marker and CLOSE, so its numbers cannot drift.
+README_SECTIONS = {"retrieval": "<!-- results:retrieval -->", "answers": "<!-- results:answers -->"}
+CLOSE = "<!-- /results -->"
+
+
+class ReadmeError(ValueError):
+    """A README results marker that is missing, repeated or unclosed."""
+
+
+def readme_section(rendered: str) -> str:
+    """A results table as a README section: without its title line, and with each heading two levels lower."""
+    lines = rendered.splitlines()[1:]
+    return "\n".join(f"##{line}" if line.startswith("#") else line for line in lines).strip("\n")
+
+
+def _bounds(readme: str, name: str, path: Path) -> tuple[int, int]:
+    """Where a section's text starts and ends, between its markers."""
+    opening = README_SECTIONS[name]
+    count = readme.count(opening)
+    if count == 0:
+        raise ReadmeError(f"{path} has no {opening} marker")
+    if count > 1:
+        raise ReadmeError(f"{path} has {count} {opening} markers, not one")
+    start = readme.index(opening) + len(opening)
+    end = readme.find(CLOSE, start)
+    others = (readme.find(marker, start) for marker in README_SECTIONS.values() if marker != opening)
+    if end == -1 or any(-1 < other < end for other in others):
+        raise ReadmeError(f"{path}: {opening} has no {CLOSE} before the next section or the end of the file")
+    return start, end
+
+
+def readme_with(readme: str, tables: dict[str, str], path: Path) -> tuple[str, list[str]]:
+    """The README with each section holding its table, and the names of the sections that changed. Every
+    marker is checked first, so a bad one raises ReadmeError before any section is placed."""
+    for name in README_SECTIONS:
+        _bounds(readme, name, path)
+    changed: list[str] = []
+    for name, rendered in tables.items():
+        start, end = _bounds(readme, name, path)
+        placed = f"{readme[:start]}\n\n{readme_section(rendered)}\n\n{readme[end:]}"
+        if placed != readme:
+            readme, changed = placed, [*changed, name]
+    return readme, changed

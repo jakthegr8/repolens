@@ -6,7 +6,7 @@
   `test_stale_readme_section_fails` and `test_bad_readme_marker_fails`, and
   `api/tests/tooling/test_docs.py::test_relative_links_resolve` and `test_broken_link_is_named`. verify: they
   fail before 1.2 and 1.3, except `test_relative_links_resolve` if every link already resolves.
-- [ ] 1.2 Have `python -m repolens.evals report` write and check the two README sections (design decision 2).
+- [x] 1.2 Have `python -m repolens.evals report` write and check the two README sections (design decision 2).
   Add the markers to `README.md`, and replace the numbers its prose quotes with pointers to those sections. Say
   in the `eval-report` lines of the Makefile and AGENTS.md that the check covers the README. verify: the report
   tests pass, and `make eval-report` passes.
