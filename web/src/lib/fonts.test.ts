@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +9,15 @@ import { remoteFonts } from "./fonts";
 
 const read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 const packageCss = (name: string) => readFileSync(createRequire(import.meta.url).resolve(name), "utf8");
+
+/** Every .tsx file under src/components and src/app, tests left out, keyed by its path under src/. */
+function components(): Record<string, string> {
+  const src = fileURLToPath(new URL("../", import.meta.url));
+  const paths = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .map((path) => path.replaceAll("\\", "/"))
+    .filter((path) => /^(components|app)\//.test(path) && path.endsWith(".tsx") && !path.endsWith(".test.tsx"));
+  return Object.fromEntries(paths.map((path) => [path, readFileSync(src + path, "utf8")]));
+}
 
 describe("fonts", () => {
   it("loads the fonts from the app itself", () => {
@@ -26,6 +35,7 @@ describe("fonts", () => {
         "app/globals.css": globals,
         "instrument-sans": packageCss("@fontsource-variable/instrument-sans"),
         "jetbrains-mono": packageCss("@fontsource-variable/jetbrains-mono"),
+        ...components(),
       }),
     ).toEqual([]);
   });

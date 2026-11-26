@@ -48,6 +48,11 @@ describe("Chat", () => {
     expect(screen.getByText("Retrieved 6 passages")).toBeInTheDocument();
     expect(screen.getByText(/open_file/)).toBeInTheDocument();
     expect(screen.getByText(/\$0\.012 for 1 answer/)).toBeInTheDocument();
+    // Beside the thread, its sources: the one cited file and its range.
+    const sources = screen.getByRole("complementary", { name: "Sources in this thread" });
+    expect(sources).toHaveTextContent("app/auth.py");
+    expect(sources).toHaveTextContent("18-24");
+    expect(sources).toHaveTextContent("1 checked");
     expect(screen.queryByText(/answers need an Anthropic API key/i)).toBeNull();
     expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled();
     expect(screen.getByLabelText("Question")).toHaveValue("");
