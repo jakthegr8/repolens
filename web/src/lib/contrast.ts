@@ -48,6 +48,18 @@ export const PAIRS: Pair[] = [
   // The thread: white turn cards and composer, sage-900 in the dark theme.
   { text: "text-lens-800", on: "bg-white", where: "a turn's running line" },
   { text: "dark:text-lens-300", on: "dark:bg-sage-900", where: "a turn's running line" },
+  // Answers and citation chips. The cited lines sit on a dark panel in both themes.
+  { text: "text-sage-900", on: "bg-sage-100", where: "code blocks in answers" },
+  { text: "text-lens-800", on: "hover:bg-lens-100", where: "citation chips, hovered" },
+  { text: "dark:text-lens-300", on: "dark:hover:bg-lens-900", where: "citation chips, hovered" },
+  { text: "text-sage-100", on: "bg-sage-950", where: "cited lines" },
+  { text: "text-sage-400", on: "bg-sage-950", where: "cited line numbers" },
+  { text: "text-sage-300", on: "bg-sage-950", where: "the cited lines' permalink and notes" },
+  { text: "text-emerald-300", on: "bg-sage-950", where: "the cited lines' check label" },
+  { text: "text-sage-100", on: "dark:bg-sage-950", where: "cited lines" },
+  { text: "text-sage-400", on: "dark:bg-sage-950", where: "cited line numbers" },
+  { text: "text-sage-300", on: "dark:bg-sage-950", where: "the cited lines' permalink and notes" },
+  { text: "text-emerald-300", on: "dark:bg-sage-950", where: "the cited lines' check label" },
   // The light theme. The page is bg-white.
   { text: "text-zinc-900", on: "bg-white", where: "page text" },
   { text: "text-zinc-600", on: "bg-white", where: "muted text, the drawer's table headings" },
