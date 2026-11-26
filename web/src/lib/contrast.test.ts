@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { check, hex, PAIRS, palette, scan } from "./contrast";
+import { check, componentPaths, hex, PAIRS, palette, scan } from "./contrast";
 
 // The palette Tailwind actually installed, as OKLCH and hex values, then the app's own tokens from the global
 // stylesheet's theme, which add to it and win on a shared name.
@@ -72,5 +72,45 @@ describe("contrast", () => {
     expect(check([{ text: "text-zinc-500/50", on: "bg-white", where: "a note" }], colours)).toEqual([
       "text-zinc-500/50 on bg-white (a note): cannot be resolved",
     ]);
+  });
+
+  it("refuses a pair that puts a dark-theme text class on a light-theme background", () => {
+    // 16:1 apart, so only the mix of themes can fail it. No element shows this pairing.
+    expect(check([{ text: "dark:text-zinc-900", on: "bg-zinc-100", where: "a mistyped pair" }], colours)).toEqual([
+      "dark:text-zinc-900 on bg-zinc-100 (a mistyped pair): a dark-theme text class on a light-theme background",
+    ]);
+    // The other way round is real: a text class with no dark twin shows in both themes.
+    expect(check([{ text: "text-zinc-100", on: "dark:bg-zinc-900", where: "cited lines" }], colours)).toEqual([]);
+  });
+
+  it("reads class strings past apostrophes and comments", () => {
+    const fake = [
+      "export const Fake = ({ tone }: { tone: string }) => (",
+      "  <p>",
+      '    {/* it\'s */} <span className="text-teal-600">it\'s</span>',
+      "    {/* a `stray` tick */} <b className={`font-bold ${tone} text-teal-700`}>b</b> {`don't`}",
+      "  </p>",
+      ");",
+    ].join("\n");
+
+    expect(scan({ "Fake.tsx": fake }, PAIRS)).toEqual([
+      "Fake.tsx: text-teal-600 has no pair on a light background",
+      "Fake.tsx: text-teal-600 has no pair on a dark background",
+      "Fake.tsx: text-teal-700 has no pair on a light background",
+      "Fake.tsx: text-teal-700 has no pair on a dark background",
+    ]);
+  });
+
+  it("finds the components whichever way their paths are separated", () => {
+    const paths = [
+      "components\\Chat.tsx",
+      "components/Chat.test.tsx",
+      "components\\Chat.test.tsx",
+      "lib/chat.ts",
+      "app\\api\\ask\\route.ts",
+      "app/page.tsx",
+      "app\\layout.tsx",
+    ];
+    expect(componentPaths(paths)).toEqual(["components/Chat.tsx", "app/page.tsx", "app/layout.tsx"]);
   });
 });
