@@ -166,14 +166,10 @@ stylesheet or component SHALL load a font from another host.
 
 ### Requirement: Home page shows API status
 
-The web app SHALL render a home page whose header shows the RepoLens logo, the wordmark as the page's heading, and
-a status that shows one of three values:
-- "API ok" when the API's `/health` reports ok;
-- "API degraded: database unavailable" when `/health` reports degraded;
-- "API unavailable" when the API cannot be reached or answers with anything else.
-
-The header SHALL also say "Claude answers on" when `/health` reports that answers are enabled, and nothing about
-answers otherwise. In every case the page SHALL render.
+The home page's header SHALL show the RepoLens logo, the wordmark as the page's heading, and one of three statuses:
+"API ok" when `/health` reports ok, "API degraded: database unavailable" when it reports degraded, and "API
+unavailable" when the API cannot be reached or answers with anything else. It SHALL say "Claude answers on" only
+when `/health` reports that answers are enabled. In every case the page SHALL render.
 
 #### Scenario: API healthy
 
