@@ -1,0 +1,35 @@
+# Spec Delta: evals
+
+## MODIFIED Requirements
+
+### Requirement: Retrieval runs write results
+
+`make eval-retrieval` SHALL compute hit@5 and MRR@10 for every answerable case, for each retrieval mode and each
+embedder: the local models always, and voyage-code-3 when `VOYAGE_API_KEY` is set. It SHALL write them to
+`evals/results/retrieval.json`, with the golden-set hash, the embedder ids, the chunker version and the commit
+SHAs.
+
+The definitions: hit@5 holds when an expected file appears among the top 5 chunks; MRR@10 is the reciprocal
+rank of the first chunk from an expected file within the top 10.
+
+#### Scenario: Metrics on a hand-computed example
+
+- **GIVEN** ranked results where an expected file first appears at rank 3
+- **WHEN** the metrics are computed
+- **THEN** hit@5 is 1 and MRR@10 is 1/3
+- **AND** `api/tests/evals/test_metrics.py::test_hit_and_mrr_on_known_ranks` proves it
+
+#### Scenario: Expected file outside the top 10 (negative)
+
+- **GIVEN** ranked results where no expected file appears in the top 10
+- **WHEN** the metrics are computed
+- **THEN** hit@5 is 0 and MRR@10 is 0, and the case still counts in the denominator
+- **AND** `api/tests/evals/test_metrics.py::test_missed_case_scores_zero` proves it
+
+#### Scenario: No Voyage key (negative)
+
+- **GIVEN** `VOYAGE_API_KEY` is unset
+- **WHEN** a full run starts
+- **THEN** it measures the local models, says that voyage-code-3 was skipped for lack of a key, and writes no
+  voyage-code-3 rows
+- **AND** `api/tests/evals/test_full_run.py::test_hosted_embedder_skipped_without_key` proves it
