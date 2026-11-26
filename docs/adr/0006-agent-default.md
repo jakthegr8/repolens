@@ -5,15 +5,16 @@ Status: accepted, 2026-11-26. Measured again on 2026-11-26, after the not-found 
 ## Context
 
 RepoLens answers in agent mode by default: Claude Sonnet 5.5 reads the first search's results and can call
-three tools over the index. Single-shot mode makes one call over the same results, and exists as the baseline.
+three tools over the index. Single-shot mode makes one answering call over the same results, with no tools and at
+most one repair, and exists as the baseline.
 The answer evals of `m3-quality` compare the two on every golden case (design decisions 2 to 5).
 
 ## Measurements: the first run
 
 From `evals/results/answers.json` as committed in
 [48cdd63](https://github.com/jakthegr8/repolens/blob/48cdd63e5a47ef1832d822387f1a0cb1abc8d71a/evals/results/answers.json):
-golden set `f51dcd1`, prompt `92d895c`, graph `78b3d99`, judge `1690bee`. One run on 2026-11-26, which cost
-$1.07. Differences are agent minus single-shot, with paired bootstrap 95% intervals.
+golden set `f51dcd1`, prompt `92d895c`, graph `78b3d99`, judge `1690bee`; in any clone,
+`git show 48cdd63:evals/results/answers.json`. One run on 2026-11-26, which cost $1.07. Differences are agent minus single-shot, with paired bootstrap 95% intervals.
 
 | Measure | Agent | Single-shot | Difference [95% interval] | Pairs |
 |---|---|---|---|---|

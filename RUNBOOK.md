@@ -2,8 +2,8 @@
 
 What to do when RepoLens reports a failure. Each row gives what you see, where to look, and the fix. Two things
 help everywhere:
-- Every API response carries `X-Request-ID`. It equals the `trace_id` on the API's JSON log lines, which
-  `docker compose logs api` shows.
+- Every API response carries `X-Request-ID`, and the web app's `/api/` routes pass it on. It equals the
+  `trace_id` on the API's JSON log lines, which `docker compose logs api` shows.
 - Every answer is written to the ledger, failed ones included. `GET /answers/{id}` returns its row, with the
   error code, the stop reason and the trace id. The id arrives as `answer_id` at the end of the answer's stream.
 
@@ -13,7 +13,7 @@ help everywhere:
 
 | Symptom | Where to look | Fix |
 |---|---|---|
-| `upstream`: "The model's API could not be reached." | The ledger row's `error`. The API retries a timeout, a 408, a 429, a 5xx and a dropped connection before it gives up, unless the response asks it to wait more than 10 s. A failed embedding call during the question reports the same code, and so does a request that Anthropic refuses, such as one for a model name it does not know. | Ask again in a minute. If it keeps failing, check that the API container can reach the internet, and check the provider's status. |
+| `upstream`: "The model's API could not be reached." | The API's `model call failed` log lines at the trace id, which give the reason, such as an HTTP status. The ledger row's `error` holds only the code. The API retries a timeout, a 408, a 429, a 5xx and a dropped connection before it gives up, unless the response asks it to wait more than 10 s. A failed embedding call during the question reports the same code, and so does a request that Anthropic refuses, such as one for a model name it does not know. | Ask again in a minute. If it keeps failing, check that the API container can reach the internet, and check the provider's status. |
 | `auth`: "The Anthropic API key was rejected." | `GET /health` shows `"answers": "enabled"`, so a key is set, but Anthropic answered 401 or 403. | Put a valid `ANTHROPIC_API_KEY` in `.env.local`, then recreate the API container: `docker compose up --wait --force-recreate api`. A restart alone keeps the old key. |
 | `spend_limit`: `enforced_spend_limit_reached` | Anthropic answered 429 with that error code. RepoLens does not retry it. | Raise the spend limit in the Anthropic console, or wait for it to reset, then ask again. |
 | `internal`: "the answer failed" | The API's `answer failed` or `ask failed` log line at the trace id, which names the error's type. | This is a bug in RepoLens. Ask again, and if it repeats, report it with the trace id. The log holds ids and shapes, never the question or the code. |
@@ -27,7 +27,7 @@ plain-text ones from the framework: "Invalid host header" and "Internal Server E
 | Symptom | Where to look | Fix |
 |---|---|---|
 | HTTP 400 from `POST /repos` | The `detail` says why the source was refused. The check runs before any network call. | Give `https://github.com/<owner>/<repo>`, or the name of a folder inside the sources root: `REPOLENS_SOURCES` on the host, mounted at `/sources`. |
-| HTTP 400 "Invalid host header", from any API route | The request's host name is not in `REPOLENS_ALLOWED_HOSTS`, which defaults to `localhost,127.0.0.1,api`. | Call the API as `localhost` or `127.0.0.1`, or add the name to `REPOLENS_ALLOWED_HOSTS` in `.env.local`. |
+| HTTP 400 "Invalid host header", from any API route | The request's host name is not in `REPOLENS_ALLOWED_HOSTS`, which defaults to `localhost,127.0.0.1,api`. | Call the API as `localhost` or `127.0.0.1`, or add the name to `REPOLENS_ALLOWED_HOSTS` in `.env.local` and recreate the API container: `docker compose up --wait --force-recreate api`. |
 | HTTP 400 "an answer id is digits only", from the web app's `/api/answers/{id}` | The id in the path. | Use the `answer_id` that the answer's stream gave. |
 | HTTP 403 "this host name is not served", from the web app | The address in the browser. The web app's routes serve only `localhost`, `127.0.0.1` and `[::1]`. | Open http://localhost:3000. |
 | HTTP 403 "requests from other sites are refused", from the web app | The request's `Origin`: another site sent it. | Use the app's own pages. This refusal is deliberate. |
@@ -42,7 +42,7 @@ plain-text ones from the framework: "Invalid host header" and "Internal Server E
 | HTTP 500 "Internal Server Error" | `docker compose logs api`, at the request's `X-Request-ID`. | This is a bug in RepoLens. Report it with the request id. |
 | HTTP 502 "the API could not be reached", from the web app | `docker compose ps`, then `curl -fsS localhost:8000/health`. The web app calls the API at `API_URL`, which compose sets to `http://api:8000`. | Start the API with `docker compose up --wait api`. If it does not become healthy, read `docker compose logs api`. |
 | HTTP 503 "the database is unavailable", or `GET /health` reporting `"db": "unavailable"` | `docker compose ps db`, then `docker compose logs db`. | Start the database with `docker compose up --wait db`. |
-| HTTP 503 from `POST /search` or `POST /ask`, naming the embedder | The `detail`. `voyage-code-4` needs `VOYAGE_API_KEY`, `REPOLENS_EMBEDDER` may name a model the API does not know, or Voyage may have failed after 3 attempts. | Set `VOYAGE_API_KEY`, or set `REPOLENS_EMBEDDER` back to `BAAI/bge-small-en-v1.5` and ingest again. If Voyage failed, see the row for a Voyage 429, below. |
+| HTTP 503 from `POST /search` or `POST /ask`, naming the embedder | The `detail`. `voyage-code-4` needs `VOYAGE_API_KEY`, or `REPOLENS_EMBEDDER` may name a model the API does not know. On `POST /search` only, Voyage may also have failed after 3 attempts; `POST /ask` reports that as `upstream`. | Set `VOYAGE_API_KEY` in `.env.local`, or set `REPOLENS_EMBEDDER` back to `BAAI/bge-small-en-v1.5` and ingest again. Either way, recreate the API container: `docker compose up --wait --force-recreate api`. If Voyage failed, see the row for a Voyage 429, below. |
 
 ## Other failures
 
@@ -57,13 +57,15 @@ plain-text ones from the framework: "Invalid host header" and "Internal Server E
 
 ## Rolling back a bad deploy
 
-Compose builds the images from the checkout and tags none, so the previous image is the previous commit, built
-again.
+Compose builds the images from the checkout as `repolens-api` and `repolens-web`, and replaces them on each
+build, so the previous image is the previous commit, built again.
 
 1. Find the last good commit with `git log --oneline`.
 2. Check it out with `git switch --detach <commit>`.
 3. Rebuild and start the stack with `docker compose up --build --wait`.
-4. Check that `curl -fsS localhost:8000/health` reports `"status":"ok"`, and that `make smoke` passes.
+4. Check that `curl -fsS localhost:8000/health` reports `"status":"ok"`.
+5. To check it end to end, stop the stack with `docker compose down` and run `make smoke`, which uses the same
+   ports. Then start the stack again.
 
 The database volume stays. So far every migration only adds to the schema, and none is edited once it is on
 `main`. The migration runner applies only the files it has, so older code runs on the newer database. A deploy
@@ -77,7 +79,8 @@ previous index in place. To go back to an earlier index, ingest its source again
 
 A GitHub source is cloned at the latest commit of its default branch. To index an earlier commit, clone the
 repository into the sources root, check that commit out, and index the folder. The stack must run with the
-same `REPOLENS_SOURCES`, as the README's quickstart shows.
+same `REPOLENS_SOURCES`, as the README's quickstart shows. An index built from a local folder records a content
+hash as its `revision`, not the commit, and its citations carry no GitHub links.
 
 ```bash
 git clone https://github.com/<owner>/<repo> "$REPOLENS_SOURCES/<repo>"

@@ -3,7 +3,7 @@
 ## Workflow
 
 1. **Spec first.** Each piece of work starts as an OpenSpec change: a proposal, spec deltas with scenarios, a
-   design, and tasks. Each task names the test that proves it.
+   design, and tasks. Each task ends with its verify step.
 2. **Test first.** Commit the failing test, then the code that makes it pass.
 3. **One pull request per task group.** Run `make check` before pushing, and fill in the PR template.
 4. **Merge on green.** A pull request merges by rebase, and only when every CI job is green. Each milestone
