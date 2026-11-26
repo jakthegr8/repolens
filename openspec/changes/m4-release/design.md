@@ -61,7 +61,9 @@ test needs no network.
 - Rejected: a link-checking tool. It would be a new dependency for one loop.
 
 Found while building (2026-11-26): a link inside code, fenced or inline, is not a link once rendered, so the
-check skips it. This decision's own `[text](path)` is one.
+check skips it. This decision's own `[text](path)` is one. A target that resolves outside the repository,
+such as `/etc/hosts` or a `..` path that climbs out, counts as broken, so no link passes on a file that only one
+machine has.
 
 ### 4. The runbook
 
