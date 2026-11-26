@@ -60,35 +60,9 @@ export const PAIRS: Pair[] = [
   { text: "text-sage-400", on: "dark:bg-sage-950", where: "cited line numbers" },
   { text: "text-sage-300", on: "dark:bg-sage-950", where: "the cited lines' permalink and notes" },
   { text: "text-emerald-300", on: "dark:bg-sage-950", where: "the cited lines' check label" },
-  // The light theme. The page is bg-white.
-  { text: "text-zinc-900", on: "bg-white", where: "page text" },
-  { text: "text-zinc-600", on: "bg-white", where: "muted text, the drawer's table headings" },
-  { text: "text-zinc-500", on: "bg-white", where: "steps, the cost footer, waiting text" },
-  { text: "text-zinc-700", on: "bg-white", where: "the health badge, the Why this answer button" },
-  { text: "text-rose-600", on: "bg-white", where: "errors" },
-  { text: "text-amber-700", on: "bg-white", where: "an ingest already running" },
-  { text: "placeholder:text-zinc-500", on: "bg-white", where: "input placeholders" },
-  { text: "text-white", on: "bg-zinc-900", where: "buttons" },
-  { text: "text-zinc-900", on: "bg-zinc-100", where: "code blocks in answers" },
-  { text: "text-zinc-700", on: "bg-zinc-100", where: "citation chips" },
-  { text: "text-zinc-700", on: "hover:bg-zinc-200", where: "citation chips, hovered" },
-  { text: "text-zinc-100", on: "bg-zinc-900", where: "cited lines" },
-  { text: "text-zinc-400", on: "bg-zinc-900", where: "cited line numbers" },
-  { text: "text-zinc-300", on: "bg-zinc-900", where: "the cited lines' permalink and notes" },
-  // The dark theme. The page is dark:bg-zinc-950, and the cited lines keep their dark panel.
-  { text: "dark:text-zinc-100", on: "dark:bg-zinc-950", where: "page text" },
-  { text: "dark:text-zinc-400", on: "dark:bg-zinc-950", where: "muted text, steps, the cost footer, waiting text" },
-  { text: "dark:text-zinc-300", on: "dark:bg-zinc-950", where: "the health badge, the Why this answer button" },
-  { text: "dark:text-rose-400", on: "dark:bg-zinc-950", where: "errors" },
-  { text: "dark:text-amber-400", on: "dark:bg-zinc-950", where: "an ingest already running" },
-  { text: "dark:placeholder:text-zinc-400", on: "dark:bg-zinc-950", where: "input placeholders" },
-  { text: "dark:text-zinc-900", on: "dark:bg-zinc-100", where: "buttons" },
-  { text: "dark:text-zinc-100", on: "dark:bg-zinc-900", where: "code blocks in answers" },
-  { text: "dark:text-zinc-300", on: "dark:bg-zinc-800", where: "citation chips" },
-  { text: "dark:text-zinc-300", on: "dark:hover:bg-zinc-700", where: "citation chips, hovered" },
-  { text: "text-zinc-100", on: "dark:bg-zinc-900", where: "cited lines" },
-  { text: "text-zinc-400", on: "dark:bg-zinc-900", where: "cited line numbers" },
-  { text: "text-zinc-300", on: "dark:bg-zinc-900", where: "the cited lines' permalink and notes" },
+  // The "Why this answer" button: white, or sage-900 in the dark theme, with teal text on hover.
+  { text: "hover:text-lens-800", on: "bg-white", where: "the Why this answer button, hovered" },
+  { text: "dark:hover:text-lens-300", on: "dark:bg-sage-900", where: "the Why this answer button, hovered" },
 ];
 
 // WCAG 2 AA for normal text.

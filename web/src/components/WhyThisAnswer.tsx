@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { errorMessage } from "@/lib/api";
 import type { Usage } from "@/lib/chat";
+import { useCountUp } from "@/lib/useCountUp";
 
 import { usd } from "./CostFooter";
 
@@ -40,16 +41,35 @@ function isLedgerRow(value: unknown): value is LedgerRow {
   return lists && (usage === null || (isObject(usage) && isObject(usage.models) && Object.values(usage.models).every(isObject)));
 }
 
-const count = (value: unknown) => (typeof value === "number" ? value.toLocaleString("en-US") : "unknown");
-const seconds = (ms: unknown) => (typeof ms === "number" ? `${(ms / 1000).toFixed(1)} s` : "none");
 const rank = (value: unknown) => (value === null || value === undefined ? "—" : String(value));
+
+/** A number from the row, counting up once; "unknown" when the row does not report it. */
+function Count({ value, format = (n) => Math.round(n).toLocaleString("en-US") }: { value: unknown; format?: (n: number) => string }) {
+  const shown = useCountUp(typeof value === "number" ? value : 0);
+  return <>{typeof value === "number" ? format(shown) : "unknown"}</>;
+}
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h3 className="font-medium">{title}</h3>
+    <div className="flex flex-col gap-2.5 border-t border-sage-200 pt-4 first:border-t-0 first:pt-0 dark:border-sage-800">
+      <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400">{title}</h3>
       {children}
     </div>
+  );
+}
+
+/** A figure from the usage, label over value. The hidden colon keeps "Cost: $0.012" as one phrase for readers. */
+function Figure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <p className="flex flex-col gap-1 rounded-2xl bg-sage-50 px-3.5 py-3 dark:bg-sage-850">
+      <span className="text-xs text-sage-600 dark:text-sage-400">
+        {label}
+        <span className="sr-only">: </span>
+      </span>
+      <span className="text-xl font-semibold tabular-nums">{children}</span>
+    </p>
   );
 }
 
@@ -57,6 +77,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 // model or the repository.
 function Row({ row }: { row: LedgerRow }) {
   const { usage } = row;
+  const best = Math.max(0, ...row.retrieved.map((hit) => (typeof hit.score === "number" ? hit.score : 0)));
   return (
     <>
       <Part title="Question">
@@ -67,12 +88,12 @@ function Row({ row }: { row: LedgerRow }) {
         {row.retrieved.length === 0 ? (
           <p>No chunks were retrieved.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="text-left font-mono text-xs">
-              <thead className="text-zinc-600 dark:text-zinc-400">
+          <div className="overflow-x-auto rounded-2xl border border-sage-200 dark:border-sage-800">
+            <table className="w-full min-w-[30rem] text-left text-sm tabular-nums">
+              <thead className="bg-sage-50 text-sage-600 dark:bg-sage-850 dark:text-sage-400">
                 <tr>
                   {["Chunk", "Rank", "Dense rank", "Full-text rank", "Score"].map((heading) => (
-                    <th key={heading} scope="col" className="pr-4 font-normal">
+                    <th key={heading} scope="col" className="px-3 py-2 font-semibold">
                       {heading}
                     </th>
                   ))}
@@ -80,12 +101,28 @@ function Row({ row }: { row: LedgerRow }) {
               </thead>
               <tbody>
                 {row.retrieved.map((hit, i) => (
-                  <tr key={i}>
-                    <td className="break-all pr-4">{`${hit.path}:${hit.start_line}-${hit.end_line}`}</td>
-                    <td className="pr-4">{rank(hit.rank)}</td>
-                    <td className="pr-4">{rank(hit.dense_rank)}</td>
-                    <td className="pr-4">{rank(hit.fts_rank)}</td>
-                    <td>{typeof hit.score === "number" ? hit.score.toFixed(4) : "—"}</td>
+                  <tr key={i} className="border-t border-sage-200 dark:border-sage-800">
+                    <td className="break-all px-3 py-2 font-mono text-xs">{`${hit.path}:${hit.start_line}-${hit.end_line}`}</td>
+                    <td className="px-3 py-2 font-semibold">{rank(hit.rank)}</td>
+                    <td className="px-3 py-2">{rank(hit.dense_rank)}</td>
+                    <td className="px-3 py-2">{rank(hit.fts_rank)}</td>
+                    <td className="px-3 py-2">
+                      {typeof hit.score === "number" ? (
+                        <span className="flex items-center gap-2">
+                          <span aria-hidden="true" className="block h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-lens-50 dark:bg-lens-950">
+                            <span
+                              style={{ width: `${best > 0 ? (100 * hit.score) / best : 0}%`, animationDelay: `${60 * i}ms` }}
+                              className="block h-full origin-left rounded-full bg-lens-700 motion-safe:animate-grow dark:bg-lens-400"
+                            />
+                          </span>
+                          <span className="font-mono text-xs">
+                            <Count value={hit.score} format={(n) => n.toFixed(4)} />
+                          </span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -97,13 +134,21 @@ function Row({ row }: { row: LedgerRow }) {
         {row.tools.length === 0 ? (
           <p>No tools were called.</p>
         ) : (
-          <ul className="flex flex-col gap-1 font-mono text-xs">
+          <ol className="flex flex-col gap-2">
             {row.tools.map((tool, i) => (
-              <li key={i} className="break-all">
-                {`${tool.name} ${JSON.stringify(tool.input)}${tool.is_error ? " (failed)" : ""}`}
+              <li key={i} className="flex items-start gap-3 rounded-2xl bg-sage-50 px-3 py-2.5 dark:bg-sage-850">
+                <span
+                  aria-hidden="true"
+                  className="grid size-6 shrink-0 place-items-center rounded-full bg-lens-700 text-xs font-bold text-white dark:bg-lens-400 dark:text-sage-950"
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0 break-all font-mono text-xs leading-6">
+                  {`${tool.name} ${JSON.stringify(tool.input)}${tool.is_error ? " (failed)" : ""}`}
+                </span>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
       </Part>
       <Part title="Usage">
@@ -111,17 +156,33 @@ function Row({ row }: { row: LedgerRow }) {
           <p>No model was called.</p>
         ) : (
           <>
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1.5 text-sm">
               {Object.entries(usage.models).map(([model, tokens]) => (
                 <li key={model}>
-                  {`${model}: ${count(tokens.input_tokens)} input, ${count(tokens.output_tokens)} output, ` +
-                    `${count(tokens.cache_read_tokens)} cache read and ${count(tokens.cache_write_tokens)} cache write tokens`}
+                  <span className="font-mono">{model}</span>
+                  {": "}
+                  <Count value={tokens.input_tokens} />
+                  {" input, "}
+                  <Count value={tokens.output_tokens} />
+                  {" output, "}
+                  <Count value={tokens.cache_read_tokens} />
+                  {" cache read and "}
+                  <Count value={tokens.cache_write_tokens} />
+                  {" cache write tokens"}
                 </li>
               ))}
             </ul>
-            <p>{`Cost: ${typeof usage.cost_usd === "number" ? usd(usage.cost_usd) : "unknown"}`}</p>
-            <p>{`Latency: ${seconds(usage.latency_ms)}`}</p>
-            <p>{`First token: ${seconds(usage.ttft_ms)}`}</p>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(130px,100%),1fr))] gap-2.5">
+              <Figure label="Cost">
+                {typeof usage.cost_usd === "number" ? <Count value={usage.cost_usd} format={usd} /> : "unknown"}
+              </Figure>
+              <Figure label="Latency">
+                <Count value={usage.latency_ms} format={seconds} />
+              </Figure>
+              <Figure label="First token">
+                {typeof usage.ttft_ms === "number" ? <Count value={usage.ttft_ms} format={seconds} /> : "none"}
+              </Figure>
+            </div>
           </>
         )}
       </Part>
@@ -140,11 +201,11 @@ function Row({ row }: { row: LedgerRow }) {
         {usage === null ? (
           <p>No model was called, so no versions were recorded.</p>
         ) : (
-          <>
+          <div className="flex flex-col gap-1 font-mono text-xs">
             <p>{`Prompt version: ${usage.prompt_version}`}</p>
             <p>{`Graph version: ${usage.graph_version}`}</p>
             <p>{`Models: ${Object.keys(usage.models).join(", ") || "none"}`}</p>
-          </>
+          </div>
         )}
       </Part>
     </>
@@ -194,28 +255,49 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={drawer}
         onClick={toggle}
-        className="w-fit text-sm text-zinc-700 underline underline-offset-2 dark:text-zinc-300"
+        className={
+          open
+            ? "inline-flex h-11 w-fit items-center gap-2 rounded-full border border-lens-700 bg-lens-50 px-4 text-sm font-semibold text-lens-800 dark:border-lens-400 dark:bg-lens-950 dark:text-lens-300"
+            : "inline-flex h-11 w-fit items-center gap-2 rounded-full border border-sage-300 bg-white px-4 text-sm font-semibold text-sage-900 transition hover:border-lens-700 hover:text-lens-800 dark:border-sage-700 dark:bg-sage-900 dark:text-sage-100 dark:hover:border-lens-400 dark:hover:text-lens-300"
+        }
       >
+        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="size-4 stroke-current">
+          <path d="M2.5 4H13.5M2.5 8H10M2.5 12H8" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="12" cy="11.5" r="2" strokeWidth="1.5" />
+        </svg>
         Why this answer
       </button>
       {open && (
         <section
           id={drawer}
           aria-label="Why this answer"
-          className="flex flex-col gap-4 rounded-md border border-zinc-200 p-4 text-sm dark:border-zinc-800"
+          className="flex flex-col gap-4 overflow-hidden rounded-3xl border border-sage-200 bg-white p-5 text-sm shadow-lg motion-safe:animate-rise sm:p-6 dark:border-sage-800 dark:bg-sage-900"
         >
+          <span
+            aria-hidden="true"
+            className="-mx-6 -mt-6 mb-1 block h-1 bg-gradient-to-r from-lens-500 via-sun-400 to-ember-500 max-sm:-mx-5 max-sm:-mt-5"
+          />
           {error && (
-            <p role="alert" className="text-rose-600 dark:text-rose-400">
+            <p role="alert" className="font-semibold text-rose-700 dark:text-rose-300">
               {error}
             </p>
           )}
-          {loading && <p className="text-zinc-600 dark:text-zinc-400">Loading…</p>}
+          {loading && (
+            <>
+              <p className="text-sage-600 dark:text-sage-400">Loading…</p>
+              <div aria-hidden="true" className="flex flex-col gap-2.5">
+                {["w-full", "w-11/12", "w-3/4"].map((width) => (
+                  <span key={width} data-placeholder className={`block h-3 rounded-full ${width} skeleton motion-safe:animate-shimmer`} />
+                ))}
+              </div>
+            </>
+          )}
           {row && <Row row={row} />}
         </section>
       )}

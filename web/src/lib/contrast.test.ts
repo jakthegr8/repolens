@@ -57,7 +57,7 @@ describe("contrast", () => {
   it("fails on a colour it cannot resolve", () => {
     const fake = [
       '<p className="text-teal-600 dark:text-teal-300">a</p>',
-      '<p className="text-zinc-500/50 dark:text-zinc-400">b</p>',
+      '<p className="text-zinc-500/50 dark:text-sage-400">b</p>',
       '<i className="opacity-50">c</i>',
       '<b className="md:text-zinc-900">d</b>',
     ].join("\n");
