@@ -59,7 +59,7 @@ and the server validates each citation. The tree today holds:
 | `make setup` | Installs API and web dependencies from their lockfiles. |
 | `make web-lint` | Runs ESLint on the web app. |
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
-| `make web-test` | Runs vitest. |
+| `make web-test` | Runs vitest with V8 coverage over `web/src/`, and fails below the floors in `web/vitest.config.mts`. |
 | `make eval-smoke` | Validates the golden set, then gates keyless retrieval on the fixtures against `evals/thresholds.yaml`. |
 | `make eval-report` | Fails if `evals/results/retrieval.md`, `answers.md` or the README's results sections no longer match their results files, or if a results file was measured against another golden set. |
 | `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network on every run, to fetch the demo repository at its pinned commit. Measures voyage-code-4 only with `VOYAGE_API_KEY` in `.env.local`, which sends every chunk to Voyage. |

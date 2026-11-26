@@ -40,8 +40,8 @@ cover 91.5% of statements, 84.6% of branches, 90.1% of functions and 92.6% of li
 
 ## Assumptions Taken as Defaults
 
-- **The floors** are whole percentages just under what the suite covers when this change lands. They are
-  parameters, not findings.
+- **The floors** are two whole points under what the suite covers when this change lands. They are parameters,
+  not findings.
 - **Coverage runs on every `make web-test`,** with no separate target, so `make check` and CI keep the same list
   of gates.
 - **V8 coverage, not Istanbul:** it needs no instrumentation step.

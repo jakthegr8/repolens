@@ -68,7 +68,7 @@ web-lint: ## Lint the web app
 web-types: ## Type-check the web app
 	cd web && npm run typecheck
 
-web-test: ## Run the web tests
+web-test: ## Run the web tests with coverage, failing below the floors in web/vitest.config.mts
 	cd web && npm test
 
 eval-smoke: test-db tools models ## Validate the golden set, then gate keyless retrieval on the fixtures
