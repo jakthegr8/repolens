@@ -34,7 +34,7 @@ the README sections too.
 
 - [x] 3.1 Write the failing tests first: `test_docs.py::test_runbook_covers_every_failure` and
   `test_unexplained_code_is_named`. verify: both fail before 3.2.
-- [ ] 3.2 Write `RUNBOOK.md` (design decision 4), with its two rollbacks. verify: the 3.1 tests pass.
+- [x] 3.2 Write `RUNBOOK.md` (design decision 4), with its two rollbacks. verify: the 3.1 tests pass.
 - [ ] 3.3 Rewrite `README.md` in the order of the proposal, with the Mermaid diagram, the Layer / Choice / Why
   table, and `[ARUN: …]` skeletons for sections 5 and 8 to 12 (design decision 5). The status line names the
   sections still to be written. Keep the generated sections and the screenshots, and add a short recording of an
@@ -97,3 +97,13 @@ still gets its test first.
 - An observation from the run's local ledger, which is not committed: both single-shot refusals say that the
   code that implements the feature was not among their sources, then cite the related lines.
 - M4's spend so far: $0.1167 for the recordings and $1.0923 for this run, $1.2090 in all.
+
+### 2026-11-26: the runbook (tasks 3.1 and 3.2)
+
+- **Checked with tests:** both runbook tests failed on the missing collection, and pass with `RUNBOOK.md`. The
+  collection finds the codes `upstream`, `auth`, `spend_limit` and `internal`, and the statuses 400, 403, 404,
+  409, 415, 422, 429, 500, 502 and 503, as design decision 4 lists them.
+- Each row comes from the code: the messages, the settings, the startup recovery that fails an interrupted
+  ingest, and the migration runner, which applies only the files it has.
+- Found while building: compose tags no image, so the deploy rollback rebuilds the last good commit. Design
+  decision 4 has the note.
