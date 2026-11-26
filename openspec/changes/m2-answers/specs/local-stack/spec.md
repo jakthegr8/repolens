@@ -9,7 +9,8 @@ Without an Anthropic API key, `/ask` SHALL answer in search mode.
 
 #### Scenario: The stack with no keys (negative)
 
-- **GIVEN** a clean checkout with no `.env.local`
+- **GIVEN** no key reaches the API: a clean checkout with no `.env.local`, or the smoke's override, which blanks
+  both keys
 - **WHEN** the stack is up and tiny-shop is ingested
 - **THEN** `/health` reports `answers` "no_key", and `/ask` streams a `search` answer that ends in `done`
 - **AND** `scripts/compose-smoke.sh` proves it
