@@ -1,1 +1,42 @@
 @import "tailwindcss";
+
+/* The app's own colour scales (web-redesign, design decision 1). The contrast test reads them from here. */
+@theme {
+  --color-sage-50: #f5f6f3;
+  --color-sage-100: #ecefea;
+  --color-sage-200: #dadfd8;
+  --color-sage-300: #c9cfc6;
+  --color-sage-400: #9aa39e;
+  --color-sage-500: #7f8984;
+  --color-sage-600: #5b635e;
+  --color-sage-700: #3a423d;
+  --color-sage-800: #262e2a;
+  --color-sage-850: #1a211e;
+  --color-sage-900: #121614;
+  --color-sage-950: #0b0f0d;
+
+  --color-lens-50: #e6f4f3;
+  --color-lens-100: #cdebe8;
+  --color-lens-300: #8fe0dc;
+  --color-lens-400: #5ed6d1;
+  --color-lens-500: #08bdb8;
+  --color-lens-600: #008c85;
+  --color-lens-700: #00706b;
+  --color-lens-800: #005a56;
+  --color-lens-900: #0f3d3a;
+  --color-lens-950: #0a2826;
+
+  --color-ember-50: #fff2e9;
+  --color-ember-300: #ffb27a;
+  --color-ember-500: #ff7f1f;
+  --color-ember-600: #e0650a;
+  --color-ember-700: #b34d00;
+  --color-ember-950: #2b1608;
+
+  --color-sun-50: #fff6d6;
+  --color-sun-100: #fff4d1;
+  --color-sun-300: #ffd866;
+  --color-sun-400: #ffcf36;
+  --color-sun-800: #7a4d00;
+  --color-sun-950: #2a2205;
+}
