@@ -104,7 +104,11 @@ def golden_hash(golden_path: Path, fixtures_root: Path) -> str:
     fixture no case targets, such as the injection suite's, is left out, so changing it stales no results."""
     document = yaml.safe_load(golden_path.read_text())
     cases = document.get("cases", []) if isinstance(document, dict) else []
-    targets = {str(case.get("target")) for case in cases if isinstance(case, dict)}
+    targets = {
+        Path(str(case.get("target"))).parts[0]
+        for case in cases
+        if isinstance(case, dict) and case.get("target")
+    }
     digest = hashlib.sha256(golden_path.read_bytes())
     files = (
         item
