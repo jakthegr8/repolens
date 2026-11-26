@@ -66,3 +66,23 @@ answered 429 and said that such an account is limited to 3 requests and 10,000 t
 exceeds. The maintainer chose to ship voyage-code-4 unmeasured, instead of adding a payment method or slowing
 the embedder to that limit. So this record says nothing about whether it beats bge-small, and the default stays
 bge-small.
+
+## Amendment, 2026-11-26: re-measured on 16 demo cases
+
+The golden set grew to 20 demo cases, 16 of them answerable (m3-quality, task group 1), so every model was
+measured again. From `evals/results/retrieval.json`, golden set `f51dcd1`:
+
+| Model | Hybrid hit@5 / MRR@10 | Dense hit@5 / MRR@10 | Ingest time |
+|---|---|---|---|
+| `BAAI/bge-small-en-v1.5` | 0.69 / 0.44 | 0.75 / 0.50 | 35 s |
+| `nomic-ai/nomic-embed-text-v1.5-Q` | 0.62 / 0.51 | 0.69 / 0.43 | 60 s |
+| `jinaai/jina-embeddings-v2-base-code` | 0.69 / 0.61 | 0.50 / 0.42 | 131 s |
+
+- **jina comes closest to the condition above.** In hybrid mode it ranks a case's first expected file higher
+  than bge-small in 6 cases, lower in 3, and the same in 7. In dense mode it is higher in 5 and lower in 7.
+  Its hybrid hit@5 equals bge-small's.
+- **nomic against bge-small:** higher in 7 hybrid cases and lower in 5. In dense mode, higher in 2 and lower in 9.
+- With 16 cases, one case moves hit@5 by about 0.06.
+
+The decision stands. No model is ahead in both modes, and bge-small keeps the tie-breakers. The answer evals
+of the same change show next whether retrieval differences of this size change answers.
