@@ -44,8 +44,8 @@ describe("useCountUp", () => {
 
   it("counts up to the value", () => {
     motion(false);
-    const { queue, tick, cancel } = frames();
-    const { result, rerender, unmount } = renderHook(({ value }) => useCountUp(value), { initialProps: { value: 806 } });
+    const { queue, tick } = frames();
+    const { result, unmount } = renderHook(({ value }) => useCountUp(value), { initialProps: { value: 806 } });
 
     expect(result.current).toBe(0);
     tick(1000); // the first frame sets the start
