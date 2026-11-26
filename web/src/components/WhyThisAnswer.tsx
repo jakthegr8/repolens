@@ -53,7 +53,7 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2.5 border-t border-sage-200 pt-4 first:border-t-0 first:pt-0 dark:border-sage-800">
+    <div className="flex flex-col gap-2.5 border-t border-sage-200 pt-4 first-of-type:border-t-0 first-of-type:pt-0 dark:border-sage-800">
       <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400">{title}</h3>
       {children}
     </div>
