@@ -92,6 +92,29 @@ describe("WhyThisAnswer", () => {
     }
   });
 
+  it("shows placeholder rows while loading", async () => {
+    let arrive!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            arrive = resolve;
+          }),
+      ),
+    );
+    render(<WhyThisAnswer answerId={12} />);
+
+    const drawer = openDrawer();
+
+    expect(within(drawer).getByText("Loading…")).toBeInTheDocument();
+    expect(drawer.querySelectorAll("[data-placeholder]")).toHaveLength(3);
+    arrive(Response.json(LEDGER_ROW));
+    expect(await within(drawer).findByRole("table")).toBeInTheDocument();
+    expect(within(drawer).queryByText("Loading…")).toBeNull();
+    expect(drawer.querySelector("[data-placeholder]")).toBeNull();
+  });
+
   it("shows a failed load", async () => {
     for (const [status, detail] of [
       [404, "no answer has the id 12"],
@@ -109,6 +132,7 @@ describe("WhyThisAnswer", () => {
       const drawer = openDrawer();
 
       expect(await within(drawer).findByRole("alert")).toHaveTextContent(detail);
+      expect(drawer.querySelector("[data-placeholder]")).toBeNull();
       expect(answer).toBeInTheDocument();
       expect(answer.outerHTML).toBe(before);
       unmount();
