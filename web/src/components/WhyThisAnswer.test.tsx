@@ -36,6 +36,58 @@ function openDrawer() {
 describe("WhyThisAnswer", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("names the drawer it controls only while the drawer is open", async () => {
+    stubFetch({ "GET /api/answers/12": () => Response.json(LEDGER_ROW) });
+    render(<WhyThisAnswer answerId={12} />);
+    const button = screen.getByRole("button", WHY);
+    // Closed, the drawer is not in the page, so the button has nothing to point at.
+    expect(button).not.toHaveAttribute("aria-controls");
+
+    const drawer = openDrawer();
+
+    expect(drawer.id).not.toBe("");
+    expect(button).toHaveAttribute("aria-controls", drawer.id);
+    await within(drawer).findByRole("table");
+    fireEvent.click(button);
+    expect(button).not.toHaveAttribute("aria-controls");
+  });
+
+  it("says when the row takes too long, and tries again when opened again", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const timedOut = () => new DOMException("The operation timed out.", "TimeoutError");
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      throw timedOut();
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<WhyThisAnswer answerId={12} />);
+    const button = screen.getByRole("button", WHY);
+
+    // No response within the limit.
+    const drawer = openDrawer();
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent("The answer record took too long to load.");
+    expect(within(drawer).queryByText("Loading…")).toBeNull();
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeout.mock.results[0].value);
+
+    // A response whose body stalls past the limit.
+    const stalled = new ReadableStream({ start: (controller) => controller.error(timedOut()) });
+    fetchMock.mockResolvedValueOnce(new Response(stalled, { headers: { "content-type": "application/json" } }));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(await within(screen.getByRole("region", WHY)).findByRole("alert")).toHaveTextContent(
+      "The answer record took too long to load.",
+    );
+
+    // Opened once more, it loads.
+    fetchMock.mockResolvedValueOnce(Response.json(LEDGER_ROW));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await within(screen.getByRole("region", WHY)).findByRole("table")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("shows the ledger row", async () => {
