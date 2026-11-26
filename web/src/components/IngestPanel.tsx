@@ -3,13 +3,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { errorMessage } from "@/lib/api";
+import { useCountUp } from "@/lib/useCountUp";
 
-// The fields of `GET /repos/current` that the panel shows.
+import { Spinner } from "./Spinner";
+
+// The fields of `GET /repos/current` that the panel shows. `revision`, `embedder` and `long_lines` came later, so
+// the panel shows them only when they are there.
 type IndexReport = {
   source: string;
+  revision?: string;
+  embedder?: string;
   files: number;
   skipped: number;
   chunks: number;
+  long_lines?: number;
   skips_by_reason: Record<string, number>;
   flags_by_kind: Record<string, number>;
 };
@@ -30,10 +37,166 @@ function isReport(value: unknown): value is Report {
   return indexOk && (last_attempt === null || isObject(last_attempt));
 }
 
-const counts = (byName: Record<string, number>) =>
-  Object.entries(byName)
-    .map(([name, count]) => `${name} ${count}`)
-    .join(", ");
+// The ingest's phases in the order the API runs them, with what each does (api/src/repolens/ingest/pipeline.py).
+const PHASES = [
+  { key: "fetch", name: "Fetch", note: "Clone or copy" },
+  { key: "scan", name: "Scan", note: "Secret scan" },
+  { key: "walk", name: "Walk", note: "Skips by reason" },
+  { key: "chunk", name: "Chunk", note: "Syntax trees" },
+  { key: "embed", name: "Embed", note: "Vectors" },
+  { key: "store", name: "Store", note: "One transaction" },
+];
+
+// The flag kinds the API sets (api/src/repolens/guardrails/flags.py), in words. Another kind shows as sent.
+const FLAGS: Record<string, string> = {
+  hidden_characters: "Hidden characters",
+  instruction_like: "Text that addresses an AI assistant",
+};
+
+const CARD =
+  "rounded-[28px] border border-sage-200 bg-white p-6 shadow-sm sm:p-7 dark:border-sage-800 dark:bg-sage-900";
+
+/** The six phases, done up to the running one. A phase the panel does not know marks none as running. */
+function Phases({ phase }: { phase: string | null }) {
+  const at = PHASES.findIndex((step) => step.key === phase);
+  return (
+    <ol aria-label="Ingest phases" className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-6">
+      {PHASES.map((step, i) => {
+        const state = at < 0 || i > at ? "waiting" : i < at ? "done" : "running";
+        return (
+          <li key={step.key} data-phase={step.key} data-state={state} className="flex min-w-0 flex-col gap-2">
+            {state === "running" ? (
+              <span aria-hidden="true" className="relative block h-1.5 overflow-hidden rounded-full bg-lens-50 dark:bg-lens-950">
+                <span className="absolute inset-y-0 left-0 w-2/5 rounded-full bg-gradient-to-r from-lens-500 to-lens-700 motion-safe:animate-sweep" />
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className={`block h-1 rounded-full ${state === "done" ? "bg-lens-700 dark:bg-lens-400" : "bg-sage-200 dark:bg-sage-800"}`}
+              />
+            )}
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              {state === "done" && (
+                <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center rounded-full bg-lens-700 dark:bg-lens-400">
+                  <svg viewBox="0 0 12 12" fill="none" className="size-2.5 stroke-white dark:stroke-sage-950">
+                    <path d="M2.5 6.5L5 9L9.5 3.5" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
+              {state === "running" && <Spinner />}
+              <span
+                className={
+                  state === "running"
+                    ? "text-lens-800 dark:text-lens-300"
+                    : state === "done"
+                      ? "text-sage-900 dark:text-sage-100"
+                      : "text-sage-600 dark:text-sage-400"
+                }
+              >
+                {step.name}
+              </span>
+              <span className="sr-only">{`, ${state}`}</span>
+            </span>
+            <span className="text-xs text-sage-600 dark:text-sage-400">{step.note}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** A count of the served index, counting up when it first shows or changes. */
+function Tile({ label, value }: { label: string; value: number }) {
+  const shown = useCountUp(value);
+  return (
+    <div className="flex flex-col gap-1 rounded-2xl bg-sage-50 p-4 dark:bg-sage-850">
+      <dt className="text-sm text-sage-600 dark:text-sage-400">{label}</dt>
+      <dd className="order-first text-3xl font-semibold tracking-tight tabular-nums">
+        {Math.round(shown).toLocaleString("en-US")}
+      </dd>
+    </div>
+  );
+}
+
+const chunks = (count: number) => (count === 1 ? "1 chunk" : `${count} chunks`);
+
+/** The index being served: its source, revision and embedder, its counts, and its skips and flags. */
+function Served({ index }: { index: IndexReport }) {
+  const skips = Object.entries(index.skips_by_reason);
+  const flags = Object.entries(index.flags_by_kind);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <h3 className="break-all text-xl font-semibold tracking-tight">{index.source}</h3>
+          {index.revision && (
+            <code
+              title={index.revision}
+              className="rounded-lg bg-sage-100 px-2 py-0.5 text-xs text-sage-900 dark:bg-sage-850 dark:text-sage-100"
+            >
+              {index.revision.slice(0, 7)}
+            </code>
+          )}
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+          Ready
+        </span>
+      </div>
+      {index.embedder && (
+        <p className="text-sm text-sage-600 dark:text-sage-400">
+          Embedded with <code className="text-sage-900 dark:text-sage-100">{index.embedder}</code>
+        </p>
+      )}
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-3">
+        <Tile label="Files" value={index.files} />
+        <Tile label="Chunks" value={index.chunks} />
+        <Tile label="Skipped files" value={index.skipped} />
+        {typeof index.long_lines === "number" && <Tile label="Long lines, full-text only" value={index.long_lines} />}
+      </dl>
+      {(skips.length > 0 || flags.length > 0) && (
+        <div className="flex flex-wrap gap-6">
+          {skips.length > 0 && (
+            <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2.5">
+              <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400">
+                Skipped, with the reason
+              </h4>
+              <ul aria-label="Skipped, by reason" className="flex flex-wrap gap-2">
+                {skips.map(([reason, count]) => (
+                  <li
+                    key={reason}
+                    className="rounded-full border border-sage-200 px-3 py-1 text-sm text-sage-900 dark:border-sage-800 dark:text-sage-100"
+                  >
+                    {reason.replaceAll("_", " ")} <b className="tabular-nums">{count}</b>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {flags.length > 0 && (
+            <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2.5">
+              <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400">
+                Flagged, never dropped
+              </h4>
+              <ul aria-label="Flagged, never dropped" className="flex flex-col gap-2">
+                {flags.map(([kind, count]) => (
+                  <li
+                    key={kind}
+                    className="rounded-2xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                  >
+                    {`${FLAGS[kind] ?? kind} in ${chunks(count)}`}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-sage-600 dark:text-sage-400">
+                Flagged chunks stay searchable, and answers treat them as data.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * Starts an ingest from a GitHub URL or a folder name, and shows the index being served and the latest attempt.
@@ -115,61 +278,105 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
 
   const attempt = report?.last_attempt;
   const running = attempt?.status === "indexing";
+  const failed = attempt?.status === "failed";
   const index = report?.index;
 
   return (
-    <section aria-labelledby="ingest-heading" className="flex flex-col gap-3">
-      <h2 id="ingest-heading" className="text-lg font-semibold">
-        Repository
-      </h2>
-      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="flex grow flex-col gap-1 text-sm">
-          GitHub URL or folder name
-          <input
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-            required
-            maxLength={2048}
-            placeholder="https://github.com/owner/repo"
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base placeholder:text-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-400"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={running}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+    <>
+      <section
+        aria-labelledby="ingest-heading"
+        className={`${CARD} flex flex-col gap-4 shadow-[0_24px_60px_-32px_rgba(0,90,86,0.35)] motion-safe:animate-rise [animation-delay:120ms]`}
+      >
+        <h2 id="ingest-heading" className="text-base font-semibold">
+          Repository
+        </h2>
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5 text-sm text-sage-600 dark:text-sage-400">
+            GitHub URL or folder name
+            <input
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
+              required
+              maxLength={2048}
+              placeholder="https://github.com/owner/repo"
+              className="h-12 rounded-[14px] border border-sage-500 bg-sage-50 px-4 font-mono text-sm text-sage-900 placeholder:text-sage-600 dark:bg-sage-950 dark:text-sage-100 dark:placeholder:text-sage-400"
+            />
+          </label>
+          {running ? (
+            <button
+              type="submit"
+              disabled
+              className="inline-flex h-12 w-fit items-center gap-2.5 rounded-full bg-lens-50 px-5 text-sm font-semibold text-lens-800 dark:bg-lens-950 dark:text-lens-300"
+            >
+              <Spinner />
+              Indexing
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="inline-flex h-12 w-fit items-center gap-3 rounded-full bg-lens-700 pl-5 pr-1.5 text-sm font-semibold text-white transition hover:-translate-y-px hover:bg-lens-800 hover:shadow-lg dark:bg-lens-400 dark:text-sage-950 dark:hover:bg-lens-300"
+            >
+              Index
+              <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-white text-lens-700 dark:bg-sage-950 dark:text-lens-400">
+                <svg viewBox="0 0 16 16" fill="none" className="size-4 stroke-current">
+                  <path d="M3 8H13M9 4L13 8L9 12" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </button>
+          )}
+        </form>
+        <p className="text-sm text-sage-600 dark:text-sage-400">
+          A public github.com repository, or the name of a folder under the sources root. The URL is checked before
+          anything is fetched.
+        </p>
+        {message && (
+          <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+            {message}
+          </p>
+        )}
+        {conflict && running && (
+          <p role="alert" className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+            An ingest is already running.
+          </p>
+        )}
+        {report && !index && !attempt && (
+          <p className="text-sm text-sage-600 dark:text-sage-400">No repository is indexed yet.</p>
+        )}
+      </section>
+      {(running || failed || index) && (
+        <section
+          aria-label="Index report"
+          className={`${CARD} flex flex-col gap-6 motion-safe:animate-rise [animation-delay:180ms] lg:col-span-2`}
         >
-          Index
-        </button>
-      </form>
-      {message && (
-        <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
-          {message}
-        </p>
+          {running && (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="break-all text-xl font-semibold tracking-tight">{`Indexing ${attempt.source}`}</h3>
+                <span className="inline-flex items-center gap-2 rounded-full bg-lens-50 px-3 py-1 text-sm font-semibold text-lens-800 dark:bg-lens-950 dark:text-lens-300">
+                  <Spinner />
+                  Indexing
+                </span>
+              </div>
+              <Phases phase={attempt.phase} />
+              <p role="status" className="text-sm text-sage-700 dark:text-sage-300">
+                {`Indexing ${attempt.source}: ${attempt.phase ?? "starting"}`}
+              </p>
+              {index && (
+                <p className="text-sm text-sage-600 dark:text-sage-400">
+                  Questions keep working on the current index while a new one builds. It is replaced only when the
+                  new ingest succeeds.
+                </p>
+              )}
+            </div>
+          )}
+          {failed && (
+            <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+              {`The last ingest of ${attempt.source} failed: ${attempt.error ?? "no reason recorded"}`}
+            </p>
+          )}
+          {index && <Served index={index} />}
+        </section>
       )}
-      {conflict && running && (
-        <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">
-          An ingest is already running.
-        </p>
-      )}
-      {running && (
-        <p role="status" className="text-sm">
-          {`Indexing ${attempt.source}: ${attempt.phase ?? "starting"}`}
-        </p>
-      )}
-      {attempt?.status === "failed" && (
-        <p className="text-sm text-rose-600 dark:text-rose-400">
-          {`The last ingest of ${attempt.source} failed: ${attempt.error ?? "no reason recorded"}`}
-        </p>
-      )}
-      {report && !index && !attempt && <p className="text-sm text-zinc-500 dark:text-zinc-400">No repository is indexed yet.</p>}
-      {index && (
-        <div className="text-sm text-zinc-600 dark:text-zinc-400">
-          <p>{`${index.source}: ${index.files} files, ${index.chunks} chunks, ${index.skipped} skipped`}</p>
-          {Object.keys(index.skips_by_reason).length > 0 && <p>{`Skipped: ${counts(index.skips_by_reason)}`}</p>}
-          {Object.keys(index.flags_by_kind).length > 0 && <p>{`Flags: ${counts(index.flags_by_kind)}`}</p>}
-        </div>
-      )}
-    </section>
+    </>
   );
 }

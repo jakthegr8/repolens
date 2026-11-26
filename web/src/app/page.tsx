@@ -59,8 +59,8 @@ export default function Home() {
           </Suspense>
         </div>
       </header>
-      <main className="flex flex-col gap-10">
-        <section className="flex max-w-3xl flex-col gap-5 motion-safe:animate-rise [animation-delay:60ms]">
+      <main className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_420px] lg:items-center">
+        <section className="flex flex-col gap-5 motion-safe:animate-rise [animation-delay:60ms]">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400">
             Code questions, cited answers
           </p>
