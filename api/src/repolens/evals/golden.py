@@ -100,12 +100,18 @@ _LITTER = frozenset({".DS_Store", "__pycache__", ".pytest_cache", ".mypy_cache",
 
 
 def golden_hash(golden_path: Path, fixtures_root: Path) -> str:
-    """A SHA-256 over the golden set and every fixture file, which thresholds and results record."""
+    """A SHA-256 over the golden set and the fixtures its cases target, which thresholds and results record. A
+    fixture no case targets, such as the injection suite's, is left out, so changing it stales no results."""
+    document = yaml.safe_load(golden_path.read_text())
+    cases = document.get("cases", []) if isinstance(document, dict) else []
+    targets = {str(case.get("target")) for case in cases if isinstance(case, dict)}
     digest = hashlib.sha256(golden_path.read_bytes())
     files = (
         item
         for item in fixtures_root.rglob("*")
-        if item.is_file() and not _LITTER.intersection(item.relative_to(fixtures_root).parts)
+        if item.is_file()
+        and item.relative_to(fixtures_root).parts[0] in targets
+        and not _LITTER.intersection(item.relative_to(fixtures_root).parts)
     )
     for path in sorted(files):
         digest.update(b"\0" + path.relative_to(fixtures_root).as_posix().encode() + b"\0" + path.read_bytes())
