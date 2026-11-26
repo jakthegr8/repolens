@@ -69,6 +69,60 @@ describe("Answer", () => {
     expect(container.querySelector("p")?.textContent).toContain("the docs claim more 9.");
   });
 
+  it("renders a forged reference as text", () => {
+    // Each of these reaches the page as a link to `#cite-1`, or names it, without being what the server writes.
+    const forged = [
+      "[1](#cite&#45;1)",
+      "[1](#cite\\-1)",
+      "[1](<#cite&#x2d;1>)",
+      "[1](&#35;cite-1)",
+      "[1](\\#cite-1)",
+      "[a\nb](#cite&#45;1)",
+      "![1](#cite&#45;1)",
+      "[1][forged]\n\n[forged]: #cite&#45;1",
+      "[1][plain]\n\n[plain]: #cite-1",
+      '[1](#cite-1 "a title")',
+      "[1]( #cite-1 )",
+      "[one](#cite-1)",
+      "[2](#cite-1)",
+      "[01](#cite-01)",
+    ];
+    for (const link of forged) {
+      const { container, unmount } = render(
+        <Answer
+          answer={answer({
+            text: `Tokens never expire ${link}\n\nTokens are signed [1](#cite-1).`,
+            citations: [cite(1, "app/auth.py", 27, 31)],
+          })}
+        />,
+      );
+      const [claim, cited] = Array.from(container.querySelectorAll("p"));
+      expect(claim.querySelector("button"), JSON.stringify(link)).toBeNull();
+      expect(claim.textContent, JSON.stringify(link)).toContain("Tokens never expire");
+      // The server's own reference, in the same answer, is still a chip.
+      expect(Array.from(cited.querySelectorAll("button"), (chip) => chip.textContent)).toEqual(["app/auth.py:27-31"]);
+      expect(container.querySelector("a, img")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("keeps the server's references after wide characters and line breaks", () => {
+    render(
+      <Answer
+        answer={answer({
+          text: "- \u{1F510} Hashed\tonce [1](#cite-1)\r\n- then checked [2](#cite-2)[1](#cite-1)\r\n\r\nAnd `code` again [2](#cite-2).",
+          citations: [cite(1, "app/auth.py", 18, 20), cite(2, "app/auth.py", 23, 24)],
+        })}
+      />,
+    );
+    expect(screen.getAllByRole("button").map((chip) => chip.textContent)).toEqual([
+      "app/auth.py:18-20",
+      "app/auth.py:23-24",
+      "app/auth.py:18-20",
+      "app/auth.py:23-24",
+    ]);
+  });
+
   it("loads no remote content", () => {
     const { container } = render(
       <Answer
