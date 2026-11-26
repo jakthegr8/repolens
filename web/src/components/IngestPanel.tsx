@@ -55,6 +55,7 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
       try {
         response = await fetch("/api/repos/current", { cache: "no-store" });
       } catch {
+        // fetch rejects only when no response came back at all; the panel shows that instead.
         if (!stopped) setMessage(UNREACHABLE);
         return;
       }
@@ -100,6 +101,7 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
         body: JSON.stringify({ source: source.trim() }),
       });
     } catch {
+      // fetch rejects only when no response came back at all; the panel shows that instead.
       setMessage(UNREACHABLE);
       return;
     }

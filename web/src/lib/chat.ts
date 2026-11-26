@@ -91,8 +91,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   return { turns: [...state.turns.slice(0, -1), next] };
 }
 
-// Event data is checked where the page could break on it. Steps are only printed as text, and of usage the page
-// reads only `cost_usd` and `prices_as_of`, so a wrong field there shows as wrong text, never as a crash.
+// Event data is checked where the page could break on it. Step fields are only printed inside strings, so a wrong
+// field shows as wrong text. Of usage, the page reads only `cost_usd` and `prices_as_of`, both checked here.
 function apply(turn: Turn, { event, data }: ServerEvent): Turn {
   switch (event) {
     case "step":
@@ -108,7 +108,8 @@ function apply(turn: Turn, { event, data }: ServerEvent): Turn {
     case "usage": {
       // A cost that is not a number is unknown, never zero.
       const cost_usd = typeof data.cost_usd === "number" ? data.cost_usd : null;
-      return { ...turn, usage: { ...(data as Usage), cost_usd } };
+      const prices_as_of = typeof data.prices_as_of === "string" ? data.prices_as_of : "";
+      return { ...turn, usage: { ...(data as Usage), cost_usd, prices_as_of } };
     }
     case "error": {
       const code = typeof data.code === "string" ? data.code : "internal";
