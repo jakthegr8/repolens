@@ -9,6 +9,8 @@ import { busy, chatReducer, type Step, type Turn } from "@/lib/chat";
 import { Answer } from "./Answer";
 import { CostFooter } from "./CostFooter";
 import { SearchModeBanner } from "./SearchModeBanner";
+import { Sources } from "./Sources";
+import { Spinner } from "./Spinner";
 import { WhyThisAnswer } from "./WhyThisAnswer";
 
 function describe(step: Step): string {
@@ -32,30 +34,86 @@ function describe(step: Step): string {
   }
 }
 
-function TurnView({ turn }: { turn: Turn }) {
+const CARD = "rounded-[28px] border border-sage-200 bg-white p-6 shadow-sm sm:p-8 dark:border-sage-800 dark:bg-sage-900";
+
+/** Three dots that rise in turn while a run works. Decoration: the running line says it in words. */
+function Dots() {
   return (
-    <article className="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-      <p className="font-medium">{turn.question}</p>
+    <span aria-hidden="true" className="inline-flex items-center gap-1">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          style={{ animationDelay: `${delay}ms` }}
+          className="size-1.5 rounded-full bg-lens-700 motion-safe:animate-dot dark:bg-lens-400"
+        />
+      ))}
+    </span>
+  );
+}
+
+function TurnView({ turn }: { turn: Turn }) {
+  const waiting = !turn.done && !turn.text && !turn.answer && !turn.error;
+  return (
+    <article className={`${CARD} flex flex-col gap-4 motion-safe:animate-rise`}>
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400">
+          Question
+        </span>
+        <p className="text-2xl font-semibold leading-tight tracking-tight">{turn.question}</p>
+      </div>
       {turn.steps.length > 0 && (
-        <ul className="flex flex-col gap-1 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+        <ol aria-label="Steps" className="flex flex-col gap-2">
           {turn.steps.map((step, i) => (
-            <li key={i} className="break-all">
-              {describe(step)}
+            <li key={i} className="flex items-start gap-2.5">
+              <span
+                aria-hidden="true"
+                className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-lens-700 dark:bg-lens-400"
+              >
+                <svg viewBox="0 0 12 12" fill="none" className="size-2.5 stroke-white dark:stroke-sage-950">
+                  <path d="M2.5 6.5L5 9L9.5 3.5" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span className="min-w-0 break-all font-mono text-xs leading-5 text-sage-600 dark:text-sage-400">
+                {describe(step)}
+              </span>
             </li>
           ))}
-        </ul>
-      )}
-      {turn.answer && <Answer answer={turn.answer} />}
-      {turn.text && <p className="whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">{turn.text}</p>}
-      {turn.answerId !== null && <WhyThisAnswer answerId={turn.answerId} />}
-      {turn.error && (
-        <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
-          {turn.error.message}
-        </p>
+        </ol>
       )}
       {!turn.done && (
-        <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">
+        <p role="status" className="flex items-center gap-2 text-sm font-semibold text-lens-800 dark:text-lens-300">
+          <Spinner />
           Working…
+          <Dots />
+        </p>
+      )}
+      {turn.answer && <Answer answer={turn.answer} />}
+      {turn.text && (
+        <p className="whitespace-pre-wrap text-lg leading-relaxed">
+          {turn.text}
+          {!turn.done && (
+            <span
+              data-cursor
+              aria-hidden="true"
+              className="ml-0.5 inline-block h-[1.1em] w-0.5 bg-lens-700 align-text-bottom motion-safe:animate-blink dark:bg-lens-400"
+            />
+          )}
+        </p>
+      )}
+      {waiting && (
+        <div aria-hidden="true" className="flex flex-col gap-2.5">
+          {["w-11/12", "w-2/3"].map((width) => (
+            <span key={width} data-placeholder className={`block h-3 rounded-full ${width} skeleton motion-safe:animate-shimmer`} />
+          ))}
+        </div>
+      )}
+      {!turn.done && !turn.answer && (
+        <p className="text-sm text-sage-600 dark:text-sage-400">Citations are checked when the answer finishes.</p>
+      )}
+      {turn.answerId !== null && <WhyThisAnswer answerId={turn.answerId} />}
+      {turn.error && (
+        <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+          {turn.error.message}
         </p>
       )}
     </article>
@@ -76,38 +134,67 @@ export function Chat({ answers }: { answers: Answers }) {
     await ask(text, state, dispatch);
   }
 
+  const answered = state.turns.flatMap((turn) => (turn.answer ? [turn.answer] : []));
+  const cited = answered.some((answer) => answer.citations.length > 0);
+
   return (
-    <section aria-labelledby="chat-heading" className="flex flex-col gap-4">
-      <h2 id="chat-heading" className="text-lg font-semibold">
+    <section aria-labelledby="chat-heading" className="flex flex-col gap-5 lg:col-span-2">
+      <h2
+        id="chat-heading"
+        className="text-xs font-semibold uppercase tracking-[0.08em] text-sage-600 dark:text-sage-400"
+      >
         Questions
       </h2>
       <SearchModeBanner answers={answers} searchMode={state.turns.some((turn) => turn.answer?.mode === "search")} />
-      {state.turns.map((turn, i) => (
-        <TurnView key={i} turn={turn} />
-      ))}
-      <form onSubmit={submit} className="flex flex-col gap-2">
-        <label htmlFor="question" className="text-sm">
-          Question
-        </label>
-        <textarea
-          id="question"
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          required
-          maxLength={2000}
-          rows={3}
-          placeholder="How are passwords hashed?"
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base placeholder:text-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-400"
-        />
-        <button
-          type="submit"
-          disabled={running}
-          className="w-fit rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          Ask
-        </button>
-      </form>
-      <CostFooter usages={state.turns.flatMap((turn) => (turn.usage ? [turn.usage] : []))} />
+      <div className={`grid items-start gap-6 ${cited ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
+        <div className="flex min-w-0 flex-col gap-5">
+          {state.turns.map((turn, i) => (
+            <TurnView key={i} turn={turn} />
+          ))}
+          <form
+            onSubmit={submit}
+            className="flex flex-col gap-3 rounded-3xl border border-sage-200 bg-white p-4 shadow-sm dark:border-sage-800 dark:bg-sage-900"
+          >
+            <label htmlFor="question" className="text-sm font-semibold text-sage-600 dark:text-sage-400">
+              Question
+            </label>
+            <textarea
+              id="question"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              required
+              maxLength={2000}
+              rows={3}
+              placeholder="How are passwords hashed?"
+              className="resize-y rounded-[14px] border border-sage-500 bg-sage-50 px-4 py-3 text-base text-sage-900 placeholder:text-sage-600 dark:bg-sage-950 dark:text-sage-100 dark:placeholder:text-sage-400"
+            />
+            {running ? (
+              <button
+                type="submit"
+                disabled
+                className="inline-flex h-11 w-fit items-center gap-2.5 self-end rounded-full bg-lens-50 px-5 text-sm font-semibold text-lens-800 dark:bg-lens-950 dark:text-lens-300"
+              >
+                <Spinner />
+                Answering
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="inline-flex h-11 w-fit items-center gap-3 self-end rounded-full bg-lens-700 pl-5 pr-1.5 text-sm font-semibold text-white transition hover:-translate-y-px hover:bg-lens-800 hover:shadow-lg dark:bg-lens-400 dark:text-sage-950 dark:hover:bg-lens-300"
+              >
+                Ask
+                <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-white text-lens-700 dark:bg-sage-950 dark:text-lens-400">
+                  <svg viewBox="0 0 16 16" fill="none" className="size-4 stroke-current">
+                    <path d="M3 8H13M9 4L13 8L9 12" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </button>
+            )}
+          </form>
+          <CostFooter usages={state.turns.flatMap((turn) => (turn.usage ? [turn.usage] : []))} />
+        </div>
+        <Sources answers={answered} />
+      </div>
     </section>
   );
 }

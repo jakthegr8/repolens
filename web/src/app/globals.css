@@ -197,3 +197,12 @@
     background-image: linear-gradient(rgb(255 207 54 / 0.35), rgb(255 207 54 / 0.35));
   }
 }
+
+/* A placeholder line: a sage bar that a light band crosses while it waits, by `motion-safe:animate-shimmer`. */
+@utility skeleton {
+  background: linear-gradient(90deg, #ecefea 40%, #f8f9f7 50%, #ecefea 60%) 0 0 / 300% 100%;
+
+  @media (prefers-color-scheme: dark) {
+    background-image: linear-gradient(90deg, #1a211e 40%, #262e2a 50%, #1a211e 60%);
+  }
+}
