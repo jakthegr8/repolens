@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+
+import { busy, chatReducer, type ChatAction, type ChatState } from "./chat";
+import { ANSWER_EVENTS, ANSWER_TEXT, ERROR_EVENTS, sse, streamOf, USAGE } from "./events.fixture";
+import { readEvents } from "./sse";
+
+async function feed(state: ChatState, events: string[]): Promise<ChatState> {
+  for await (const event of readEvents(streamOf(events))) state = chatReducer(state, { type: "event", event });
+  return state;
+}
+
+const asked = (question: string): ChatState => chatReducer({ turns: [] }, { type: "ask", question });
+
+describe("chatReducer", () => {
+  it("builds the answer from events", async () => {
+    const streaming = await feed(asked("How are passwords hashed?"), ANSWER_EVENTS.slice(0, 4));
+    expect(streaming.turns[0].text).toBe("Passwords are hashed with PBKDF2 — salted per user [S7:18-24].");
+    expect(busy(streaming)).toBe(true);
+
+    const [turn] = (await feed(streaming, ANSWER_EVENTS.slice(4))).turns;
+
+    expect(turn.question).toBe("How are passwords hashed?");
+    expect(turn.steps).toEqual([
+      { kind: "retrieve", hits: 6 },
+      {
+        kind: "tool",
+        name: "open_file",
+        input: { path: "app/auth.py", start_line: 1, end_line: 40 },
+        ok: true,
+        handles: ["S7"],
+      },
+    ]);
+    expect(turn.text).toBe("");
+    expect(turn.answer?.text).toBe(ANSWER_TEXT);
+    expect(turn.answer?.outcome).toBe("answered");
+    expect(turn.answer?.citations).toEqual([
+      expect.objectContaining({ n: 1, path: "app/auth.py", start_line: 18, end_line: 24 }),
+    ]);
+    expect(turn.usage).toEqual(USAGE);
+    expect(turn.error).toBeNull();
+    expect(turn.done).toBe(true);
+  });
+
+  it("discards text on reset", async () => {
+    const state = await feed(asked("How are passwords hashed?"), [
+      sse("token", { text: "They are hashed with SHA-1 [S2:4]." }),
+      sse("reset", {}),
+      sse("token", { text: "They are hashed with PBKDF2 [S7:18-20]." }),
+    ]);
+    expect(state.turns[0].text).toBe("They are hashed with PBKDF2 [S7:18-20].");
+  });
+
+  it("ends on error", async () => {
+    let state = await feed(asked("How are passwords hashed?"), [sse("token", { text: "Draft" }), ...ERROR_EVENTS]);
+
+    expect(state.turns[0].error).toEqual({
+      code: "upstream",
+      message: "The model API is overloaded. Try again in a minute.",
+    });
+    expect(state.turns[0].answer).toBeNull();
+    expect(state.turns[0].text).toBe("");
+    expect(busy(state)).toBe(false);
+
+    const next: ChatAction = { type: "ask", question: "Where is the token checked?" };
+    state = chatReducer(state, next);
+    expect(state.turns).toHaveLength(2);
+    expect(busy(state)).toBe(true);
+  });
+
+  it("ignores events once the run is done", async () => {
+    const state = await feed(asked("q"), [...ERROR_EVENTS, sse("token", { text: "late" })]);
+    expect(state.turns[0].text).toBe("");
+  });
+});
