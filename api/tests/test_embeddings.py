@@ -6,8 +6,11 @@ need no network.
 
 import dataclasses
 import math
+import os
 import re
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -211,3 +214,25 @@ def test_command_reports_dimensions_and_limit(capsys: pytest.CaptureFixture[str]
 
     revision = MODELS[TEST_MODEL].revision[:7]
     assert capsys.readouterr().out == f"{TEST_MODEL} at {revision}: 384 dimensions, 512 tokens\n"
+
+
+def test_onnx_runtime_telemetry_stays_off(tmp_path: Path) -> None:
+    """ONNX Runtime keeps its telemetry state in the home folder, so a fresh one shows whether it started."""
+    env = {name: value for name, value in os.environ.items() if name != "ORT_DISABLE_TELEMETRY"}
+    probe = (
+        "from repolens.embeddings import load_embedder; "
+        f"load_embedder({TEST_MODEL!r}, offline=True).embed_query('x')"
+    )
+    subprocess.run(
+        [sys.executable, "-c", probe], env={**env, "HOME": str(tmp_path)}, check=True, capture_output=True
+    )
+
+    assert not list(tmp_path.rglob(".onnxruntime"))
+
+
+def test_explicit_telemetry_setting_is_kept() -> None:
+    probe = "import os, repolens; print(os.environ['ORT_DISABLE_TELEMETRY'])"
+    env = {**os.environ, "ORT_DISABLE_TELEMETRY": "0"}
+    shown = subprocess.run([sys.executable, "-c", probe], env=env, check=True, capture_output=True, text=True)
+
+    assert shown.stdout.strip() == "0"
