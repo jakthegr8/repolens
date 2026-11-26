@@ -42,9 +42,25 @@ describe("Home", () => {
     expect(html).not.toContain("Checking the API");
   });
 
+  it("shows the header with the logo", async () => {
+    api(async () => report({}));
+
+    const html = await render();
+    const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(html)?.[1] ?? "";
+
+    // The mark is decoration: the wordmark beside it is the page's heading.
+    expect(header).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(header).toContain(">RepoLens</h1>");
+    expect(header).toContain("API ok");
+    expect(header).toContain("Claude answers on");
+    expect(html).toContain("Ask a codebase. Every answer cites");
+  });
+
   it("shows the search-only banner when the API has no key", async () => {
     api(async () => report({ answers: "no_key" }));
-    expect(await render()).toContain(BANNER);
+    const html = await render();
+    expect(html).toContain(BANNER);
+    expect(html).not.toContain("Claude answers on");
   });
 
   it("still renders when the API is degraded or cannot be reached", async () => {
@@ -60,8 +76,9 @@ describe("Home", () => {
     expect(unreachable).toContain("API unavailable");
     expect(unreachable).toContain("GitHub URL or folder name");
     expect(unreachable).toContain('placeholder="How are passwords hashed?"');
-    // Health said nothing about a key, so the page does not claim one is missing.
+    // Health said nothing about a key, so the page claims neither that one is missing nor that answers are on.
     expect(unreachable).not.toContain(BANNER);
+    expect(unreachable).not.toContain("Claude answers on");
   });
 
   it("asks the local API when API_URL is not set", async () => {
