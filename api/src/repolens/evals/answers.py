@@ -218,8 +218,9 @@ def run_answers(
 ) -> dict[str, Any]:
     """Ask every case in both modes, target by target, and write the results.
 
-    It refuses to start when the estimate passes `max_usd`. It writes every finished case to `partial`, and
-    stops when the spend passes the cap or an answer reports no cost. Only a complete run writes `out`.
+    It refuses to start when the estimate passes `max_usd`. It writes every finished case to `partial`. It
+    stops before the next question once the spend has passed the cap, and at once when an answer reports no
+    cost or a call fails. Only a complete run writes `out`.
     """
     cases = [case for target_cases in by_target.values() for case in target_cases]
     planned = estimate(cases)
@@ -234,6 +235,9 @@ def run_answers(
     rows: list[Scored] = []
     spend = 0.0
 
+    def stopped(why: str) -> EvalError:
+        return EvalError(f"{why}; finished cases are in {partial}")
+
     def keep(row: Scored) -> None:
         rows.append(row)
         _write(
@@ -244,7 +248,14 @@ def run_answers(
         index(target)
         for case in target_cases:
             for mode in MODES:
-                events = list(ask(case, mode))
+                # Checked before each question: the last may pass the cap by one answer and one judgment,
+                # and a run with nothing left to ask is kept.
+                if spend > max_usd:
+                    raise stopped(f"the spend ${spend:.3f} passed the cap ${max_usd:.2f}")
+                try:
+                    events = list(ask(case, mode))
+                except Exception as error:  # an API or network failure: what is paid for is already kept
+                    raise stopped(f"asking {case.id} in {mode} failed: {type(error).__name__}") from error
                 scored = check(case, mode, events)
                 usage = dict(events).get("usage")
                 if usage is not None and scored.cost_usd is None:
@@ -253,7 +264,13 @@ def run_answers(
                 spend += scored.cost_usd or 0.0
                 final = dict(events).get("answer")
                 if case.answerable and final is not None and scored.outcome == "answered":
-                    judgment, cost = judge(case, final)
+                    try:
+                        judgment, cost = judge(case, final)
+                    except Exception as error:  # the answer is kept, with its judgment missing
+                        keep(judged(scored, None))
+                        raise stopped(
+                            f"judging {case.id} in {mode} failed: {type(error).__name__}"
+                        ) from error
                     if cost is None:
                         keep(scored)
                         raise EvalError(
@@ -263,11 +280,6 @@ def run_answers(
                     scored = judged(scored, judgment)
                 keep(scored)
                 print(f"{case.id} {mode}: {scored.outcome or 'failed'}, ${spend:.3f} spent")
-                if spend > max_usd:
-                    raise EvalError(
-                        f"the spend ${spend:.3f} passed the cap ${max_usd:.2f};"
-                        f" finished cases are in {partial}"
-                    )
     results: dict[str, Any] = json.loads(
         json.dumps(
             {

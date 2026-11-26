@@ -149,3 +149,12 @@
     scripted answers. `live()` wires the real ones, one target at a time, since the index holds one repository.
   - `report --check` now checks both tables and their golden-set hashes, and passes with a message while there
     are no answer results.
+- 2026-11-26, review of group 3 by the reviewer agent: no blockers. Fixed, each with a failing test first:
+  - A failed call to the model or the judge lost the answer already paid for, with a raw traceback. The run now
+    keeps every finished answer in the partial file, the unjudged one with its judgment missing, and stops with
+    the error's type.
+  - A run whose last question passed the cap was thrown away whole. The cap is now checked before each
+    question, so a run with nothing left to ask is kept. The last question can pass the cap by one answer and
+    its judgment.
+  - Judgments are validated strictly, so a faithfulness sent as text is missing, not coerced. A test now
+    covers repeated key facts.

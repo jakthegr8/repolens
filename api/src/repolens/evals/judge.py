@@ -10,7 +10,7 @@ import secrets
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from repolens.answering.prompts import version_of
 from repolens.evals.golden import GoldenCase
@@ -52,11 +52,15 @@ JUDGMENT_TOOL: dict[str, Any] = {
 
 
 class Fact(BaseModel):
+    model_config = ConfigDict(strict=True)  # a judgment is a tool call's JSON: no coercing "4" into 4
+
     index: int
     present: bool
 
 
 class Judgment(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     faithfulness: int = Field(ge=1, le=5)
     unsupported: list[str] = Field(max_length=3)
     facts: list[Fact]
