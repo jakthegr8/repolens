@@ -19,10 +19,10 @@ Two groups, one pull request each.
 
 ## 2. The README (PR `docs/readme-coverage`)
 
-- [ ] 2.1 Write the failing tests first, in `web/vitest.config.test.ts`: "states the same floors in the README"
+- [x] 2.1 Write the failing tests first, in `web/vitest.config.test.ts`: "states the same floors in the README"
   and "tells a README that states other floors, or none" (design decision 7). verify: the first fails before
   2.2, because the README has no such sentence yet.
-- [ ] 2.2 State the gate and its four floors in the README's Development section, and point at the gate's test
+- [x] 2.2 State the gate and its four floors in the README's Development section, and point at the gate's test
   from the "Where to look" table. verify: `make web-lint web-types web-test` passes, and so does the link check,
   `api/tests/tooling/test_docs.py::test_relative_links_resolve`.
 
@@ -93,3 +93,11 @@ Two groups, one pull request each.
 
   The one that passed lowered all four floors to 1%. No test pins the floors' values, because they are
   parameters. A lowering shows in the diff of `web/vitest.config.mts`, and needs its reason in the pull request.
+- 2026-11-27, group 1 merged as pull request 41. The maintainer then asked whether the README gave the coverage,
+  and for the floors to be added to it. Group 2 does that:
+  - The README's Development section states the gate and its four floors, and its "Where to look" table points
+    at the gate's test. The sentence gives the floors, which are parameters, and no measured figure.
+  - Checked live: with the new test and no sentence in the README, "states the same floors in the README" failed
+    with `expected null to deeply equal { statements: 97, branches: 93, …(2) }`. With the sentence, the 102 web
+    tests pass. So do the four docs tests, the link check among them, and `make eval-report`.
+  - From now on, a floor changed in `web/vitest.config.mts` must change in the README too, or the web tests fail.
