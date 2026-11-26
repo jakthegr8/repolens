@@ -7,16 +7,19 @@ need no network.
 import dataclasses
 import math
 import re
+import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
+from huggingface_hub import constants
 
 from repolens.embeddings import (
     MODELS,
     Embedder,
     FastEmbedEmbedder,
     ModelMissing,
+    fetch,
     load_embedder,
     main,
     token_batches,
@@ -162,6 +165,18 @@ def test_every_model_is_pinned_to_a_revision(bge: FastEmbedEmbedder) -> None:
     assert len(MODELS) == 3
     assert all(re.fullmatch(r"[0-9a-f]{40}", model.revision) for model in MODELS.values())
     assert bge.folder.name == MODELS[TEST_MODEL].revision  # the cache keeps each revision in its own folder
+
+
+def test_offline_mode_reads_the_cache_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Found by the compose smoke: in the image the app user could not read the tree listing that the Hugging
+    # Face cache keeps beside a model, so loading fell back to the network, and offline mode refused it.
+    model = MODELS[TEST_MODEL]
+    name = f"models--{model.repository.replace('/', '--')}"
+    shutil.copytree(Path(constants.HF_HUB_CACHE) / name, tmp_path / name, symlinks=True)
+    shutil.rmtree(tmp_path / name / "trees", ignore_errors=True)
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+
+    assert fetch(TEST_MODEL, cache_dir=tmp_path).name == model.revision
 
 
 def test_missing_model_fails_offline(tmp_path: Path) -> None:
