@@ -79,7 +79,7 @@
 
 ## Workflow follow-up
 
-- Archive this change once every group is merged and the milestone review is done. verify: `openspec list` no
+- [x] Archive this change once every group is merged and the milestone review is done. verify: `openspec list` no
   longer shows `m3-quality`, and `make spec` passes.
 
 ## Notes
@@ -226,3 +226,6 @@
   - The ledger reading is labelled as an observation from a store that is not committed.
   - An inferred attribution of single-shot's cache writes was dropped.
   - The cost difference is 13.5%, not "about 13%".
+- 2026-11-26, found at the archive: once merged into `openspec/specs/evals/spec.md`, the requirement "The CI
+  smoke gates keyless retrieval" came to 511 characters, over the limit that strict validation enforces. One
+  sentence now reads "Thresholds SHALL sit just under the values last measured.", with the same meaning.
