@@ -16,7 +16,7 @@ from fastembed import TextEmbedding
 # Internal to fastembed, but it builds the exact tokenizer and input limit fastembed itself uses. The version
 # is capped below 0.10 in pyproject.toml, so a change to it shows up as a deliberate upgrade.
 from fastembed.common.preprocessor_utils import load_tokenizer
-from huggingface_hub import snapshot_download
+from huggingface_hub import constants, snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
 
 
@@ -104,7 +104,9 @@ def fetch(model_id: str, cache_dir: Path | None = None, *, offline: bool = False
             revision=model.revision,
             allow_patterns=[model.onnx_file, *_TOKENIZER_FILES],
             cache_dir=cache_dir,
-            local_files_only=offline,
+            # Offline, the cache alone answers. Otherwise huggingface_hub may list the repository online, and
+            # in offline mode that refuses even when every file is cached.
+            local_files_only=offline or constants.HF_HUB_OFFLINE,
         )
     except LocalEntryNotFoundError as missing:
         raise _missing(model_id) from missing
