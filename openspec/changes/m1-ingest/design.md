@@ -179,9 +179,24 @@ Found while building (2026-11-26):
   with `huggingface_hub` and loads it from that folder, so results stay comparable between runs.
 - **Counting:** fastembed's own token count stops at the model's limit, so it cannot tell a chunk would not
   fit. RepoLens counts with an uncut copy of the same tokenizer.
-- **Limits:** the effective input is 512 tokens for bge-small, and 8,192 for nomic and jina, as
-  `python -m repolens.embeddings MODEL` prints them. For the two larger models the 1,500-character budget,
-  not the model, decides chunk size.
+- **Limits:** bge-small accepts 512 tokens, and nomic and jina accept 8,192, as
+  `python -m repolens.embeddings MODEL` prints them. RepoLens uses at most 1,024 of them (a parameter), so
+  for nomic and jina the 1,500-character budget usually decides chunk size.
+- **Memory, found by the first full eval run:** that run was killed while nomic embedded the demo
+  repository. fastembed pads a batch of 32 to its longest document, and attention memory grows with the
+  square of length. Measured with nomic: one 830-token document among 31 short ones peaked at 5 GB, and
+  one of 4,718 tokens was killed. So documents are capped at 1,024 tokens, and grouped shortest first so
+  that a batch's size times its longest document stays within 8,192 tokens (a parameter). To re-run, from
+  `api/` with nomic fetched, under `/usr/bin/time -l uv run --locked python`:
+
+  ```python
+  from fastembed import TextEmbedding
+  from repolens.embeddings import fetch
+  model = "nomic-ai/nomic-embed-text-v1.5-Q"
+  engine = TextEmbedding(model, specific_model_path=str(fetch(model, offline=True)), local_files_only=True)
+  long = " ".join(f"w{n}" for n in range(300))  # 830 tokens for nomic
+  list(engine.embed(["def short(): return 1"] * 31 + [long], batch_size=32))
+  ```
 - **Batches:** padding in a batch moves the quantized bge vectors by up to 2e-4 per component, at a cosine
   similarity of 1.000000, so the seam test compares vectors by direction.
 - **Tests:** they load bge-small offline from `.tools/models`, which `make models` fills. The fake embedder
@@ -294,6 +309,18 @@ Found while building (2026-11-26):
   `report --check` runs in CI, so a hand-edited or stale table fails.
 - **Thresholds:** they record a SHA-256 over `golden.yaml` and the fixture files, so changing the questions
   or the fixtures forces a re-measure.
+
+Found while building (2026-11-26):
+- **The smoke's model:** the smoke measures with the model its thresholds name, the test model bge-small,
+  whatever the default is. CI then caches one 67 MB model. The full run measures every candidate.
+- **Pinned checkouts:** a full run fetches exactly the pinned commit (`git fetch --depth 1 <url> <sha>`),
+  checks every expected file there and prints that it did, then measures. The fetch takes any URL, so a test
+  runs it against a local bare repository.
+- **What is measured:** each answerable case's question goes through `search` in each mode, 10 results deep.
+  A case scores by the first chunk from any of its expected files. Unanswerable cases are left for the answer
+  evals in a later change.
+- **Results:** the file records, per target, embedder and mode, the case count, hit@5, MRR@10, ingest time,
+  and each case's first rank, so a weak score can be traced to its cases.
 
 ### 14. The image carries everything ingest needs
 
