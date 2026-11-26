@@ -23,18 +23,22 @@ cover 91.5% of statements, 84.6% of branches, 90.1% of functions and 92.6% of li
   fixed in this change, with its failing test first.
 - **One development dependency:** `@vitest/coverage-v8`, vitest's own V8 coverage provider. Vitest cannot report
   coverage without a provider package.
+- **The README states the gate.** Its Development section gives the four floors, and a test keeps them equal to
+  the configuration. The maintainer asked for this after the gate merged.
 
 ## Capabilities
 
 ### Modified Capabilities
 
 - `quality-gates`: the web tests fail below a coverage floor.
+- `docs`: the coverage floors the README states are the gate's.
 
 ## Out of Scope
 
 - **Coverage for the API.** Its tests have no coverage plugin installed, and they belong with the API's gates.
 - **Full coverage.** A few branches cannot be reached from a test, and design decision 6 names them.
-- **A coverage figure in the README.** It would go stale with the next test. The floor is the claim that holds.
+- **A measured coverage figure in the README.** It would go stale with the next test. The README states the
+  floors instead, which hold as long as the gate does.
 - **The review findings on the drawer and the contrast test.** A separate branch fixes them, so this change adds
   no test to the contrast checker.
 

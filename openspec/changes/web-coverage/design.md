@@ -84,6 +84,20 @@ The home page is rendered with `prerender` from `react-dom/static`, which waits 
 Task 1.2 records in the Notes each branch that is left uncovered, and why. Expected: defensive defaults that their
 own callers never trigger, such as the empty string after `lines.pop()` in the event-stream parser.
 
+### 7. The README states the floors, and a test keeps them true
+
+The README's Development section says that `make web-test` measures coverage, and gives the four floors in one
+sentence. The "Where to look" table points at the test that proves the gate.
+
+The floors then stand in two places, so `web/vitest.config.test.ts` reads that sentence from the README and
+requires its four numbers to equal the configuration's. Raising a floor in one place and not the other fails the
+web tests.
+
+- Rejected: a measured figure in the README. It is true only on the day it is typed.
+- Rejected: a generated section between markers, like the results sections. Those are written from results
+  files, and no coverage results file is committed.
+- Rejected: naming the configuration file without the numbers. The maintainer asked for the floors.
+
 ## Risks / Trade-offs
 
 - [The floors are set on this suite, on this code] → They are parameters, and a pull request that must lower one
