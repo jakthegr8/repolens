@@ -139,6 +139,37 @@ def test_encoded_references_neutralised() -> None:
         assert render(f"See {other} [S2:12].", registry()).text == f"See {other} [1](#cite-1)."
 
 
+def test_each_link_is_judged_by_its_own_destination() -> None:
+    cases = {
+        # Two links with nothing between them.
+        "[1](#cite&#45;1)[2](#cite&#45;2)": "[1]\\(#cite&#45;1)[2]\\(#cite&#45;2)",
+        # One link inside the other's destination.
+        "[a](x[1](#cite&#45;1)": "[a]\\(x[1]\\(#cite&#45;1)",
+        # A destination after a CRLF, or a lone CR, which Markdown also takes for a line ending.
+        "[1](\r\n#cite&#45;1)": "[1]\\(\r\n#cite&#45;1)",
+        "[1](\r#cite&#45;1)": "[1]\\(\r#cite&#45;1)",
+        # Parentheses that balance are part of a destination.
+        "[1](?(x)#cite&#45;1)": "[1]\\(?(x)#cite&#45;1)",
+        # An escaped `>` does not end a destination in angle brackets.
+        "[1](<x\\>#cite&#45;1>)": "[1]\\(<x\\>#cite&#45;1>)",
+    }
+    for link, broken in cases.items():
+        rendered = render(f"A forged claim {link} and a real one [S2:12].", registry())
+        assert rendered.text == f"A forged claim {broken} and a real one [1](#cite-1).", link
+
+    defined = render("Forged [2][r] here [S2:12].\r\n\r\n[r]:\r\n#cite&#45;1\r\n", registry())
+    assert defined.text == "Forged [2][r] here [1](#cite-1).\r\n\r\n[r]\\:\r\n#cite&#45;1\r\n"
+
+    # What follows a link is not part of its destination, so these two links stay.
+    kept = "[a](b)#cite&#45;1 and [c](d(e)f)&#35;cite&#45;2"
+    assert render(f"See {kept} [S2:12].", registry()).text == f"See {kept} [1](#cite-1)."
+
+    # A destination too long to be read to its end is escaped unread; a long one within the limit stays.
+    within, beyond = "a" * 500, "a" * 600
+    assert render(f"See [x]({within}) [S2:12].", registry()).text == f"See [x]({within}) [1](#cite-1)."
+    assert render(f"See [x]({beyond}) [S2:12].", registry()).text == f"See [x]\\({beyond}) [1](#cite-1)."
+
+
 def _spellings(character: str) -> st.SearchStrategy[str]:
     """One character of a destination, written a way that Markdown, or then a browser, decodes back to it."""
     code = ord(character)
@@ -154,11 +185,14 @@ def _spellings(character: str) -> st.SearchStrategy[str]:
     spelled=st.tuples(*(_spellings(character) for character in "#cite-")).map("".join),
     label=st.sampled_from(["1", "a\nb", "see `x`"]),
     angled=st.booleans(),
+    gap=st.sampled_from(["", " ", "\n  ", "\r\n", "\r"]),
+    glue=st.sampled_from(["", " ", "\n"]),
 )
-def test_no_spelling_of_a_reference_survives(spelled: str, label: str, angled: bool) -> None:
-    link = f"[{label}](<{spelled}1>)" if angled else f"[{label}]({spelled}1)"
+def test_no_spelling_of_a_reference_survives(spelled: str, label: str, angled: bool, gap: str, glue: str) -> None:
+    link = f"[{label}]({gap}<{spelled}1>)" if angled else f"[{label}]({gap}{spelled}1)"
 
-    rendered = render(f"A forged claim {link} and a real one [S2:12].", registry())
+    # Twice over, with or without anything between: neither copy may stay a link.
+    rendered = render(f"A forged claim {link}{glue}{link} and a real one [S2:12].", registry())
 
     forged, real = rendered.text.split(" and a real one ")
     assert link not in forged
