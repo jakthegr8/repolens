@@ -15,11 +15,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+import psycopg
 from psycopg import AsyncConnection
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from repolens.answering.budgets import Budgets
-from repolens.answering.sources import Sources, TagCollision
+from repolens.answering.sources import Sources, TagCollision, file_lines
 from repolens.embeddings import Embedder
 from repolens.retrieval.search import IndexChanged, SearchRequest, chunks_by_id, search
 
@@ -145,17 +146,25 @@ class Tools:
                     return ToolResult(name, str(IndexChanged()), is_error=True)
                 return await handler(request)
         except TimeoutError:
+            await self._recover()
             seconds = f"{self._budgets.tool_timeout_s:g}"
             return ToolResult(name, f"the tool failed: it took longer than {seconds} s", is_error=True)
         except TagCollision:
             return ToolResult(name, "this text cannot be shown safely", is_error=True)
         except IndexChanged as error:
             return ToolResult(name, str(error), is_error=True)
-        except (
-            Exception
-        ) as error:  # the model gets a usable error, the log gets the type, nobody gets a trace
+        # Anything else: the model gets a usable error and the log gets the type, with no text and no trace.
+        except Exception as error:
             log.warning("tool failed", extra={"fields": {"tool": name, "error": type(error).__name__}})
+            await self._recover()
             return ToolResult(name, "the tool failed", is_error=True)
+
+    async def _recover(self) -> None:
+        """A cancelled or failed query aborts the transaction, and every later query would fail with it."""
+        try:
+            await self._conn.rollback()
+        except psycopg.Error as error:
+            log.warning("rollback failed", extra={"fields": {"error": type(error).__name__}})
 
     async def _index_is_current(self) -> bool:
         row = await (
@@ -186,7 +195,7 @@ class Tools:
                 source = self._sources.prepare(
                     path=row.path,
                     start_line=row.start_line,
-                    lines=row.text.splitlines(),
+                    lines=file_lines(row.text),
                     flags=row.flags,
                     chunk_id=row.chunk_id,
                 )
@@ -213,7 +222,7 @@ class Tools:
         ).fetchone()
         if row is None:
             return await self._missing("open_file", path)
-        lines = row[0].splitlines()
+        lines = file_lines(row[0])
         if request.start_line > len(lines):
             return ToolResult("open_file", f"the file has {len(lines)} lines", is_error=True)
         start = request.start_line
@@ -284,7 +293,8 @@ class Tools:
             if path in indexed:
                 return ToolResult(name, "that is a file: read it with open_file", is_error=True)
             indexed = sorted({candidate.rsplit("/", 1)[0] for candidate in indexed if "/" in candidate})
-        closest = difflib.get_close_matches(path, indexed, n=3, cutoff=0.6)
+        # In a thread, so the tool's timeout still holds on a large repository.
+        closest = await asyncio.to_thread(difflib.get_close_matches, path, indexed, 3, 0.6)
         what = "folder" if name == "list_directory" else "file"
         message = f"no indexed {what} has that path"
         if closest:

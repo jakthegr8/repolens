@@ -19,15 +19,16 @@ from repolens.answering.sources import Source, Sources
 NOT_FOUND = "Not found in this codebase."
 
 _DASH = r"\s*[-" + chr(0x2013) + chr(0x2014) + r"]\s*"  # hyphen, en dash or em dash
-_ITEM = rf"S(\d{{1,4}})\s*:\s*(\d{{1,6}})(?:{_DASH}(\d{{1,6}}))?"
+_ITEM = rf"S(\d{{1,6}})\s*:\s*(\d{{1,6}})(?:{_DASH}(\d{{1,6}}))?"
 _BRACKET = re.compile(rf"\[\s*({_ITEM}(?:\s*,\s*{_ITEM})*)\s*\]")
 _ITEMS = re.compile(_ITEM)
-_LOOSE = re.compile(r"\[\s*S\d{1,4}\b[^\]\n]{0,60}\]")  # handle-like brackets the grammar does not accept
-_FORGED = re.compile(r"\[([^\]\n]*)\]\(\s*#cite-[^)\s]*\s*\)")  # references written by the model itself
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_LOOSE = re.compile(r"\[\s*(S\d{1,6})\b[^\]\n]{0,60}\]")  # handle-like brackets the grammar does not accept
+# References the model wrote itself: inline links to #cite-, with a title or none, and reference definitions.
+_FORGED_LINK = re.compile(r"\[([^\]\n]*)\]\(\s*<?#cite-[^)\n]*\)")
+_FORGED_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?#cite-[^\n]*(?:\n|$)", re.MULTILINE)
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")  # any indent: models indent fences inside list items
 _LINE_NUMBER = re.compile(r"^\s*\d+\s*\|\s?")
 _ELLIPSIS = re.compile(r"^(?:#|//)?\s*(?:\.\.\.|" + chr(0x2026) + r")\s*$")
-_ENDS_IN_CITATIONS = re.compile(r"(?:\[[^\]\n]*\]\s*)+$")
 
 
 @dataclass(frozen=True)
@@ -99,7 +100,9 @@ def _items(text: str, sources: Sources) -> list[_Item]:
             items.append(item)
     for loose in _LOOSE.finditer(text):
         if not any(start <= loose.start() < end for start, end in strict_spans):
-            label = loose.group()[:40]
+            label = loose.group(
+                1
+            )  # the handle only: the rest is model-written text, which goes back to the model
             reason = "a citation needs a source and its lines, as [S3:12-18]"
             items.append(_Item(span=loose.span(), label=label, problem=Problem(label, reason)))
     items.sort(key=lambda item: item.span)
@@ -128,8 +131,11 @@ def _check_quotes(text: str, items: list[_Item]) -> None:
             len(lines),
         )
         quote = [line.strip() for line in lines[index + 1 : closing]]
-        if index > 0 and _ENDS_IN_CITATIONS.search(lines[index - 1].rstrip()):
-            line_start, line_end = offsets[index - 1], offsets[index]
+        above = index - 1
+        while above >= 0 and not lines[above].strip():
+            above -= 1
+        if above >= 0:  # the nearest non-blank line above the fence: the code quotes its citations
+            line_start, line_end = offsets[above], offsets[above + 1]
             citing = [
                 (item, item.citation)
                 for item in items
@@ -170,7 +176,10 @@ def repair_message(problems: list[Problem]) -> str:
 
 def render(text: str, sources: Sources) -> Rendered:
     """The answer with each valid citation as a numbered reference and every invalid one removed."""
-    text = _FORGED.sub(lambda match: match.group(1), text)
+    text = _FORGED_LINK.sub(lambda match: match.group(1), text)
+    text = _FORGED_DEFINITION.sub("", text).replace(
+        "#cite-", "#cite "
+    )  # no model text can point at a reference
     items = _items(text, sources)
     numbers: dict[tuple[str, int, int], int] = {}
     citations: list[dict[str, Any]] = []

@@ -136,8 +136,9 @@ def _retry_after(response: httpx2.Response) -> float | None:
         return None
 
 
-def _judge(error: anthropic.APIError) -> _Verdict:
-    if isinstance(error, anthropic.APIConnectionError):  # timeouts included
+def _judge(error: anthropic.APIError | httpx2.TransportError) -> _Verdict:
+    # The SDK wraps errors raised while sending; a connection that drops mid-body arrives as httpx2's own.
+    if isinstance(error, anthropic.APIConnectionError | httpx2.TransportError):  # timeouts included
         return _Verdict(retry=True, kind="upstream", detail=type(error).__name__)
     if not isinstance(error, anthropic.APIStatusError):
         return _Verdict(retry=False, kind="upstream", detail=type(error).__name__)
@@ -249,6 +250,8 @@ class Claude:
         total = usage if usage is not None else Usage()
         attempt = 0
         while True:
+            if deadline is not None and self._clock() >= deadline:
+                return self._failed(model, attempt, total, "upstream", "no time left for an attempt")
             attempt += 1
             forwarded, first_text_at = False, None
             reported: Usage | None = None  # what this attempt's stream has reported so far
@@ -265,7 +268,7 @@ class Claude:
                             if on_text is not None:
                                 on_text(event.text)
                     message = await stream.get_final_message()
-            except anthropic.APIError as error:
+            except (anthropic.APIError, httpx2.TransportError) as error:
                 verdict = _judge(error)
             except BaseException:
                 if reported is not None:

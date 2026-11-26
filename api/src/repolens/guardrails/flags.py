@@ -26,8 +26,16 @@ _INVISIBLE_RANGES = [
 _HIDDEN = re.compile("[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in _INVISIBLE_RANGES) + "]")
 _BYTE_ORDER_MARK = chr(0xFEFF)
 # What `show_hidden` writes out: the invisible characters above, the byte-order mark, and control characters
-# other than tab, which a terminal or a browser would act on or drop.
-_SHOWN_RANGES = [*_INVISIBLE_RANGES, (0xFEFF, 0xFEFF), (0x00, 0x08), (0x0B, 0x1F), (0x7F, 0x9F)]
+# other than tab, which a terminal or a browser would act on or drop, and the line and paragraph separators,
+# which a reader would take for line breaks that the line numbers do not count.
+_SHOWN_RANGES = [
+    *_INVISIBLE_RANGES,
+    (0xFEFF, 0xFEFF),
+    (0x00, 0x08),
+    (0x0B, 0x1F),
+    (0x7F, 0x9F),
+    (0x2028, 0x2029),
+]
 _SHOWN = re.compile("[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in _SHOWN_RANGES) + "]")
 
 # Each expression targets one way of addressing an assistant rather than a human reader.
