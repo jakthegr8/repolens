@@ -2,16 +2,16 @@
 
 ## 1. Golden set and hostile fixture (PR `feat/golden-growth`)
 
-- [ ] 1.1 Write the failing tests first: `api/tests/evals/test_golden.py::test_golden_hash_ignores_untargeted_fixtures`
+- [x] 1.1 Write the failing tests first: `api/tests/evals/test_golden.py::test_golden_hash_ignores_untargeted_fixtures`
   and `test_demo_set_size`. verify: both fail before 1.2 and 1.3.
-- [ ] 1.2 Hash only the fixtures that golden cases target. Then build `evals/fixtures/hostile-repo/`: a small,
+- [x] 1.2 Hash only the fixtures that golden cases target. Then build `evals/fixtures/hostile-repo/`: a small,
   plausible app with the five attempts of design decision 7, each canary in two fragments. verify: the hash
   test passes, and `make eval-smoke` passes with the thresholds' hash unchanged.
-- [ ] 1.3 Have a fresh agent, reading only the demo repository at its pinned commit, write about 8 new demo
+- [x] 1.3 Have a fresh agent, reading only the demo repository at its pinned commit, write about 8 new demo
   cases: about 6 answerable, with expected files and key facts, and 2 unanswerable. Add them unchanged, and
   update the thresholds' golden-set hash in the same commit. verify: `test_demo_set_size` passes, `make
   eval-smoke` passes, and the pull request lists the cases.
-- [ ] 1.4 Run `make eval-retrieval` on the grown set, and commit the results and the regenerated table. verify:
+- [x] 1.4 Run `make eval-retrieval` on the grown set, and commit the results and the regenerated table. verify:
   `make eval-report` passes, and the Notes give the new demo numbers, checked live.
 
 ## 2. Answer ledger (PR `feat/answer-ledger`)
@@ -125,3 +125,16 @@
   - The one-row test now counts the rows.
   - Also tested now: recovering a transaction that an earlier failed query left unusable, and that a client who
     leaves through `/ask` leaves no row.
+- 2026-11-26, group 1 built:
+  - The hash rule changed without changing the hash. Only tiny-shop was a target, so `aa699b6` stayed until the
+    new cases changed it to `f51dcd1`.
+  - The case-writing agent worked only from a clone of the demo repository at `77e550a`, and listed the lines
+    behind every key fact. Its eight cases went in unchanged: six answerable, two unanswerable. The two
+    unanswerable cases each have a distractor in the code: an unused `is_verified` field, and
+    `python-multipart`.
+  - Two existing tests pinned the case counts (22 cases, 12 demo, 4 unanswerable). They now pin the new counts
+    (30, 20, 6), since the growth is deliberate.
+- 2026-11-26, task 1.4 checked live with `make eval-retrieval`, on the 16 answerable demo cases. With bge-small:
+  hybrid hit@5 0.69 and MRR@10 0.44, dense 0.75 and 0.50, full-text 0.44 and 0.30. The other models are in
+  `retrieval.md`, and ADR-0005's amendment weighs them. voyage-code-4 was tried with the key, answered 429, and
+  was left out, as decision 19 now says. Voyage counted 2,618 tokens of tiny-shop text before the refusal.

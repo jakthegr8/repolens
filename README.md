@@ -112,11 +112,12 @@ compose passes it to the API only.
   a minute, and a full eval run went past that ([ADR-0005](docs/adr/0005-embeddings.md)).
 - **One index at a time.** An ingest runs in the background and replaces the previous index in one
   transaction. A failure leaves the previous index searchable, and `GET /repos/current` reports both.
-- **Retrieval evals.** The golden set holds 22 questions: 10 about a small fixture app, and 12 about the
-  demo repository at a pinned commit, written by an agent that had not read the retrieval code. The results
-  are in [evals/results/retrieval.md](evals/results/retrieval.md), and they are modest. On the demo
-  repository, hit@5 is 0.70 in hybrid and dense modes, and full-text search is weak. CI gates the fixture's
-  results against [evals/thresholds.yaml](evals/thresholds.yaml).
+- **Retrieval evals.** The golden set holds 30 questions: 10 about a small fixture app, and 20 about the
+  demo repository at a pinned commit, 4 of them unanswerable. Agents that had not read RepoLens's retrieval
+  code wrote the demo questions. The results are in [evals/results/retrieval.md](evals/results/retrieval.md),
+  and they are modest. On the demo repository's 16 answerable cases, with bge-small, hit@5 is 0.69 in hybrid
+  mode and 0.75 in dense mode, and full-text search is weak at 0.44. CI gates the fixture's results against
+  [evals/thresholds.yaml](evals/thresholds.yaml).
 - **Observability.** Every response carries `X-Request-ID`, the request's OpenTelemetry trace id, and every
   log line is JSON carrying the same id. Ingest phases are traced, and so is each answer: a span for the answer,
   for each step and tool call, and for each model call. Logs and spans are built from ids, paths, counts,
