@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { IngestPanel } from "./IngestPanel";
@@ -60,6 +60,22 @@ function submit(source: string) {
   fireEvent.click(screen.getByRole("button", { name: "Index" }));
 }
 
+/** The number a tile of the served index shows under its label. */
+const tile = (label: string) =>
+  screen.getByText(label, { selector: "dt" }).parentElement?.querySelector("dd")?.textContent;
+
+/** The text of each item in a named list. */
+const items = (name: string) =>
+  within(screen.getByRole("list", { name }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+
+/** The phase and state of each step in the phase list. */
+const phases = () =>
+  within(screen.getByRole("list", { name: "Ingest phases" }))
+    .getAllByRole("listitem")
+    .map((item) => [item.dataset.phase, item.dataset.state]);
+
 describe("IngestPanel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -82,14 +98,79 @@ describe("IngestPanel", () => {
 
     expect(await screen.findByText("Indexing /sources/tiny-shop: walk")).toBeInTheDocument();
     expect(await screen.findByText("Indexing /sources/tiny-shop: embed")).toBeInTheDocument();
-    expect(await screen.findByText(/9 files, 24 chunks, 2 skipped/)).toBeInTheDocument();
-    expect(screen.getByText("Skipped: lockfile 1, secret 1")).toBeInTheDocument();
-    expect(screen.getByText("Flags: instruction_like 1")).toBeInTheDocument();
+    expect(await screen.findByText("Files", { selector: "dt" })).toBeInTheDocument();
+    expect([tile("Files"), tile("Chunks"), tile("Skipped files")]).toEqual(["9", "24", "2"]);
+    expect(items("Skipped, by reason")).toEqual(["lockfile 1", "secret 1"]);
+    expect(items("Flagged, never dropped")).toEqual(["Text that addresses an AI assistant in 1 chunk"]);
     expect(screen.queryByText(/^Indexing/)).toBeNull();
     expect(fake.calls.find((call) => call.key === "POST /api/repos")?.body).toBe('{"source":"tiny-shop"}');
 
     await settle();
     expect(fake.gets()).toBe(4);
+  });
+
+  it("shows the phases of a running ingest", async () => {
+    api({ "GET /api/repos/current": [[200, { index: null, last_attempt: running("embed") }]] });
+    render(<IngestPanel pollMs={60_000} />);
+    await screen.findByText("Indexing /sources/tiny-shop: embed");
+
+    expect(phases()).toEqual([
+      ["fetch", "done"],
+      ["scan", "done"],
+      ["walk", "done"],
+      ["chunk", "done"],
+      ["embed", "running"],
+      ["store", "waiting"],
+    ]);
+    // Each state is in words too, for a screen reader.
+    expect(screen.getByText(", running")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Indexing" })).toBeDisabled();
+  });
+
+  it("shows an unknown phase as text only", async () => {
+    api({ "GET /api/repos/current": [[200, { index: null, last_attempt: running("verify") }]] });
+    render(<IngestPanel pollMs={60_000} />);
+
+    expect(await screen.findByText("Indexing /sources/tiny-shop: verify")).toBeInTheDocument();
+    expect(phases().map(([, state]) => state)).toEqual(Array(6).fill("waiting"));
+  });
+
+  it("shows the served index", async () => {
+    const index = {
+      ...INDEX,
+      revision: "f8c6c14e8b2d4a6f",
+      files: 223,
+      chunks: 806,
+      skipped: 29,
+      long_lines: 7,
+      skips_by_reason: { empty: 11, environment_file: 2 },
+      flags_by_kind: { hidden_characters: 3, instruction_like: 1 },
+    };
+    api({ "GET /api/repos/current": [[200, { index, last_attempt: null }]] });
+    render(<IngestPanel pollMs={POLL_MS} />);
+
+    expect(await screen.findByRole("heading", { name: "/sources/tiny-shop" })).toBeInTheDocument();
+    expect(screen.getByText("f8c6c14")).toBeInTheDocument();
+    expect(screen.getByText("BAAI/bge-small-en-v1.5")).toBeInTheDocument();
+    expect([tile("Files"), tile("Chunks"), tile("Skipped files"), tile("Long lines, full-text only")]).toEqual([
+      "223",
+      "806",
+      "29",
+      "7",
+    ]);
+    expect(items("Skipped, by reason")).toEqual(["empty 11", "environment file 2"]);
+    expect(items("Flagged, never dropped")).toEqual([
+      "Hidden characters in 3 chunks",
+      "Text that addresses an AI assistant in 1 chunk",
+    ]);
+  });
+
+  it("names an unknown flag kind as sent", async () => {
+    api({ "GET /api/repos/current": [[200, { index: { ...INDEX, flags_by_kind: { zero_width: 2 } }, last_attempt: null }]] });
+    render(<IngestPanel pollMs={POLL_MS} />);
+
+    await screen.findByRole("list", { name: "Flagged, never dropped" });
+    expect(items("Flagged, never dropped")).toEqual(["zero_width in 2 chunks"]);
   });
 
   it("shows a rejected source", async () => {
@@ -120,14 +201,14 @@ describe("IngestPanel", () => {
       "POST /api/repos": [[409, { detail: "an ingest is already running" }]],
     });
     render(<IngestPanel pollMs={POLL_MS} />);
-    await screen.findByText(/9 files, 24 chunks/);
+    await screen.findByText("Files", { selector: "dt" });
 
     submit("tiny-shop");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("An ingest is already running.");
     expect(await screen.findByText("Indexing /sources/tiny-shop: chunk")).toBeInTheDocument();
     expect(await screen.findByText("Indexing /sources/tiny-shop: store")).toBeInTheDocument();
-    expect(await screen.findByText(/9 files, 25 chunks/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(tile("Chunks")).toBe("25"));
     expect(screen.queryByRole("alert")).toBeNull();
     await settle();
     expect(fake.gets()).toBe(4);
@@ -159,7 +240,7 @@ describe("IngestPanel", () => {
     });
     render(<IngestPanel pollMs={POLL_MS} />);
     expect(await screen.findByText("The last ingest of /sources/tiny-shop failed: repository too large")).toBeInTheDocument();
-    expect(screen.getByText(/9 files, 24 chunks/)).toBeInTheDocument();
+    expect(tile("Files")).toBe("9");
   });
 
   it("fills in what an attempt does not say", async () => {
