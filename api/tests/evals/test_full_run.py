@@ -6,11 +6,12 @@ The remote is a local bare repository, so these tests need no network.
 import json
 import os
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
-from repolens.embeddings import MODELS
+from repolens.embeddings import MODELS, EmbeddingFailed, FastEmbedEmbedder
 from repolens.evals.retrieval import EvalError, fetch_pinned, full_run
 
 FIXTURES = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
@@ -130,5 +131,50 @@ def test_hosted_embedder_skipped_without_key(
 
     results = json.loads(out.read_text())
     assert "voyage-code-4 skipped: VOYAGE_API_KEY is not set" in capsys.readouterr().out
+    assert list(results["models"]) == ["BAAI/bge-small-en-v1.5"]
+    assert {run["embedder"] for run in results["runs"]} == {"BAAI/bge-small-en-v1.5"}
+
+
+class RateLimited:
+    """voyage-code-4 on an account Voyage limits: every request is refused."""
+
+    model_id, dim, max_tokens = "voyage-code-4", 1024, 1024
+
+    def count_tokens(self, text: str) -> int:
+        return len(text.split()) + 1
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        raise EmbeddingFailed("Voyage answered 429: reduced rate limits")
+
+    def embed_query(self, text: str) -> list[float]:
+        raise EmbeddingFailed("Voyage answered 429: reduced rate limits")
+
+
+def test_hosted_embedder_failure_keeps_local_results(
+    tmp_path: Path,
+    database_url: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    bge: FastEmbedEmbedder,
+) -> None:
+    monkeypatch.setenv("VOYAGE_API_KEY", "voyage-test-key")
+    monkeypatch.setattr(
+        "repolens.evals.retrieval.load_embedder",
+        lambda model_id, **_: RateLimited() if model_id == "voyage-code-4" else bge,
+    )
+    bare, sha = bare_repository(tmp_path)
+    out = tmp_path / "results" / "retrieval.json"
+
+    full_run(
+        one_case_golden(tmp_path, sha),
+        FIXTURES,
+        database_url=database_url,
+        embedder_ids=["BAAI/bge-small-en-v1.5", "voyage-code-4"],
+        out=out,
+        remote=lambda target: str(bare),
+    )
+
+    results = json.loads(out.read_text())
+    assert "voyage-code-4 failed, so it has no results: " in capsys.readouterr().out
     assert list(results["models"]) == ["BAAI/bge-small-en-v1.5"]
     assert {run["embedder"] for run in results["runs"]} == {"BAAI/bge-small-en-v1.5"}

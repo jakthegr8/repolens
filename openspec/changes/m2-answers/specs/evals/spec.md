@@ -5,7 +5,8 @@
 ### Requirement: Retrieval runs write results
 
 `make eval-retrieval` SHALL compute hit@5 and MRR@10 for every answerable case, per retrieval mode and per
-embedder: local models always, voyage-code-4 when `VOYAGE_API_KEY` is set. It SHALL write them to
+embedder: local models always, voyage-code-4 when `VOYAGE_API_KEY` is set. A hosted embedder that fails SHALL
+be reported and left out, and the local models' results kept. It SHALL write them to
 `evals/results/retrieval.json` with the golden-set hash, the embedder ids, the chunker version and the commit
 SHAs.
 
@@ -33,3 +34,11 @@ rank of the first chunk from an expected file within the top 10.
 - **THEN** it measures the local models, says that voyage-code-4 was skipped for lack of a key, and writes no
   voyage-code-4 rows
 - **AND** `api/tests/evals/test_full_run.py::test_hosted_embedder_skipped_without_key` proves it
+
+#### Scenario: A hosted embedder fails (negative)
+
+- **GIVEN** `VOYAGE_API_KEY` is set, and Voyage refuses every request, as it does past an account's rate limit
+- **WHEN** a full run measures a local model and voyage-code-4
+- **THEN** it says that voyage-code-4 failed and why, writes no voyage-code-4 rows, and writes the local model's
+  results
+- **AND** `api/tests/evals/test_full_run.py::test_hosted_embedder_failure_keeps_local_results` proves it
