@@ -15,16 +15,17 @@ from typing import Any
 import psycopg
 import pytest
 from model_stub import Failure, ModelStub, Reply, Script, ToolCall
-from repolens.answering.graph import Turn, answer, graph_version, load_repository
 
 from repolens.answering import graph
 from repolens.answering.budgets import Budgets
 from repolens.answering.citations import NOT_FOUND
+from repolens.answering.graph import Turn, answer, graph_version, load_repository
 from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner
 from repolens.llm import Claude
+from repolens.retrieval import search as retrieval
 from repolens.retrieval.search import SearchRequest
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
@@ -185,7 +186,7 @@ def test_excess_tool_calls_get_error_results(index: Index) -> None:
 
 def test_time_budget(index: Index) -> None:
     budgets = replace(Budgets(), tool_cutoff_s=0.3, hard_stop_s=0.9)
-    script = [
+    script: list[Script] = [
         open_auth(),
         replace(search(), delay_s=0.4),  # asks for a tool after the cutoff
         lambda request: replace(cite("app/auth.py")(request), pause_after_text_s=5),  # crosses the hard stop
@@ -204,7 +205,7 @@ def test_time_budget(index: Index) -> None:
 
 
 def test_prompt_budget(index: Index) -> None:
-    result = run(index, replace(search(), input_tokens=59_500), cite())
+    result = run(index, replace(search(), input_tokens=59_990), cite())  # what follows passes 60,000
 
     assert result.stub.requests[1]["tool_choice"] == {"type": "none"}
     assert result.answer["stop_reason"] == "token_budget"
@@ -430,11 +431,10 @@ def test_graph_version_tracks_budgets() -> None:
 
 def spy_on_search(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     queries: list[str] = []
-    real = graph.search
 
     async def spy(conn: Any, embedder: Embedder, request: SearchRequest, **options: Any) -> Any:
         queries.append(request.q)
-        return await real(conn, embedder, request, **options)
+        return await retrieval.search(conn, embedder, request, **options)
 
-    monkeypatch.setattr(graph, "search", spy)
+    monkeypatch.setattr("repolens.answering.graph.search", spy)
     return queries
