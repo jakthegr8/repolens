@@ -2,7 +2,7 @@
 
 ## 1. Generated README sections and the link check (PR `feat/readme-results`)
 
-- [ ] 1.1 Write the failing tests first: `api/tests/evals/test_report.py::test_readme_sections_written`,
+- [x] 1.1 Write the failing tests first: `api/tests/evals/test_report.py::test_readme_sections_written`,
   `test_stale_readme_section_fails` and `test_bad_readme_marker_fails`, and
   `api/tests/tooling/test_docs.py::test_relative_links_resolve` and `test_broken_link_is_named`. verify: they
   fail before 1.2 and 1.3, except `test_relative_links_resolve` if every link already resolves.
