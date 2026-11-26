@@ -21,6 +21,7 @@ dependencies = [
     "tree-sitter-python>=0.25.0",
     "tree-sitter-typescript>=0.23.2",
     "uvicorn>=0.54.0",
+    "langgraph>=1.2.24,<2",
 ]
 
 [project.scripts]

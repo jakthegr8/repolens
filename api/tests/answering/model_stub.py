@@ -7,9 +7,10 @@ request with a 400, which the client does not retry, so a test fails at once ins
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import json
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -38,6 +39,8 @@ class Reply:
     cache_write_tokens: int = 0
     error_after_text: str | None = None  # an error event type sent after the text, e.g. "overloaded_error"
     drop_after_text: bool = False  # the connection drops after the text, mid-body
+    delay_s: float = 0.0  # before the response starts
+    pause_after_text_s: float = 0.0  # the stream holds after its text, before the rest
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,8 @@ class Failure:
 
 
 CONNECTION_ERROR = "connection error"
-Script = Reply | Failure | str
+Step = Reply | Failure | str
+Script = Step | Callable[[dict[str, Any]], Step]  # a reply may be built from the request it answers
 
 
 def _event(name: str, data: dict[str, Any]) -> str:
@@ -63,6 +67,12 @@ def _deltas(text: str) -> list[str]:
 
 
 def stream_body(reply: Reply, message_id: str) -> bytes:
+    head, tail = stream_parts(reply, message_id)
+    return head + tail
+
+
+def stream_parts(reply: Reply, message_id: str) -> tuple[bytes, bytes]:
+    """The stream, split after its text, where a scripted pause or a drop happens."""
     usage = {
         "input_tokens": reply.input_tokens,
         "output_tokens": 1,
@@ -108,11 +118,12 @@ def stream_body(reply: Reply, message_id: str) -> bytes:
         )
     if reply.text:
         block({"type": "text", "text": ""}, [{"type": "text_delta", "text": t} for t in _deltas(reply.text)])
+    split = len(events)
     if reply.error_after_text is not None:
         error = {"type": "error", "error": {"type": reply.error_after_text, "message": "scripted"}}
-        return "".join([*events, _event("error", error)]).encode()
+        return "".join(events).encode(), _event("error", error).encode()
     if reply.drop_after_text:
-        return "".join(events).encode()
+        return "".join(events).encode(), b""
     for call in reply.tool_calls:
         block(
             {"type": "tool_use", "id": call.id, "name": call.name, "input": {}},
@@ -129,12 +140,22 @@ def stream_body(reply: Reply, message_id: str) -> bytes:
         )
     )
     events.append(_event("message_stop", {"type": "message_stop"}))
-    return "".join(events).encode()
+    return "".join(events[:split]).encode(), "".join(events[split:]).encode()
 
 
 async def _dropping(body: bytes) -> AsyncIterator[bytes]:
     yield body
     raise httpx2.ReadError("scripted: the connection dropped mid-body")
+
+
+async def _paused(head: bytes, tail: bytes, seconds: float, stub: ModelStub) -> AsyncIterator[bytes]:
+    yield head
+    try:
+        await asyncio.sleep(seconds)
+    except asyncio.CancelledError:
+        stub.cancelled += 1  # the reader went away while the stream was open
+        raise
+    yield tail
 
 
 class ModelStub:
@@ -143,27 +164,35 @@ class ModelStub:
         self._ids = itertools.count(1)
         self.requests: list[dict[str, Any]] = []
         self.headers: list[httpx2.Headers] = []
+        self.cancelled = 0
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self._handle)
 
-    def _handle(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(json.loads(request.content))
+    async def _handle(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        self.requests.append(body)
         self.headers.append(request.headers)
         if not self._script:
             return self._error(400, "invalid_request_error", None, {}, "unexpected request in the stub")
-        step = self._script.pop(0)
+        scripted = self._script.pop(0)
+        step = scripted(body) if callable(scripted) else scripted
         if step == CONNECTION_ERROR:
             raise httpx2.ConnectError("scripted connection error", request=request)
         if isinstance(step, Failure):
             return self._error(step.status, step.error_type, step.error_code, step.headers, "scripted")
         assert isinstance(step, Reply)
-        body = stream_body(step, f"msg_{next(self._ids)}")
+        if step.delay_s:
+            await asyncio.sleep(step.delay_s)
+        head, tail = stream_parts(step, f"msg_{next(self._ids)}")
+        headers = {"content-type": "text/event-stream"}
         if step.drop_after_text:
+            return httpx2.Response(200, headers=headers, content=_dropping(head))
+        if step.pause_after_text_s:
             return httpx2.Response(
-                200, headers={"content-type": "text/event-stream"}, content=_dropping(body)
+                200, headers=headers, content=_paused(head, tail, step.pause_after_text_s, self)
             )
-        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+        return httpx2.Response(200, headers=headers, content=head + tail)
 
     @staticmethod
     def _error(
