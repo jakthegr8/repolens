@@ -463,7 +463,9 @@ async def _finish(state: State, runtime: Runtime[Run]) -> State:
         else:
             rendered = render(run.answer_text, run.sources)
             citations, dropped = rendered.citations, rendered.dropped
-            if citations:
+            if citations and rendered.text.lstrip().startswith(NOT_FOUND):
+                text, outcome = rendered.text, "not_found"  # it says the code does not answer, and cites why
+            elif citations:
                 text, outcome = rendered.text, "answered"
             elif run.stop_reason in _LIMITS:
                 limit = _LIMITS[run.stop_reason]
