@@ -53,7 +53,7 @@ the run.
   and asks for any evidence after the sentence
 - **AND** `api/tests/answering/test_prompts.py::test_not_found_rule_covers_absent_features` proves it
 
-#### Scenario: A recorded unanswerable question (negative)
+#### Scenario: A recorded unanswerable question
 
 - **GIVEN** the live recording of a question the code does not answer
 - **WHEN** it is replayed

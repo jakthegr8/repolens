@@ -4,29 +4,33 @@
 
 ### Requirement: The README's results sections are generated
 
-`python -m repolens.evals report` SHALL write the retrieval and answer tables into the README between
-`<!-- results:retrieval -->` and `<!-- results:answers -->`, each closed by `<!-- /results -->`. With `--check`, it
-SHALL fail when a section differs from what its results produce, or when a marker is missing or appears twice.
+`python -m repolens.evals report` SHALL write the retrieval and answer results into the README between
+`<!-- results:retrieval -->` and `<!-- results:answers -->`, each closed by `<!-- /results -->`. Each section SHALL
+hold its results file as rendered, without the title line and with each heading two levels lower. With `--check`,
+it SHALL fail when a section differs. With or without it, it SHALL fail and write nothing when a marker is
+missing, repeated or unclosed.
 
 #### Scenario: Sections written from the results
 
-- **WHEN** the report runs on sample results and a README with both markers
-- **THEN** each section holds the table its results produce, and the text outside the markers is unchanged
+- **WHEN** the report runs on sample results and a README with both sections
+- **THEN** each section holds its results file without the title line, with each heading two levels lower
+- **AND** the text outside the markers is unchanged
 - **AND** `api/tests/evals/test_report.py::test_readme_sections_written` proves it
 
 #### Scenario: A hand-edited section (negative)
 
-- **GIVEN** a README whose answers section differs from what `answers.json` produces
+- **GIVEN** a README whose retrieval or answer section differs from what its results file produces
 - **WHEN** `report --check` runs
 - **THEN** it exits non-zero, naming the README and the section
-- **AND** `api/tests/evals/test_report.py::test_stale_readme_section_fails` proves it
+- **AND** `api/tests/evals/test_report.py::test_stale_readme_section_fails` proves it, for each section
 
-#### Scenario: A missing marker (negative)
+#### Scenario: A bad marker (negative)
 
-- **GIVEN** a README without the retrieval marker
+- **GIVEN** a README in which a section's opening marker is missing or appears twice, or no closing marker follows
+  it
 - **WHEN** the report runs, with or without `--check`
-- **THEN** it exits non-zero, naming the missing marker, and writes nothing
-- **AND** `api/tests/evals/test_report.py::test_missing_readme_marker_fails` proves it
+- **THEN** it exits non-zero, naming the marker, and writes nothing
+- **AND** `api/tests/evals/test_report.py::test_bad_readme_marker_fails` proves it, for each of the three
 
 ### Requirement: Relative links resolve
 
@@ -48,18 +52,20 @@ linking file's folder. External links and in-page anchors are not checked.
 
 ### Requirement: The runbook covers every reported failure
 
-`RUNBOOK.md` SHALL give a symptom, where to look and a fix for every `error` event code and every HTTP status that
-the API and the web routes return, and SHALL end with rollback steps for a bad deploy and a bad index.
+`RUNBOOK.md` SHALL give a symptom, where to look and a fix for every `error` event code, and for every status of
+400 or above that the API, its framework or the web routes return. It SHALL end with rollback steps for a bad
+deploy and a bad index.
 
 #### Scenario: Every code and status
 
-- **WHEN** the check collects the error codes and HTTP statuses from the code
+- **WHEN** the check collects the `error` codes and the statuses of 400 or above from the API's and the web
+  routes' source, and adds the framework's 422 and 500
 - **THEN** the runbook names each one
 - **AND** `api/tests/tooling/test_docs.py::test_runbook_covers_every_failure` proves it
 
 #### Scenario: A new error code (negative)
 
-- **GIVEN** an error code that the runbook does not name
+- **GIVEN** an error code or status that the runbook does not name
 - **WHEN** the check runs
-- **THEN** it fails, naming the code
+- **THEN** it fails, naming each one the runbook lacks
 - **AND** `api/tests/tooling/test_docs.py::test_unexplained_code_is_named` proves it
