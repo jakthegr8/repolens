@@ -98,13 +98,14 @@ describe("chatReducer", () => {
     const [turn] = (
       await feed(asked("q"), [
         sse("error", { code: "internal" }),
-        sse("usage", { ...USAGE, cost_usd: "0.012" }),
+        sse("usage", { ...USAGE, cost_usd: "0.012", prices_as_of: { date: "2026-11-26" } }),
         sse("done", {}),
       ])
     ).turns;
     expect(turn.error).toEqual({ code: "internal", message: "The run failed." });
     // An unreadable cost is unknown, never zero.
     expect(turn.usage?.cost_usd).toBeNull();
+    expect(turn.usage?.prices_as_of).toBe("");
   });
 
   it("ignores events once the run is done", async () => {

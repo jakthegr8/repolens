@@ -14,6 +14,9 @@ describe("CostFooter", () => {
     expect(container).toHaveTextContent("$0.043 for 2 answers");
     expect(container).toHaveTextContent("list prices as of 2026-11-26");
     expect(container).not.toHaveTextContent("unknown");
+
+    const undated = render(<CostFooter usages={[{ ...usage(0.012), prices_as_of: "" }]} />);
+    expect(undated.container).toHaveTextContent("$0.012 for 1 answer, estimated at list prices.");
   });
 
   it("says when a cost is unknown", () => {
