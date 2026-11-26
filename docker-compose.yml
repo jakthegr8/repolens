@@ -35,6 +35,9 @@ services:
     env_file:
       - path: .env.local
         required: false
+    # The only local folder the API can index, mounted read-only. It defaults to this repository.
+    volumes:
+      - ${REPOLENS_SOURCES:-.}:/sources:ro
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
