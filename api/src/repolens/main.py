@@ -22,7 +22,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from repolens.answering.graph import Event, Models, Turn, answer, load_repository, search_answer
 from repolens.config import Settings
 from repolens.db import create_pool, database_ok
-from repolens.embeddings import Embedder, ModelMissing, UnknownModel, load_embedder
+from repolens.embeddings import Embedder, EmbeddingFailed, ModelMissing, UnknownModel, load_embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner, SecretScanner
 from repolens.ingest.sources import Source, SourceError, parse_source
@@ -133,7 +133,7 @@ class _Model:
     def get(self) -> Embedder:
         with self._lock:
             if self._embedder is None:
-                self._embedder = load_embedder(self._settings.embedder)
+                self._embedder = load_embedder(self._settings.embedder, api_key=self._settings.voyage_api_key)
             return self._embedder
 
 
@@ -246,6 +246,8 @@ def create_app(
             raise HTTPException(404, str(missing)) from missing
         except EmbedderMismatch as mismatch:
             raise HTTPException(409, str(mismatch)) from mismatch
+        except EmbeddingFailed as failed:
+            raise HTTPException(503, str(failed)) from failed
         except (PoolTimeout, psycopg.OperationalError) as unavailable:
             raise HTTPException(503, "the database is unavailable") from unavailable
 

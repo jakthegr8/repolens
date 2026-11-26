@@ -7,6 +7,8 @@ TOOLS_BIN := $(CURDIR)/.tools/bin
 # The Hugging Face cache for embedding models. Tests load the smallest candidate from it, offline.
 MODELS_DIR := $(CURDIR)/.tools/models
 TEST_MODEL := BAAI/bge-small-en-v1.5
+# Only the tokenizer: the model runs on Voyage's API. Tests count tokens with it, offline.
+VOYAGE_MODEL := voyage-code-4
 PGVECTOR_IMAGE := pgvector/pgvector:0.8.7-pg17
 OPENSPEC := npx --yes @fission-ai/openspec@2.0.0
 TEST_DB := repolens-test-db
@@ -21,10 +23,10 @@ setup: ## Install the API and web dependencies from their lockfiles
 tools: ## Fetch pinned dev tools (gitleaks) into .tools/bin, checksum-verified
 	@scripts/fetch-gitleaks.sh $(GITLEAKS_VERSION) $(TOOLS_BIN)
 
-models: ## Fetch the test embedding model, at its pinned revision, into .tools/models (no network when cached)
+models: ## Fetch the test model and the voyage-code-4 tokenizer, pinned, into .tools/models (no network when cached)
 	@cd api && export HF_HUB_CACHE="$(MODELS_DIR)" && \
-		{ uv run --locked python -m repolens.embeddings --offline $(TEST_MODEL) 2>/dev/null || \
-		  uv run --locked python -m repolens.embeddings $(TEST_MODEL); }
+		{ uv run --locked python -m repolens.embeddings --offline $(TEST_MODEL) $(VOYAGE_MODEL) 2>/dev/null || \
+		  uv run --locked python -m repolens.embeddings $(TEST_MODEL) $(VOYAGE_MODEL); }
 
 check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report ## Run every CI gate except the compose smoke
 
@@ -76,7 +78,8 @@ eval-smoke: test-db tools models ## Validate the golden set, then gate keyless r
 eval-report: ## Fail if evals/results/retrieval.md no longer matches its results file
 	cd api && uv run --locked python -m repolens.evals report --check
 
-eval-retrieval: test-db tools ## Full run: every model and mode, demo repository included (network; fetches models)
+eval-retrieval: test-db tools ## Full run: every model and mode, demo repository included (network; voyage-code-4 needs VOYAGE_API_KEY)
+	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
 		uv run --locked python -m repolens.evals retrieval && uv run --locked python -m repolens.evals report
 

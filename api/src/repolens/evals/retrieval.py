@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ValidationError, model_validator
 
 from repolens.config import Settings
-from repolens.embeddings import MODELS, Embedder, load_embedder
+from repolens.embeddings import MODELS, Embedder, VoyageEmbedder, load_embedder
 from repolens.evals.golden import GithubTarget, GoldenCase, github_target, golden_hash, load_golden
 from repolens.evals.metrics import Score, mean, score
 from repolens.ingest import pipeline
@@ -169,8 +169,13 @@ def full_run(
         settings = Settings(database_url=database_url)
         revisions: dict[str, str] = {}
         runs = []
+        measured_ids = []
         for embedder_id in embedder_ids:
-            embedder = load_embedder(embedder_id)
+            if MODELS[embedder_id].onnx_file is None and settings.voyage_api_key is None:
+                print(f"{embedder_id} skipped: VOYAGE_API_KEY is not set")
+                continue
+            embedder = load_embedder(embedder_id, api_key=settings.voyage_api_key)
+            measured_ids.append(embedder_id)
             for target, cases in by_target.items():
                 measured = measure(settings, embedder, folders[target], cases, scanner or GitleaksScanner())
                 pinned = github_target(target)
@@ -192,11 +197,13 @@ def full_run(
                             },
                         }
                     )
+            if isinstance(embedder, VoyageEmbedder):
+                print(f"{embedder_id}: Voyage counted {embedder.tokens_used} tokens, documents and queries")
 
     results = {
         "golden_hash": golden_hash(golden, fixtures),
         "chunker_version": CHUNKER_VERSION,
-        "models": {embedder_id: MODELS[embedder_id].revision for embedder_id in embedder_ids},
+        "models": {embedder_id: MODELS[embedder_id].revision for embedder_id in measured_ids},
         "measured_on": datetime.now(UTC).date().isoformat(),
         "targets": {
             target: {"revision": revisions[target], "cases": len(cases)}
