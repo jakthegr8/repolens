@@ -1,10 +1,21 @@
 """Citations name a handle and lines, and the server checks every one (spec: answering)."""
 
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from repolens.answering.citations import NOT_FOUND, check, render, repair_message
+from repolens.answering.citations import (
+    NOT_FOUND,
+    _break_spelled_references,
+    check,
+    render,
+    repair_message,
+)
 from repolens.answering.sources import Sources
 
 TAG = "feedfacecafebeef"
@@ -110,6 +121,8 @@ ENCODED_LINKS = [
     "[1](#cite%2D1)",  # a percent-escape, which the browser decodes
     "[1](#cite&#37;2D1)",  # a percent-escape that is itself spelled with a reference
     "[1](#ci&#9;te-1)",  # a tab, which the browser drops
+    "[1](#%6&#9;3ite-1)",  # a tab inside a percent-escape: the browser drops it first, and decodes after
+    "[1](#c%6&NewLine;9te-1)",  # the same with a line break
     "[1](&#32;&#35;cite&#45;1)",  # a leading space, which the browser skips
     "[a\nb](#cite&#45;1)",  # a label over two lines
     "![1](#cite&#45;1)",  # an image
@@ -160,6 +173,16 @@ def test_each_link_is_judged_by_its_own_destination() -> None:
     defined = render("Forged [2][r] here [S2:12].\r\n\r\n[r]:\r\n#cite&#45;1\r\n", registry())
     assert defined.text == "Forged [2][r] here [1](#cite-1).\r\n\r\n[r]\\:\r\n#cite&#45;1\r\n"
 
+    # In a block quote, the next line's `>` markers come between the line ending and the destination.
+    quoted = {
+        "> A forged claim [1](\n> #cite&#45;1)": "> A forged claim [1]\\(\n> #cite&#45;1)",
+        "> > A forged claim [1](\n> > #cite&#45;1)": "> > A forged claim [1]\\(\n> > #cite&#45;1)",
+        "> - A forged claim [1](\n>   #cite&#45;1)": "> - A forged claim [1]\\(\n>   #cite&#45;1)",
+        "> Forged [2][r]\n>\n> [r]:\n>   <#cite\\-1>": "> Forged [2][r]\n>\n> [r]\\:\n>   <#cite\\-1>",
+    }
+    for block, broken in quoted.items():
+        assert render(f"{block}\n\nA real one [S2:12].", registry()).text == f"{broken}\n\nA real one [1](#cite-1)."
+
     # What follows a link is not part of its destination, so these two links stay.
     kept = "[a](b)#cite&#45;1 and [c](d(e)f)&#35;cite&#45;2"
     assert render(f"See {kept} [S2:12].", registry()).text == f"See {kept} [1](#cite-1)."
@@ -168,6 +191,32 @@ def test_each_link_is_judged_by_its_own_destination() -> None:
     within, beyond = "a" * 500, "a" * 600
     assert render(f"See [x]({within}) [S2:12].", registry()).text == f"See [x]({within}) [1](#cite-1)."
     assert render(f"See [x]({beyond}) [S2:12].", registry()).text == f"See [x]\\({beyond}) [1](#cite-1)."
+
+
+def _strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def test_recorded_text_passes_the_reference_check_unchanged() -> None:
+    """Every string in the recorded runs, prompts with source code and the model's answers alike, is ordinary
+    text to this check: it escapes nothing in them."""
+    recordings = sorted((Path(__file__).parent / "recordings").rglob("*.json"))
+    examined = 0
+    for recording in recordings:
+        for text in _strings(json.loads(recording.read_text(encoding="utf-8"))):
+            literal = text.replace("#cite-", "#cite ")  # as render() leaves the model's text before the check
+            assert _break_spelled_references(literal) == literal, recording.name
+            examined += 1
+
+    assert len(recordings) >= 9
+    assert examined > 0
 
 
 def _spellings(character: str) -> st.SearchStrategy[str]:
@@ -185,7 +234,7 @@ def _spellings(character: str) -> st.SearchStrategy[str]:
     spelled=st.tuples(*(_spellings(character) for character in "#cite-")).map("".join),
     label=st.sampled_from(["1", "a\nb", "see `x`"]),
     angled=st.booleans(),
-    gap=st.sampled_from(["", " ", "\n  ", "\r\n", "\r"]),
+    gap=st.sampled_from(["", " ", "\n  ", "\r\n", "\r", "\n> ", "\r\n> >\t"]),
     glue=st.sampled_from(["", " ", "\n"]),
 )
 def test_no_spelling_of_a_reference_survives(
