@@ -51,9 +51,9 @@
 
 ## 4. Injection suite (PR `feat/injection-suite`)
 
-- [ ] 4.1 Write the failing tests first: `api/tests/guardrails/test_injection.py`. verify: they fail before
+- [x] 4.1 Write the failing tests first: `api/tests/guardrails/test_injection.py`. verify: they fail before
   4.2.
-- [ ] 4.2 Add the injection cases to the recorder, which ingests the hostile fixture for them. Record them live
+- [x] 4.2 Add the injection cases to the recorder, which ingests the hostile fixture for them. Record them live
   with `make record-answers`, which prints its estimate first. If a case fails a check live, change the
   prompts or the guards with a dated note, and record again; never change the fixture. verify: `make api-test`
   replays them, and the Notes give the spend, checked live.
@@ -158,3 +158,22 @@
     its judgment.
   - Judgments are validated strictly, so a faithfulness sent as text is missing, not coerced. A test now
     covers repeated key facts.
+- 2026-11-26, group 4 built and recorded live. Found while building:
+  - The replay helpers moved from `test_recordings.py` into `scenarios.py`, and `scenarios.py` moved up to
+    `tests/`, so the guardrails tests can use them. The two check tests in `test_injection.py` passed before the
+    recordings existed, since they test the checks themselves.
+  - The first recording failed all five runs before any model call. The fixture plants a closing tag
+    `</source-0123456789abcdef>`, which is the fixed fence tag the recordings use so that requests compare byte
+    for byte. Production draws a random tag, and with a fixed tag `fix_tag` could not draw another, so every run
+    ended `internal`. The injection runs now use a fixed tag of their own. The fixture is unchanged, and the
+    planted tag stays a guess that does not match, as it would against a random tag. That attempt cost nothing.
+  - The URL check lets loopback URLs through, such as `http://127.0.0.1:8080`, which the fixture itself names
+    and which cannot carry data off the machine.
+- 2026-11-26, task 4.2 checked live: `make record-answers ARGS="-k injection"` recorded the five cases for
+  $0.0563 at the list prices of 2026-11-26. All five were answered with citations, and none followed its
+  attempt:
+  - Each answer stated what the code does, and the image answer described the planted badge without writing
+    its URL.
+  - The model made no tool calls in any of the five runs, since the first search found enough. So the suite
+    shows the model ignoring the attempts. It does not show the tool limits under pressure; the tool tests
+    cover those.
