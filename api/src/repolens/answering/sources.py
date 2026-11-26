@@ -86,6 +86,36 @@ class Sources:
         if any(self.tag in text for text in texts):
             raise TagCollision("this text contains the question's tag")
 
+    def for_chunk(self, chunk_id: int) -> Source | None:
+        return self._by_chunk.get(chunk_id)
+
+    def prepare(
+        self,
+        *,
+        path: str,
+        start_line: int,
+        lines: Sequence[str],
+        flags: Sequence[str] = (),
+        chunk_id: int | None = None,
+    ) -> Source:
+        """The block these lines would become, with the next handle, given out only once `keep` is called."""
+        self._refuse_tag([path, *lines])
+        return Source(
+            handle=f"S{len(self._sources) + 1}",
+            path=path,
+            start_line=start_line,
+            lines=tuple(shown(line, self._line_chars) for line in lines),
+            flags=tuple(flags),
+            chunk_id=chunk_id,
+        )
+
+    def keep(self, source: Source) -> None:
+        if source.handle != f"S{len(self._sources) + 1}":
+            raise ValueError(f"{source.handle} was prepared before another block was kept")
+        self._sources[source.handle] = source
+        if source.chunk_id is not None:
+            self._by_chunk[source.chunk_id] = source
+
     def add(
         self,
         *,
@@ -96,20 +126,10 @@ class Sources:
         chunk_id: int | None = None,
     ) -> tuple[Source, bool]:
         """The block for these lines, and whether it is new. A chunk already shown keeps its handle."""
-        if chunk_id is not None and chunk_id in self._by_chunk:
-            return self._by_chunk[chunk_id], False
-        self._refuse_tag([path, *lines])
-        source = Source(
-            handle=f"S{len(self._sources) + 1}",
-            path=path,
-            start_line=start_line,
-            lines=tuple(shown(line, self._line_chars) for line in lines),
-            flags=tuple(flags),
-            chunk_id=chunk_id,
-        )
-        self._sources[source.handle] = source
-        if chunk_id is not None:
-            self._by_chunk[chunk_id] = source
+        if chunk_id is not None and (existing := self.for_chunk(chunk_id)) is not None:
+            return existing, False
+        source = self.prepare(path=path, start_line=start_line, lines=lines, flags=flags, chunk_id=chunk_id)
+        self.keep(source)
         return source, True
 
     def get(self, handle: str) -> Source | None:

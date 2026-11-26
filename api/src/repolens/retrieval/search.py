@@ -63,6 +63,13 @@ class NoIndex(LookupError):
     """No repository is indexed yet."""
 
 
+class IndexChanged(NoIndex):
+    """The index a question started with was replaced by a finished ingest."""
+
+    def __init__(self) -> None:
+        super().__init__("the index changed during this question; ask the question again")
+
+
 class EmbedderMismatch(RuntimeError):
     """The index was built with a different embedding model from the one configured now."""
 
@@ -79,14 +86,17 @@ def vector_literal(vector: list[float]) -> str:
     return "[" + ",".join(map(repr, vector)) + "]"
 
 
-async def search(conn: AsyncConnection, embedder: Embedder, request: SearchRequest) -> SearchResults:
-    active = await (
-        await conn.execute(
-            "SELECT id, provider, owner, name, revision, embedder FROM repos WHERE status = 'ready'"
-        )
-    ).fetchone()
+async def search(
+    conn: AsyncConnection, embedder: Embedder, request: SearchRequest, *, repo_id: int | None = None
+) -> SearchResults:
+    """Searches the ready index, or with `repo_id`, only that index, which a question pins when it starts."""
+    query = "SELECT id, provider, owner, name, revision, embedder FROM repos WHERE status = 'ready'"
+    if repo_id is None:
+        active = await (await conn.execute(query)).fetchone()
+    else:
+        active = await (await conn.execute(query + " AND id = %s", (repo_id,))).fetchone()
     if active is None:
-        raise NoIndex("no repository is indexed")
+        raise NoIndex("no repository is indexed") if repo_id is None else IndexChanged()
     repo_id, provider, owner, name, revision, built_with = active
     if built_with != embedder.model_id:
         raise EmbedderMismatch(
@@ -172,3 +182,25 @@ async def _fts(conn: AsyncConnection, repo_id: int, q: str, depth: int) -> list[
         )
     ).fetchall()
     return [_Row._make((*row[:-1], float(row[-1]))) for row in rows]
+
+
+class ChunkRow(NamedTuple):
+    chunk_id: int
+    path: str
+    start_line: int
+    end_line: int
+    text: str
+    flags: list[str]
+
+
+async def chunks_by_id(conn: AsyncConnection, repo_id: int, ids: list[int]) -> list[ChunkRow]:
+    """The chunks' text and lines, in the order of `ids`, from that index only."""
+    rows = await (
+        await conn.execute(
+            "SELECT c.id, f.path, c.start_line, c.end_line, c.text, c.flags"
+            " FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.repo_id = %s AND c.id = ANY(%s)",
+            (repo_id, ids),
+        )
+    ).fetchall()
+    by_id = {row[0]: ChunkRow._make(row) for row in rows}
+    return [by_id[chunk_id] for chunk_id in ids if chunk_id in by_id]
