@@ -4,10 +4,10 @@
 
 ### Requirement: Why this answer
 
-Each finished answer with an `answer_id` SHALL offer a "Why this answer" drawer. It SHALL load the ledger row
-through `GET /api/answers/[id]` and show the rewritten question, the retrieved chunks with their ranks and fused
-score, the tool steps, the tokens, cost and latency, the dropped citations and the versions. A row that cannot
-load SHALL show its error inside the drawer.
+A finished answer whose `done` event carried an `answer_id` SHALL offer a "Why this answer" drawer, loading the
+row through `GET /api/answers/[id]`: the rewritten question, the retrieved chunks with their ranks and score, the
+tool steps, the usage, the dropped citations and the versions, all as plain text. A row that cannot load SHALL
+show its error in the drawer.
 
 #### Scenario: The drawer shows the row
 
@@ -18,7 +18,7 @@ load SHALL show its error inside the drawer.
 
 #### Scenario: No answer id (negative)
 
-- **GIVEN** an answer whose `usage.answer_id` is null
+- **GIVEN** an answer whose `done.answer_id` is null
 - **THEN** no "Why this answer" button is shown
 - **AND** `web/src/components/WhyThisAnswer.test.tsx` ("offers nothing without an answer id") proves it
 
@@ -35,11 +35,25 @@ load SHALL show its error inside the drawer.
 - **THEN** the route answers 403 and does not call the API
 - **AND** `web/src/app/api/answers/[id]/route.test.ts` ("refuses a foreign host") proves it
 
+#### Scenario: An id that is not digits (negative)
+
+- **WHEN** `GET /api/answers/12abc` arrives
+- **THEN** the route answers 400 and does not call the API
+- **AND** `web/src/app/api/answers/[id]/route.test.ts` ("refuses an id that is not digits") proves it
+
+#### Scenario: Markup in the row (negative)
+
+- **GIVEN** a ledger row whose question and tool input hold Markdown links and an HTML tag
+- **WHEN** the drawer shows it
+- **THEN** they appear as plain text, with no link and no element made from them
+- **AND** `web/src/components/WhyThisAnswer.test.tsx` ("shows the row as plain text") proves it
+
 ### Requirement: Text meets WCAG AA contrast
 
 Every text colour class the components use SHALL have a contrast ratio of at least 4.5:1 against its
-background, in the light and the dark theme, computed from the Tailwind palette's values. A colour pair the
-test cannot resolve SHALL fail it.
+background, in the light and the dark theme, computed from the installed Tailwind palette. The test SHALL list
+every pair. A class it finds in the components but not in that list, or a class or modifier it cannot resolve,
+SHALL fail it.
 
 #### Scenario: The palette passes
 
@@ -56,7 +70,7 @@ test cannot resolve SHALL fail it.
 
 #### Scenario: A colour it cannot resolve (negative)
 
-- **GIVEN** a text class missing from the palette table
+- **GIVEN** a component using a text class missing from the test's pairs, or one with an opacity modifier
 - **WHEN** the test runs
 - **THEN** it fails, naming the class
 - **AND** `web/src/lib/contrast.test.ts` ("fails on a colour it cannot resolve") proves it

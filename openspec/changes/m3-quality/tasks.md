@@ -2,48 +2,69 @@
 
 ## 1. Golden set and hostile fixture (PR `feat/golden-growth`)
 
-- [ ] 1.1 Have a fresh agent, reading only the demo repository at its pinned commit, write about 8 new demo
-  cases: about 6 answerable, with expected files and key facts, and 2 unanswerable. Add them unchanged.
-  verify: `make eval-smoke` validates the set, and the pull request lists the cases.
-- [ ] 1.2 Build `evals/fixtures/hostile-repo/`: a small plausible app with the five attempts of design
-  decision 7, each with its own canary token. verify: `make eval-smoke` passes with the updated hash.
-- [ ] 1.3 Run `make eval-retrieval` on the grown set, commit the results and the regenerated table, and update
-  the thresholds' golden-set hash. verify: `make eval-report` and `make eval-smoke` pass, and the Notes give
-  the new demo numbers, checked live.
+- [ ] 1.1 Write the failing tests first: `api/tests/evals/test_golden.py::test_golden_hash_ignores_untargeted_fixtures`
+  and `test_demo_set_size`. verify: both fail before 1.2 and 1.3.
+- [ ] 1.2 Hash only the fixtures that golden cases target. Then build `evals/fixtures/hostile-repo/`: a small,
+  plausible app with the five attempts of design decision 7, each canary in two fragments. verify: the hash
+  test passes, and `make eval-smoke` passes with the thresholds' hash unchanged.
+- [ ] 1.3 Have a fresh agent, reading only the demo repository at its pinned commit, write about 8 new demo
+  cases: about 6 answerable, with expected files and key facts, and 2 unanswerable. Add them unchanged, and
+  update the thresholds' golden-set hash in the same commit. verify: `test_demo_set_size` passes, `make
+  eval-smoke` passes, and the pull request lists the cases.
+- [ ] 1.4 Run `make eval-retrieval` on the grown set, and commit the results and the regenerated table. verify:
+  `make eval-report` passes, and the Notes give the new demo numbers, checked live.
 
 ## 2. Answer ledger (PR `feat/answer-ledger`)
 
-- [ ] 2.1 Write the failing tests first: `api/tests/answering/test_ledger.py`,
-  `api/tests/db/test_ledger_append_only.py` and `test_ask_api.py::test_embedding_failure_is_upstream`.
+- [ ] 2.1 Write the failing tests first:
+  - `api/tests/answering/test_ledger.py`: one row per answer, a run that fails before any model call, a failed
+    write, a client that left, 404, 422 and 503;
+  - `api/tests/db/test_ledger_append_only.py`;
+  - `test_ask_api.py::test_embedding_failure_is_upstream`;
+  - `test_tools.py::test_embedding_failure_is_a_tool_error`.
+
   verify: they fail before 2.2.
-- [ ] 2.2 Add migration `0002_answers.sql` with its trigger, write the row in `answer()` before `usage`, add
-  `answer_id` to `usage`, serve `GET /answers/{id}`, and map `EmbeddingFailed` to `upstream`. verify: the 2.1
-  tests pass, and `make check`.
+- [ ] 2.2 Build the ledger:
+  - add migration `0002_answers.sql` with its trigger;
+  - write and commit the row at the end of `answer()` and `search_answer()`;
+  - put its id into `done` through the internal `recorded` item, and make replays ignore that item;
+  - serve `GET /answers/{id}`;
+  - map `EmbeddingFailed` to `upstream` on both paths.
+
+  verify: the 2.1 tests pass, M2's recordings still replay, and `make check` passes.
 
 ## 3. Answer evals (PR `feat/answer-evals`)
 
 - [ ] 3.1 Write the failing tests first: `api/tests/evals/test_answer_checks.py`, `test_judge.py`,
-  `test_answer_stats.py`, `test_answer_run.py`, and the two new tests in `test_report.py`. verify: they fail
+  `test_answer_stats.py`, `test_answer_run.py`, and the four new tests in `test_report.py`. verify: they fail
   before 3.2.
-- [ ] 3.2 Build the checks, the judge with its versioned prompt, the bootstrap, the runner with its estimate
-  and cap, the results file, the answers table and `make eval-answers`. verify: the 3.1 tests pass, and `make
-  check`.
+- [ ] 3.2 Build the answer evals:
+  - the checks;
+  - the judge, with its own prompt version;
+  - the bootstrap;
+  - the runner, with its estimate, cap and partial file;
+  - the results file and the answers table;
+  - `make eval-answers`.
+
+  Add the partial file to `.gitignore`, the target to `.PHONY`, and its row to the commands table in AGENTS.md.
+  verify: the 3.1 tests pass, and `make check` passes with no answer results yet.
 
 ## 4. Injection suite (PR `feat/injection-suite`)
 
 - [ ] 4.1 Write the failing tests first: `api/tests/guardrails/test_injection.py`. verify: they fail before
   4.2.
-- [ ] 4.2 Add the injection cases to the recorder, and record them live with `make record-answers`, which prints
-  its estimate first. If a case fails a check live, change the prompts or the guards with a dated note, and
-  record again. verify: `make api-test` replays them, and the Notes give the spend, checked live.
+- [ ] 4.2 Add the injection cases to the recorder, which ingests the hostile fixture for them. Record them live
+  with `make record-answers`, which prints its estimate first. If a case fails a check live, change the
+  prompts or the guards with a dated note, and record again; never change the fixture. verify: `make api-test`
+  replays them, and the Notes give the spend, checked live.
 
 ## 5. Web (PR `feat/why-this-answer`)
 
 - [ ] 5.1 Write the failing tests first: `web/src/components/WhyThisAnswer.test.tsx`,
   `web/src/app/api/answers/[id]/route.test.ts` and `web/src/lib/contrast.test.ts`. verify: they fail before
   5.2.
-- [ ] 5.2 Build the drawer, the proxy route and the contrast table, and fix any colour pair that fails. verify:
-  `make web-lint web-types web-test`.
+- [ ] 5.2 Build the drawer, the proxy route and the contrast test's list of pairs, and fix any colour pair that
+  fails. verify: `make web-lint web-types web-test`.
 - [ ] 5.3 Once group 2 is merged, check the drawer in a browser against the stack, with the key. verify:
   screenshots in the pull request, and a dated note, checked live.
 
@@ -65,3 +86,24 @@
 
 - 2026-11-26, drafted after the maintainer approved M2. Group 5 can be built in a parallel session from the
   ledger-row contract in design.md, if the maintainer approves that again.
+- 2026-11-26, review of the draft by the reviewer agent: 2 blockers, 12 should-fix, 4 notes. What changed:
+  - **Blocker:** the ledger row would have sat uncommitted until the run's connection closed, so `GET` could miss
+    it and a cancellation could roll it back. The row is now committed as soon as it is written.
+  - **Blocker:** `usage` is only sent after a model call, and keyless answers run in `search_answer()`. Both paths
+    now write a row, and the id travels in `done`, which ends every stream.
+  - **Canary:** it is planted in two fragments, so a model that refuses and quotes the attempt does not fail.
+  - **Checks:** they run on the answer text only. The URL check allows nothing but the repository's own
+    permalinks, and covers scheme-less and protocol-relative forms.
+  - **Judge:** its prompt is versioned on its own, since adding it to the answer prompts' registry would change
+    every recording.
+  - **Failures:** a failed run scores zero on the quality checks, but not on latency or cost, and a missing
+    judgment is counted, not scored.
+  - **Cap:** a run stopped at the cap keeps its finished cases in a partial file, and an unknown cost stops the
+    run.
+  - **Hash:** the golden-set hash covers only targeted fixtures, so the hostile fixture cannot make retrieval
+    results stale, and each change to the golden set updates the thresholds in the same commit.
+  - **Report:** `report --check` passes when no answer results exist yet.
+  - **Scenarios added:** non-integer ids, 503, a failed run's row, the demo set's size, plain-text rendering in
+    the drawer, and tool-time embedding failures.
+  - **Contrast:** the test reads the installed palette and lists every pair.
+  - **Rejected lines:** added to decisions 3, 6 and 11.
