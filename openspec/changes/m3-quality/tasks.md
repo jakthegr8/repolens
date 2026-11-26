@@ -60,10 +60,10 @@
 
 ## 5. Web (PR `feat/why-this-answer`)
 
-- [ ] 5.1 Write the failing tests first: `web/src/components/WhyThisAnswer.test.tsx`,
+- [x] 5.1 Write the failing tests first: `web/src/components/WhyThisAnswer.test.tsx`,
   `web/src/app/api/answers/[id]/route.test.ts` and `web/src/lib/contrast.test.ts`. verify: they fail before
   5.2.
-- [ ] 5.2 Build the drawer, the proxy route and the contrast test's list of pairs, and fix any colour pair that
+- [x] 5.2 Build the drawer, the proxy route and the contrast test's list of pairs, and fix any colour pair that
   fails. verify: `make web-lint web-types web-test`.
 - [ ] 5.3 Once group 2 is merged, check the drawer in a browser against the stack, with the key. verify:
   screenshots in the pull request, and a dated note, checked live.
