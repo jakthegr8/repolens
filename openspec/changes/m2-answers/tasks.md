@@ -160,4 +160,14 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
     the SDK really sends.
   - A stream error after a 200 reaches the client as a plain `APIStatusError` whose `type` is `overloaded_error`
     or `api_error`; the retry rules match on that.
-  - FastAPI's test client and the SDK both use `httpx2`, so the stub needs no new dependency.
+  - FastAPI's test client and the SDK both use `httpx2`, so the stub needs no new dependency. `llm.py` imports
+    its transport and error types directly, so `httpx2` is declared as a dependency too.
+- 2026-11-26, review of group 1 by the reviewer agent. Fixed, each with a failing test first:
+  - A connection that drops mid-body arrived as a raw `httpx2` error and was not retried.
+  - The deadline was not checked before the first attempt.
+  - A tool timeout or an SQL error left the question's connection in an aborted transaction, so every later
+    tool call failed. The dispatcher now rolls back.
+  - `str.splitlines` split on form feeds and Unicode separators, so line numbers drifted from the index's.
+    Lines now split on "\n" only, and U+2028 and U+2029 are shown escaped.
+  - The quoted-code rule, forged references and malformed labels (design decision 6, found while building).
+  - The pin test now replaces the index for real, and the caps are tested for every tool.

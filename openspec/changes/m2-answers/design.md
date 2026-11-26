@@ -220,8 +220,8 @@ guarantee that those calls use no tool.
 range lies inside the block. A range outside its block, but inside another block of the same file in this
 question, is accepted and re-pointed to that block, because the model was shown those lines.
 
-**Quoted code:** a fenced code block whose opening line directly follows a line that ends in citations. Each
-non-blank line of the block, trimmed, must appear, trimmed, among the cited lines. Two allowances:
+**Quoted code:** a fenced code block, at any indent, quotes the citations on the nearest non-blank line above
+it. Each non-blank line of the block, trimmed, must appear, trimmed, among the cited lines. Two allowances:
 - a line-number prefix copied from a source block is ignored;
 - a line that is only an ellipsis (`...` or `…`, optionally after `#` or `//`) is skipped.
 
@@ -252,6 +252,12 @@ hard stop.
   citations to what it was shown.
 - Rejected: dropping invalid citations with no repair. A wrong line number is the most likely error, and one
   call without tools is cheap.
+
+Found while building (2026-11-26): the first rule checked a quote only when the line right above its fence ended
+in a citation. The group 1 review showed a made-up quote passing when that line ended in a colon, when a blank
+line came before the fence, or when the fence was indented inside a list item. The rule now looks at the nearest
+non-blank line above the fence, wherever its citations sit, and accepts any indent. It also neutralises
+reference links with titles and reference definitions, and labels a malformed citation by its handle alone.
 
 ### 7. Tools and the dispatcher
 

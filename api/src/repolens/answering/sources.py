@@ -52,6 +52,15 @@ def shown(line: str, limit: int = LINE_CHARS) -> str:
     return f"{show_hidden(line[:limit])} [cut: the line has {len(line)} characters]"
 
 
+def file_lines(text: str) -> list[str]:
+    """Lines as ingest numbers them: split on "\n" only, with a trailing "\r" dropped. `str.splitlines` would
+    also split on form feeds and Unicode separators, and the numbers would drift from the index's."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line.removesuffix("\r") for line in lines]
+
+
 def quoted(path: str) -> str:
     return json.dumps(show_hidden(path), ensure_ascii=False)
 

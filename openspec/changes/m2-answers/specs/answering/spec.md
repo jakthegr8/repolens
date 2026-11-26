@@ -118,7 +118,7 @@ as numbered references, and links the model wrote to those references SHALL be n
 
 ### Requirement: Quoted code must match the cited lines
 
-A fenced code block that directly follows a line ending in citations SHALL count as quoted from them. Each of
+A fenced code block SHALL count as quoted from the citations on the nearest non-blank line above it. Each of
 its non-blank lines, trimmed, SHALL appear among the cited lines, trimmed. Copied line-number prefixes SHALL be
 ignored, and lines holding only an ellipsis SHALL be skipped. A mismatch SHALL make those citations invalid.
 
