@@ -1,0 +1,9 @@
+# Floors for `make eval-smoke`: keyless retrieval on the fixtures with the test model, bge-small.
+# Set just under the values measured on 2026-11-26 (see evals/results/retrieval.md). The hash covers
+# golden.yaml and every fixture file: change either, and the smoke fails until these are re-measured.
+golden_hash: aa699b60dd987ca94efc9aeb69c8b0246a77bb6cfd205e2d286adf4a8133fa52
+embedder: BAAI/bge-small-en-v1.5
+modes:
+  hybrid: {hit_at_5: 0.87, mrr_at_10: 0.82}
+  dense: {hit_at_5: 0.99, mrr_at_10: 0.93}
+  fts: {hit_at_5: 0.87, mrr_at_10: 0.72}
