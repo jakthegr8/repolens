@@ -1,26 +1,32 @@
 """The RepoLens API. Run with `uvicorn --factory repolens.main:create_app`."""
 
 import asyncio
+import json
 import logging
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Literal
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.trace import TracerProvider as AnyTracerProvider
 from psycopg_pool import PoolTimeout
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from repolens.answering.graph import Event, Models, Turn, answer, load_repository, search_answer
 from repolens.config import Settings
 from repolens.db import create_pool, database_ok
 from repolens.embeddings import Embedder, ModelMissing, UnknownModel, load_embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner, SecretScanner
 from repolens.ingest.sources import Source, SourceError, parse_source
+from repolens.llm import Claude
 from repolens.retrieval.search import EmbedderMismatch, NoIndex, SearchRequest, SearchResults, search
 from repolens.telemetry import RequestIdMiddleware, build_tracer_provider, configure_logging
 
@@ -31,7 +37,75 @@ logger = logging.getLogger(__name__)
 class Health(BaseModel):
     status: Literal["ok", "degraded"]
     db: Literal["ok", "unavailable"]
+    answers: Literal["enabled", "no_key"]
     version: str
+
+
+class AskTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(max_length=2000)
+    answer: str = Field(max_length=20_000)
+
+
+class AskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=2000)
+    history: list[AskTurn] = Field(default_factory=list, max_length=20)
+    mode: Literal["agent", "single_shot"] = "agent"
+
+    @field_validator("question")
+    @classmethod
+    def _readable(cls, question: str) -> str:
+        if not question.strip() or "\x00" in question:
+            raise ValueError("the question needs words")
+        return question
+
+
+ClaudeFactory = Callable[[str, AnyTracerProvider], Claude]
+
+
+def _claude(api_key: str, tracer_provider: AnyTracerProvider) -> Claude:
+    return Claude(api_key, tracer_provider=tracer_provider)
+
+
+def _sse(name: str, data: dict[str, object]) -> str:
+    return f"event: {name}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
+
+
+async def _stream(events: AsyncIterator[Event], request: Request) -> AsyncIterator[str]:
+    """The events as server-sent events, ending in `done`. A client that leaves cancels the run, model call
+    included. The stream watches for the disconnect, since a server need not report one until it sends."""
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+
+    async def produce() -> None:
+        try:
+            async for name, data in events:
+                await queue.put(_sse(name, data))
+        except Exception as error:  # the stream has started, so the failure travels as an event
+            logger.warning("ask failed", extra={"fields": {"error": type(error).__name__}})
+            await queue.put(_sse("error", {"code": "internal", "message": "the answer failed"}))
+        finally:
+            await queue.put(_sse("done", {}))
+            await queue.put(None)
+
+    producer = asyncio.create_task(produce())
+
+    async def watch() -> None:
+        while not producer.done():
+            if await request.is_disconnected():
+                producer.cancel()
+                return
+            await asyncio.sleep(0.2)
+
+    watcher = asyncio.create_task(watch())
+    try:
+        while (item := await queue.get()) is not None:
+            yield item
+    finally:
+        producer.cancel()
+        watcher.cancel()
 
 
 class IngestRequest(BaseModel):
@@ -68,6 +142,7 @@ def create_app(
     embedder: Embedder | None = None,
     scanner: SecretScanner | None = None,
     tracer_provider: TracerProvider | None = None,
+    claude_factory: ClaudeFactory | None = None,
 ) -> FastAPI:
     config = settings if settings is not None else Settings()
     configure_logging(config.log_level)
@@ -76,6 +151,7 @@ def create_app(
     tracer = provider.get_tracer("repolens")
     model = _Model(config, embedder)
     secret_scanner = scanner or GitleaksScanner(config.gitleaks_bin)
+    build_claude = claude_factory or _claude
     running: set[asyncio.Task[None]] = set()  # strong references, so a running ingest is not collected
 
     @asynccontextmanager
@@ -91,7 +167,8 @@ def create_app(
         provider.shutdown()
 
     app = FastAPI(title="RepoLens API", version=VERSION, lifespan=lifespan)
-    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.allowed_hosts)
+    app.add_middleware(RequestIdMiddleware)  # added last, so it wraps the host check and tags its refusals
     FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
 
     @app.get("/health")
@@ -100,7 +177,10 @@ def create_app(
         if not db_ok:
             response.status_code = 503
         return Health(
-            status="ok" if db_ok else "degraded", db="ok" if db_ok else "unavailable", version=VERSION
+            status="ok" if db_ok else "degraded",
+            db="ok" if db_ok else "unavailable",
+            answers="enabled" if config.anthropic_api_key is not None else "no_key",
+            version=VERSION,
         )
 
     @app.post("/repos", status_code=202)
@@ -163,6 +243,57 @@ def create_app(
             raise HTTPException(409, str(mismatch)) from mismatch
         except (PoolTimeout, psycopg.OperationalError) as unavailable:
             raise HTTPException(503, "the database is unavailable") from unavailable
+
+    @app.post("/ask")
+    async def ask(body: AskRequest, request: Request) -> StreamingResponse:
+        try:
+            loaded = await asyncio.to_thread(model.get)
+        except (ModelMissing, UnknownModel) as unavailable:
+            raise HTTPException(503, str(unavailable)) from unavailable
+        try:
+            async with pool.connection(timeout=config.db_check_timeout_s) as conn:
+                repository = await load_repository(conn)
+        except (PoolTimeout, psycopg.OperationalError) as unavailable:
+            raise HTTPException(503, "the database is unavailable") from unavailable
+        if repository is None:
+            raise HTTPException(404, "no repository is indexed")
+        if repository.embedder != loaded.model_id:
+            raise HTTPException(
+                409,
+                f"the index was built with {repository.embedder}, but {loaded.model_id} is configured;"
+                " re-ingest to ask",
+            )
+
+        async def events() -> AsyncIterator[Event]:
+            async with pool.connection() as conn:  # the question's connection, pinned for the whole run
+                if config.anthropic_api_key is None:
+                    async for event in search_answer(
+                        conn=conn, repository=repository, embedder=loaded, question=body.question
+                    ):
+                        yield event
+                    return
+                claude = build_claude(config.anthropic_api_key.get_secret_value(), provider)
+                try:
+                    async for event in answer(
+                        conn=conn,
+                        repository=repository,
+                        embedder=loaded,
+                        claude=claude,
+                        question=body.question,
+                        history=[Turn(turn.question, turn.answer) for turn in body.history],
+                        mode=body.mode,
+                        models=Models(answer=config.answer_model, rewrite=config.rewrite_model),
+                        tracer_provider=provider,
+                    ):
+                        yield event
+                finally:
+                    await claude.aclose()
+
+        return StreamingResponse(
+            _stream(events(), request),
+            media_type="text/event-stream",
+            headers={"cache-control": "no-cache, no-transform"},
+        )
 
     return app
 

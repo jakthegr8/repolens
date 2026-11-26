@@ -1,10 +1,10 @@
 """Runtime settings, read from REPOLENS_* environment variables and the standard OTEL_* ones."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -29,6 +29,15 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
     answer_model: str = "claude-sonnet-5-5"
     rewrite_model: str = "claude-haiku-5-5"
+    # Host names the API answers to; any other is refused, which stops DNS rebinding. `api` is compose's.
+    allowed_hosts: Annotated[list[str], NoDecode] = ["localhost", "127.0.0.1", "api"]
+
+    @field_validator("allowed_hosts", mode="before")
+    @classmethod
+    def _comma_separated(cls, value: object) -> object:
+        return (
+            [host.strip() for host in value.split(",") if host.strip()] if isinstance(value, str) else value
+        )
 
     @field_validator("anthropic_api_key", mode="before")
     @classmethod

@@ -600,3 +600,69 @@ def _usage(run: Run, budgets: Budgets) -> dict[str, Any]:
         "graph_version": graph_version(budgets),
         "trace_id": current_trace_id(),
     }
+
+
+async def search_answer(
+    *,
+    conn: AsyncConnection,
+    repository: Repository,
+    embedder: Embedder,
+    question: str,
+    budgets: Budgets | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> AsyncIterator[Event]:
+    """The answer without an API key: the top hybrid results, cited, and a note that answers need a key."""
+    budgets = budgets if budgets is not None else Budgets()
+    started = clock()
+    results = await search(
+        conn,
+        embedder,
+        SearchRequest(q=question[:1000], mode="hybrid", k=budgets.prefetch_k),
+        repo_id=repository.id,
+    )
+    rows = await chunks_by_id(conn, repository.id, [hit.chunk_id for hit in results.hits])
+    yield ("step", {"kind": "retrieve", "hits": len(rows)})
+    sources = Sources(permalink_for=repository.permalink, line_chars=budgets.line_chars)
+    citations = []
+    for number, row in enumerate(rows, start=1):
+        source, _ = sources.add(
+            path=row.path, start_line=row.start_line, lines=file_lines(row.text), flags=row.flags
+        )
+        citations.append(
+            {
+                "n": number,
+                "path": row.path,
+                "start_line": source.start_line,
+                "end_line": source.end_line,
+                "permalink": repository.permalink(row.path, source.start_line, source.end_line),
+                "lines": list(source.lines),
+            }
+        )
+    references = " ".join(f"[{number}](#cite-{number})" for number in range(1, len(citations) + 1))
+    yield (
+        "answer",
+        {
+            "mode": "search",
+            "outcome": "search_only",
+            "stop_reason": "no_key",
+            "text": "Answers need an Anthropic API key. These are the most relevant places in the code: "
+            + references,
+            "citations": citations,
+            "dropped": [],
+        },
+    )
+    yield (
+        "usage",
+        {
+            "models": {},
+            "cost_usd": 0.0,
+            "prices_as_of": PRICES_AS_OF,
+            "model_calls": 0,
+            "attempts": 0,
+            "latency_ms": round((clock() - started) * 1000),
+            "ttft_ms": None,
+            "prompt_version": prompt_version(definitions()),
+            "graph_version": graph_version(budgets),
+            "trace_id": current_trace_id(),
+        },
+    )

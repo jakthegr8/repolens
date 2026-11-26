@@ -211,6 +211,9 @@ class Claude:
         )
         self._sleep, self._jitter, self._clock = sleep, jitter, clock
 
+    async def aclose(self) -> None:
+        await self._client.close()
+
     async def call(
         self,
         *,
