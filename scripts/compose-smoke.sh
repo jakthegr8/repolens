@@ -15,6 +15,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 # from the scanner twice, with an in-tree .gitleaks.toml that allow-lists every path and a gitleaks:allow
 # comment. RepoLens runs gitleaks with its own config and ignores inline allows, so the file must be skipped.
 sources="$(mktemp -d)"
+chmod 755 "$sources"  # mktemp makes it owner-only; the API's non-root user must be able to enter it
 cp -R "$root/evals/fixtures/tiny-shop" "$sources/tiny-shop"
 token="ghp_$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36)))')"
 printf 'GITHUB_TOKEN = "%s"  # gitleaks:allow\n' "$token" >"$sources/tiny-shop/app/leaked.py"
@@ -82,18 +83,22 @@ jq -e --argjson id "$(jq '.id' <<<"$started")" '.index.id == $id and .index.stat
   <<<"$report" >/dev/null 2>&1 || fail "the ingest did not finish: $report"
 reason="$(psql "SELECT reason FROM skipped_files WHERE path = 'app/leaked.py'")" || fail "could not read the skips"
 [[ "$reason" == "secret" ]] || fail "the planted token's file was not skipped as a secret (got '$reason')"
-[[ "$(psql "SELECT count(*) FROM files WHERE content LIKE '%${token}%'")" == "0" ]] \
-  || fail "the planted token reached the index"
+stored="$(psql "SELECT (SELECT count(*) FROM files WHERE content LIKE '%${token}%')
+  + (SELECT count(*) FROM chunks WHERE text LIKE '%${token}%' OR header LIKE '%${token}%')
+  + (SELECT count(*) FROM skipped_files WHERE detail LIKE '%${token}%')")"
+[[ "$stored" == "0" ]] || fail "the planted token reached the index"
 results="$(curl -fsS --max-time 60 -X POST "$api/search" -H 'content-type: application/json' \
   -d '{"q": "how are passwords hashed"}')" || fail "search did not answer"
 jq -e '.hits | length > 0' <<<"$results" >/dev/null || fail "search returned no hits"
 
-if "${compose[@]}" exec -T api sh -c 'touch /sources/written-by-the-api' 2>/dev/null; then
+if refused="$("${compose[@]}" exec -T api sh -c 'touch /sources/written-by-the-api' 2>&1)"; then
   fail "the API container could write to /sources"
 fi
+grep -q "Read-only file system" <<<"$refused" || fail "the write to /sources failed for another reason: $refused"
 
 # With no network at all, the image still loads its model and the four grammars, and runs gitleaks and git.
 image="repolens-smoke-api"
+docker image inspect "$image" >/dev/null 2>&1 || fail "no image named $image: compose named the API image differently"
 docker run --rm --network none --entrypoint python "$image" -c '
 from repolens.config import Settings
 from repolens.embeddings import load_embedder
