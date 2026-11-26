@@ -32,19 +32,27 @@ export function Answer({ answer }: { answer: AnswerData }) {
     dropped > 1 && `${dropped} citations could not be verified and were removed.`,
   ].filter((notice): notice is string => typeof notice === "string");
 
+  // A not-found answer sits on a warm tint, so it reads apart from a cited one.
+  const body =
+    answer.outcome === "not_found"
+      ? "rounded-2xl bg-amber-50 px-5 py-4 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+      : "";
+
   return (
-    <div className="flex flex-col gap-3">
+    <div data-outcome={answer.outcome} className="flex flex-col gap-3">
       {notices.length > 0 && (
         <div
           role="note"
-          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+          className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"
         >
           {notices.map((notice) => (
             <p key={notice}>{notice}</p>
           ))}
         </div>
       )}
-      <div className="flex flex-col gap-3 leading-7 [&_code]:font-mono [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-zinc-100 [&_pre]:p-3 [&_pre]:text-sm dark:[&_pre]:bg-zinc-900 [&_ul]:list-disc [&_ul]:pl-6">
+      <div
+        className={`flex flex-col gap-3 text-lg leading-relaxed [&_code]:font-mono [&_code]:text-base [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_pre]:rounded-2xl [&_pre]:bg-sage-100 [&_pre]:p-4 [&_pre]:text-sm dark:[&_pre]:bg-sage-850 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-6 ${body}`}
+      >
         <Markdown components={components}>{answer.text}</Markdown>
       </div>
     </div>
