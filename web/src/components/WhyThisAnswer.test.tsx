@@ -56,38 +56,52 @@ describe("WhyThisAnswer", () => {
   });
 
   it("says when the row takes too long, and tries again when opened again", async () => {
-    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const TOO_SLOW = "The answer record took too long to load.";
     const timedOut = () => new DOMException("The operation timed out.", "TimeoutError");
-    const fetchMock = vi.fn<typeof fetch>(async () => {
-      throw timedOut();
-    });
+    const aborted = () => new DOMException("The operation was aborted.", "AbortError");
+    // The signal the drawer gets once its limit has passed.
+    const expired = () => {
+      const controller = new AbortController();
+      controller.abort(timedOut());
+      return controller.signal;
+    };
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);
     render(<WhyThisAnswer answerId={12} />);
     const button = screen.getByRole("button", WHY);
+    // Closes the drawer and opens it again, and waits for the load that starts.
+    const reopen = async (loads: number) => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(loads));
+      return screen.getByRole("region", WHY);
+    };
 
-    // No response within the limit.
+    // No response within the limit: fetch rejects with the signal's reason, as the standard says.
+    timeout.mockReturnValueOnce(expired());
+    fetchMock.mockRejectedValueOnce(timedOut());
     const drawer = openDrawer();
-    expect(await within(drawer).findByRole("alert")).toHaveTextContent("The answer record took too long to load.");
+    expect(await within(drawer).findByRole("alert")).toHaveTextContent(TOO_SLOW);
     expect(within(drawer).queryByText("Loading…")).toBeNull();
     expect(timeout).toHaveBeenCalledWith(10_000);
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeout.mock.results[0].value);
 
-    // A response whose body stalls past the limit.
-    const stalled = new ReadableStream({ start: (controller) => controller.error(timedOut()) });
-    fetchMock.mockResolvedValueOnce(new Response(stalled, { headers: { "content-type": "application/json" } }));
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(await within(screen.getByRole("region", WHY)).findByRole("alert")).toHaveTextContent(
-      "The answer record took too long to load.",
-    );
+    // The same from an engine that rejects an aborted fetch with AbortError, whatever the reason was.
+    timeout.mockReturnValueOnce(expired());
+    fetchMock.mockRejectedValueOnce(aborted());
+    expect(await within(await reopen(2)).findByRole("alert")).toHaveTextContent(TOO_SLOW);
 
-    // Opened once more, it loads.
+    // A response whose body stalls past the limit.
+    timeout.mockReturnValueOnce(expired());
+    const stalled = new ReadableStream({ start: (controller) => controller.error(aborted()) });
+    fetchMock.mockResolvedValueOnce(new Response(stalled, { headers: { "content-type": "application/json" } }));
+    expect(await within(await reopen(3)).findByRole("alert")).toHaveTextContent(TOO_SLOW);
+
+    // Opened once more, with the limit not reached, it loads.
     fetchMock.mockResolvedValueOnce(Response.json(LEDGER_ROW));
-    fireEvent.click(button);
-    fireEvent.click(button);
-    expect(await within(screen.getByRole("region", WHY)).findByRole("table")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(await within(await reopen(4)).findByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the ledger row", async () => {
