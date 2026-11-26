@@ -141,6 +141,8 @@ const NAMED_TEXT_COLOUR = /^text-(white|black|[a-z]+-\d{2,3})$/;
  * Each text colour class in the components that the pairs do not cover, and each class that cannot be resolved:
  * an opacity suffix or utility, an arbitrary value, or an unknown variant. The classes of one string literal are
  * taken as one element's. `disabled:opacity-*` is allowed, since WCAG exempts inactive controls from contrast.
+ * It cannot see a class name assembled from pieces, and it does not look at background classes: a background is
+ * checked only where a pair names it.
  */
 export function scan(files: Record<string, string>, pairs: Pair[]): string[] {
   const listed = new Set(pairs.map((pair) => `${pair.text} ${theme(pair.on)}`));
