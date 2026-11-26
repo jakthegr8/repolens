@@ -42,14 +42,14 @@ def case(
 def test_committed_golden_set_is_valid() -> None:
     cases = load_golden(GOLDEN, FIXTURES)
 
-    assert len(cases) == 22
-    assert sum(not c.answerable for c in cases) == 4
-    assert sum(c.target == DEMO for c in cases) == 12
+    assert len(cases) == 30
+    assert sum(not c.answerable for c in cases) == 6
+    assert sum(c.target == DEMO for c in cases) == 20
 
 
 def test_smoke_reports_the_case_count(database_url: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["smoke", "--database-url", database_url]) == 0
-    assert "22 cases" in capsys.readouterr().out
+    assert "30 cases" in capsys.readouterr().out
 
 
 def test_pinned_github_target_accepted(tmp_path: Path) -> None:
