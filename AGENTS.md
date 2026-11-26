@@ -60,5 +60,7 @@ and the server validates each citation. The tree today holds:
 | `make web-lint` | Runs ESLint on the web app. |
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
 | `make web-test` | Runs vitest. |
-| `make eval-smoke` | Validates the golden set against its fixtures. |
+| `make eval-smoke` | Validates the golden set, then gates keyless retrieval on the fixtures against `evals/thresholds.yaml`. |
+| `make eval-report` | Fails if `evals/results/retrieval.md` no longer matches its results file. |
+| `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network the first time. |
 | `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |

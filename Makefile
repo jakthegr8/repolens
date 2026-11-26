@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke smoke
+.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval smoke
 
 GITLEAKS_VERSION := 8.30.1
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
@@ -26,7 +26,7 @@ models: ## Fetch the test embedding model, at its pinned revision, into .tools/m
 		{ uv run --locked python -m repolens.embeddings --offline $(TEST_MODEL) 2>/dev/null || \
 		  uv run --locked python -m repolens.embeddings $(TEST_MODEL); }
 
-check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke ## Run every CI gate except the compose smoke
+check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report ## Run every CI gate except the compose smoke
 
 test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already runs)
 	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
@@ -62,8 +62,16 @@ web-types: ## Type-check the web app
 web-test: ## Run the web tests
 	cd web && npm test
 
-eval-smoke: ## Validate the golden set and its fixtures
-	cd api && uv run --locked python -m repolens.evals smoke
+eval-smoke: test-db tools models ## Validate the golden set, then gate keyless retrieval on the fixtures
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 \
+		uv run --locked python -m repolens.evals smoke
+
+eval-report: ## Fail if evals/results/retrieval.md no longer matches its results file
+	cd api && uv run --locked python -m repolens.evals report --check
+
+eval-retrieval: test-db tools ## Full run: every model and mode, demo repository included (network; fetches models)
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
+		uv run --locked python -m repolens.evals retrieval && uv run --locked python -m repolens.evals report
 
 smoke: ## Build and start the whole stack, check it end to end, then tear it down
 	scripts/compose-smoke.sh
