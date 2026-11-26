@@ -404,7 +404,7 @@ def test_usage_reported_after_the_answer(index: Index) -> None:
     result = run(index, search(), cite())
 
     names = [event for event, _ in result.events]
-    assert names[-2:] == ["answer", "usage"]
+    assert names[-3:] == ["answer", "usage", "recorded"]  # `/ask` sends the last as `done`'s answer_id
     (usage,) = result.of("usage")
     assert usage["model_calls"] == 2
     assert usage["models"]["claude-sonnet-5-5"]["input_tokens"] == 200

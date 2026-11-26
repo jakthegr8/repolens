@@ -22,7 +22,7 @@ def existing_tables(database_url: str) -> set[str]:
 def test_migrations_apply_to_an_empty_database(fresh_database_url: str) -> None:
     applied = migrate(fresh_database_url)
 
-    assert applied == ["0001_index.sql"]
+    assert applied == ["0001_index.sql", "0002_answers.sql"]
     assert set(TABLES) <= existing_tables(fresh_database_url)
 
 
@@ -31,14 +31,14 @@ def test_rerun_changes_nothing(fresh_database_url: str) -> None:
 
     assert migrate(fresh_database_url) == []
     with psycopg.connect(fresh_database_url) as conn:
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (2,)
 
 
 def test_concurrent_runs_do_not_collide(fresh_database_url: str) -> None:
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(migrate, [fresh_database_url, fresh_database_url]))
 
-    assert sorted(results, key=len) == [[], ["0001_index.sql"]]
+    assert sorted(results, key=len) == [[], ["0001_index.sql", "0002_answers.sql"]]
 
 
 def test_failed_migration_rolls_back_and_is_not_recorded(fresh_database_url: str, tmp_path: Path) -> None:
