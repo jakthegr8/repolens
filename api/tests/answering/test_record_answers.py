@@ -1,0 +1,96 @@
+"""Records the live answer runs that CI replays. It calls the real API and costs money, so it runs only under
+`make record-answers`, which passes the key as RECORD_ANTHROPIC_API_KEY (design decision 16)."""
+
+import asyncio
+import json
+import os
+import shutil
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from scenarios import RECORDINGS, SCENARIOS, Recorder, Scenario, patch_searches, run
+
+from repolens.answering.budgets import Budgets
+from repolens.answering.graph import Turn, graph_version
+from repolens.answering.prompts import prompt_version
+from repolens.answering.tools import definitions
+from repolens.config import Settings
+from repolens.embeddings import Embedder
+from repolens.ingest import pipeline
+from repolens.ingest.secrets import GitleaksScanner
+from repolens.llm import Claude
+
+TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
+KEY = os.environ.get("RECORD_ANTHROPIC_API_KEY")
+# An estimate from the budgets, printed before any call: about 15 calls of up to 20,000 prompt tokens and
+# 1,500 output tokens at the Claude Sonnet 5.5 list price, with no cache read assumed.
+ESTIMATE_USD = 0.50
+
+pytestmark = pytest.mark.skipif(KEY is None, reason="records live answers only under make record-answers")
+
+
+@pytest.fixture(scope="module")
+def index_url(
+    module_database_url: str, tmp_path_factory: pytest.TempPathFactory, fake_embedder: Embedder
+) -> str:
+    sources = tmp_path_factory.mktemp("sources")
+    shutil.copytree(TINY_SHOP, sources / "tiny-shop")
+    settings = Settings(database_url=module_database_url, sources_root=sources)
+    assert pipeline.ingest(settings, "tiny-shop", embedder=fake_embedder, scanner=GitleaksScanner()).index
+    return module_database_url
+
+
+def record(
+    url: str, embedder: Embedder, scenario: Scenario, history: list[Turn], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    assert KEY is not None
+    recorder, searches = Recorder(), list[Any]()
+    patch_searches(monkeypatch.setattr, record=searches, replay=None)
+
+    async def go() -> list[tuple[str, dict[str, Any]]]:
+        claude = Claude(KEY, transport=recorder)
+        try:
+            async with await psycopg.AsyncConnection.connect(url) as conn:
+                return await run(conn, embedder, claude, scenario, history)
+        finally:
+            await claude.aclose()
+
+    events = asyncio.run(go())
+    return {
+        "scenario": scenario.name,
+        "question": scenario.question,
+        "mode": scenario.mode,
+        "recorded_on": date.today().isoformat(),
+        "prompt_version": prompt_version(definitions()),
+        "graph_version": graph_version(Budgets()),
+        "history": [{"question": turn.question, "answer": turn.answer} for turn in history],
+        "searches": searches,
+        "exchanges": recorder.exchanges,
+        "events": events,
+    }
+
+
+def test_record_answers(index_url: str, fake_embedder: Embedder, monkeypatch: pytest.MonkeyPatch) -> None:
+    print(f"\nRecording {len(SCENARIOS)} live runs: estimated under ${ESTIMATE_USD:.2f} at list prices.")
+    RECORDINGS.mkdir(exist_ok=True)
+    answers: dict[str, tuple[str, str]] = {}
+    total = 0.0
+    for scenario in SCENARIOS:
+        history = [Turn(*answers[scenario.follows])] if scenario.follows else []
+        recorded = record(index_url, fake_embedder, scenario, history, monkeypatch)
+        events = dict(recorded["events"])
+        assert "answer" in events, f"{scenario.name} ended without an answer: {events.get('error')}"
+        usage = events["usage"]
+        total += usage["cost_usd"] or 0.0
+        answers[scenario.name] = (scenario.question, events["answer"]["text"])
+        (RECORDINGS / f"{scenario.name}.json").write_text(
+            json.dumps(recorded, indent=1) + "\n", encoding="utf-8"
+        )
+        print(
+            f"{scenario.name}: {events['answer']['outcome']}, {usage['model_calls']} calls,"
+            f" {json.dumps(usage['models'])}, ${usage['cost_usd']:.4f}, {usage['latency_ms']} ms"
+        )
+    print(f"Total: ${total:.4f}")
