@@ -246,6 +246,10 @@ hard stop.
   `[n](#cite-n)`.
 - The `citations` list holds the path, the lines, the permalink and the cited text, escaped as in the block.
 
+Found while checking live (2026-11-26): asked about something the code does not have, the model replied
+"Not found in this codebase." and then cited the lines that show the absence. That counted as `answered`. An
+answer that opens with that sentence is now `not_found`, and keeps its citations as evidence.
+
 - Rejected: citations as structured JSON output. The reader sees prose with references in it, and a separate
   list drifts away from the text.
 - Rejected: letting the model cite `path:line`. It could cite a real file it never read; handles limit
@@ -329,6 +333,12 @@ repair. The stop reason is `time_budget`.
 - Rejected: summarising or editing earlier tool results to stay under the prompt budget. An edit breaks the
   model's history check and the cache.
 
+Found while building (2026-11-26), in the group 2 review:
+- A repair cut off by the hard stop before any of its text arrived kept the stop reason `end_turn`, so a run that
+  ran out of time reported `not_found`. The run now keeps its first answer and stops with `time_budget`.
+- A tool call that arrives despite `tool_choice: none` ends the run without a repair, because the repair request
+  would carry a `tool_use` with no result.
+
 ### 9. Follow-ups and history
 
 The request carries up to 20 earlier turns. They are kept whole, newest first, while they fit 6,000 estimated
@@ -362,6 +372,10 @@ The same graph, with tools off: rewrite, retrieve, one call without tools, valid
 - A client disconnect cancels the run, including the model stream in flight, so no tokens are spent on a
   reader who has left. Its test runs the app under uvicorn on 127.0.0.1, because an in-process test client
   cannot drop a stream part-way.
+
+Found while building (2026-11-26), in the group 2 review: each question holds a pooled connection for its whole
+run, and the pool has five. At most 3 questions now run at once, a design parameter, and a fourth gets 429. The
+other connections stay free for `/health`, search and ingest, so a busy chat cannot fail the health check.
 
 - Rejected: `sse-starlette`. A dependency for a few lines of framing.
 - Rejected: WebSockets. One-way streaming over plain HTTP is simpler to proxy.
