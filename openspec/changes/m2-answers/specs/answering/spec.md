@@ -2,7 +2,7 @@
 
 ## Purpose
 Answers a question about the indexed repository with text whose every citation the server has checked against
-the index, or says plainly that the code does not answer it.
+the index, or says plainly why it has no cited answer.
 
 ## ADDED Requirements
 
@@ -23,8 +23,8 @@ before any stream starts.
 
 #### Scenario: Invalid request (negative)
 
-- **WHEN** the question is empty or over 2,000 characters, the history holds more than 20 turns, or the mode
-  is unknown
+- **WHEN** the question is empty or over 2,000 characters, the history holds more than 20 turns or a turn over
+  its limits (2,000 characters for a question, 20,000 for an answer), or the mode is unknown
 - **THEN** the response is 422, naming the field, and no model call is made
 - **AND** `api/tests/answering/test_ask_api.py::test_invalid_request_rejected` proves it
 
@@ -34,11 +34,18 @@ before any stream starts.
 - **THEN** the response is 404, saying no repository is indexed, and no stream starts
 - **AND** `api/tests/answering/test_ask_api.py::test_ask_without_index` proves it
 
+#### Scenario: Embedder mismatch or unavailable (negative)
+
+- **GIVEN** an index built with another embedder, or an embedder whose files cannot load
+- **WHEN** a question is asked
+- **THEN** the response is 409 naming both embedders, or 503, and no stream starts
+- **AND** `api/tests/answering/test_ask_api.py::test_ask_embedder_errors` proves it
+
 #### Scenario: The model stays unavailable (negative)
 
 - **GIVEN** a model that answers 503 to every attempt
 - **WHEN** a question is asked
-- **THEN** the stream carries `error` with code `upstream`, then `done`, and no `answer`
+- **THEN** the stream carries `error` with code `upstream`, then `usage`, then `done`, and no `answer`
 - **AND** `api/tests/answering/test_ask_api.py::test_upstream_failure_ends_stream` proves it
 
 ### Requirement: A run stops when its client leaves
@@ -48,7 +55,7 @@ start no further model or tool call for it.
 
 #### Scenario: Disconnect mid-answer (negative)
 
-- **GIVEN** a scripted model whose stream pauses after its first tokens
+- **GIVEN** the app under uvicorn on 127.0.0.1, and a scripted model whose stream pauses after its first tokens
 - **WHEN** the client closes the connection
 - **THEN** the model request is cancelled, and the transport receives no further request
 - **AND** `api/tests/answering/test_ask_api.py::test_disconnect_cancels_run` proves it
@@ -78,14 +85,14 @@ results. No model client SHALL be built, and no credential the SDK could find by
 The model SHALL cite as `[S<n>:<start>-<end>]` or `[S<n>:<line>]`, with several allowed in one bracket. A
 citation SHALL be valid only when its handle was given out for this question and its lines lie inside that
 block, or inside another block of the same file given out for this question. Valid citations SHALL be rendered
-as numbered references to a path and lines.
+as numbered references, and links the model wrote to those references SHALL be neutralised.
 
 #### Scenario: A valid citation is rendered
 
 - **GIVEN** block S2 covers `app/auth.py` lines 10 to 42
 - **WHEN** the answer cites `[S2:12-18]`
-- **THEN** the text carries reference 1, and citation 1 gives `app/auth.py` lines 12 to 18, the permalink when
-  the source has one, and the text of those lines
+- **THEN** the text carries `[1](#cite-1)`, and citation 1 gives `app/auth.py` lines 12 to 18, the permalink when
+  the source has one, and the text of those lines as a list
 - **AND** `api/tests/answering/test_citations.py::test_valid_citation_rendered` proves it
 
 #### Scenario: Unknown handle or lines outside the blocks (negative)
@@ -101,6 +108,13 @@ as numbered references to a path and lines.
 - **WHEN** the answer cites S2 with lines that only S5 covers
 - **THEN** the citation is accepted and points at S5
 - **AND** `api/tests/answering/test_citations.py::test_range_repointed_within_file` proves it
+
+#### Scenario: A reference written by the model (negative)
+
+- **GIVEN** an answer whose text already contains `[1](#cite-1)` next to a claim with no citation
+- **WHEN** it is rendered
+- **THEN** that link becomes the plain text "1", and only the server's own references point at citations
+- **AND** `api/tests/answering/test_citations.py::test_model_written_references_neutralised` proves it
 
 ### Requirement: Quoted code must match the cited lines
 
@@ -124,15 +138,16 @@ ignored, and lines holding only an ellipsis SHALL be skipped. A mismatch SHALL m
 
 ### Requirement: Invalid citations get one repair, then are dropped
 
-When an answer holds an invalid citation, the server SHALL make one more model call, without tools, that
-receives the validator's errors. Citations still invalid after it SHALL be removed from the text and listed in
-the answer's `dropped` field, with their reasons.
+When an answer holds an invalid citation, the server SHALL make one more model call that receives the
+validator's errors and cannot use tools: in agent mode it keeps the same tool definitions and sets `tool_choice`
+to `none`. Citations still invalid after it SHALL be removed and listed in `dropped`, with their reasons.
 
 #### Scenario: A citation is repaired
 
 - **GIVEN** a scripted model that first cites an unknown handle, then corrects it when shown the error
-- **WHEN** a question is asked
-- **THEN** the answer holds the corrected citation, one `repair` step was emitted, and nothing is dropped
+- **WHEN** a question is asked in agent mode
+- **THEN** the answer holds the corrected citation, one `repair` step was emitted, nothing is dropped, and the
+  repair request kept the tool definitions with `tool_choice` set to `none`
 - **AND** `api/tests/answering/test_agent.py::test_invalid_citation_repaired` proves it
 
 #### Scenario: The repair fails (negative)
@@ -142,10 +157,11 @@ the answer's `dropped` field, with their reasons.
 - **THEN** that citation is removed and listed in `dropped`, and exactly one repair call was made
 - **AND** `api/tests/answering/test_agent.py::test_unrepaired_citation_dropped` proves it
 
-### Requirement: An answer with no valid citation says it was not found
+### Requirement: An answer with no valid citation says why
 
-An answer left with no valid citation SHALL become exactly "Not found in this codebase.", with the outcome
-`not_found`. An answer that is already exactly that sentence SHALL need no repair call.
+An answer left with no valid citation after a normal end SHALL become exactly "Not found in this codebase.", with
+the outcome `not_found`, and an answer that already is that sentence SHALL need no repair. After a budget or
+`max_tokens` stop, the outcome SHALL be `incomplete`, and the text SHALL say which limit stopped the run.
 
 #### Scenario: The model says the code does not answer
 
@@ -160,6 +176,14 @@ An answer left with no valid citation SHALL become exactly "Not found in this co
 - **WHEN** a question is asked
 - **THEN** the text becomes "Not found in this codebase.", and the outcome is `not_found`
 - **AND** `api/tests/answering/test_agent.py::test_uncited_answer_becomes_not_found` proves it
+
+#### Scenario: A budget stop with nothing cited (negative)
+
+- **GIVEN** a run stopped at its time budget before any valid citation
+- **WHEN** the answer is built
+- **THEN** the outcome is `incomplete`, the text names the time budget, and it does not say the code lacks an
+  answer
+- **AND** `api/tests/answering/test_agent.py::test_budget_stop_is_incomplete_not_not_found` proves it
 
 ### Requirement: Tools read the index and fail with guidance
 
@@ -177,7 +201,7 @@ input, a timeout or a failure SHALL return an error result the model can act on.
 #### Scenario: Unknown path (negative)
 
 - **WHEN** `open_file` asks for `app/missing.py`
-- **THEN** the result is an error naming the path and the closest indexed paths
+- **THEN** the result is an error, with the closest indexed paths in a tagged block
 - **AND** `api/tests/answering/test_tools.py::test_unknown_path_is_a_tool_error` proves it
 
 #### Scenario: Invalid input (negative)
@@ -185,6 +209,13 @@ input, a timeout or a failure SHALL return an error result the model can act on.
 - **WHEN** `search_code` is called with `k` of 50, or with a field it does not define
 - **THEN** the result is an error naming the field, and no query runs
 - **AND** `api/tests/answering/test_tools.py::test_invalid_tool_input_rejected` proves it
+
+#### Scenario: A tool hangs or raises (negative)
+
+- **GIVEN** a tool that sleeps past its 5 s timeout, and another that raises
+- **WHEN** each is dispatched
+- **THEN** each result is an error saying the tool failed, with no exception text, and the type is logged
+- **AND** `api/tests/answering/test_tools.py::test_tool_timeout_and_exception_become_errors` proves it
 
 #### Scenario: Oversized result (negative)
 
@@ -198,11 +229,12 @@ input, a timeout or a failure SHALL return an error result the model can act on.
 - **THEN** the result is an error giving the skip reason, and no content
 - **AND** `api/tests/answering/test_tools.py::test_skipped_file_not_opened` proves it
 
-### Requirement: The agent loop is budgeted and always ends in prose
+### Requirement: The agent loop is budgeted and always ends
 
 The agent SHALL stop calling tools when a budget runs out: 6 tool calls, 60 s, or a projected prompt of 60,000
-tokens. It SHALL then make one final call with tools disabled. Every run SHALL end in an `answer` event with a
-typed `stop_reason` and `outcome`. At 90 s, the run SHALL stop and validate the text received so far.
+tokens. It SHALL then make one final call with tools disabled. No tool call SHALL start after 60 s. At 90 s, the
+run SHALL stop and validate the text received so far, with no repair. A run SHALL end in `answer`, or in `error`
+when it fails.
 
 #### Scenario: Tool budget (negative)
 
@@ -221,10 +253,11 @@ typed `stop_reason` and `outcome`. At 90 s, the run SHALL stop and validate the 
 
 #### Scenario: Time budget (negative)
 
-- **GIVEN** a clock that passes 60 s during the loop, and then 90 s during the final pass
+- **GIVEN** budgets scaled down to fractions of a second, a tool turn that crosses the tool cutoff, and a final
+  pass that crosses the hard stop
 - **WHEN** a question is asked
-- **THEN** no tool call starts after 60 s, the call in flight at 90 s is cancelled, and the stop reason is
-  `time_budget`
+- **THEN** no tool call starts after the cutoff, the call in flight at the hard stop is cancelled, no repair
+  runs, and the stop reason is `time_budget`
 - **AND** `api/tests/answering/test_agent.py::test_time_budget` proves it
 
 #### Scenario: Prompt budget (negative)
@@ -248,27 +281,56 @@ typed `stop_reason` and `outcome`. At 90 s, the run SHALL stop and validate the 
 - **THEN** no tool runs, the outcome is `refused`, and the answer says the model declined
 - **AND** `api/tests/answering/test_agent.py::test_refusal_is_typed` proves it
 
+### Requirement: Requests within a run are append-only
+
+Within a run, every model request SHALL send the same system prompt and tool definitions, and SHALL repeat the
+earlier messages unchanged, thinking blocks included. The system prompt SHALL carry a cache breakpoint, and every
+request SHALL ask for automatic caching.
+
+#### Scenario: The second request repeats the first exchange
+
+- **GIVEN** a scripted first turn holding a thinking block and a tool call
+- **WHEN** the second request is sent
+- **THEN** it repeats the first request's messages, then the thinking block and the tool call unchanged, then the
+  tool result, and both requests carry the same system blocks with the breakpoint
+- **AND** `api/tests/answering/test_agent.py::test_requests_are_append_only` proves it
+
+#### Scenario: A cut tool result stays cut (negative)
+
+- **GIVEN** a tool result over the cap
+- **WHEN** the next two requests are sent
+- **THEN** both carry the same cut result, byte for byte
+- **AND** `api/tests/answering/test_agent.py::test_cut_results_never_change` proves it
+
 ### Requirement: Model calls retry transient failures only
 
-A model call SHALL be retried, up to 3 attempts in all, after a connection failure, a timeout, 408, 429, 5xx,
-529, or an error event in the middle of a stream. It SHALL NOT be retried after any other 4xx or a spend-limit
-429. No attempt SHALL start after the 90 s stop. A retry after forwarded text SHALL emit `reset`, and every
-attempt's usage SHALL count.
+A model call SHALL be retried, up to 3 attempts in all, after a connection failure, a timeout, 408, 429, a status
+of 500 or above, or an error event in the middle of a stream. It SHALL NOT be retried after any other 4xx, a
+spend-limit 429, or a `retry-after` over 10 s. No attempt SHALL start after the 90 s stop. A retry after forwarded
+text SHALL emit `reset`.
 
 #### Scenario: Overloaded mid-stream, then success
 
 - **GIVEN** a first attempt that streams tokens and then an `overloaded_error` event, and a second attempt that
   succeeds
 - **WHEN** the call runs
-- **THEN** one `reset` is emitted, the answer comes from the second attempt, and the usage sums both attempts
+- **THEN** one `reset` is emitted, the answer comes from the second attempt, and the usage sums what both
+  attempts reported
 - **AND** `api/tests/answering/test_llm.py::test_midstream_overload_retried` proves it
 
 #### Scenario: The server asks for a pause
 
 - **GIVEN** a 429 with `retry-after: 2`, then a success
-- **WHEN** the call runs
-- **THEN** the second attempt starts 2 s after the first ended
+- **WHEN** the call runs with an injected sleep
+- **THEN** the call asks to sleep exactly 2 s before its second attempt
 - **AND** `api/tests/answering/test_llm.py::test_retry_after_honoured` proves it
+
+#### Scenario: A pause too long to wait for (negative)
+
+- **GIVEN** a 429 with `retry-after: 30`
+- **WHEN** the call runs
+- **THEN** exactly one attempt is made, and the error code is `upstream`, naming the wait the API asked for
+- **AND** `api/tests/answering/test_llm.py::test_long_retry_after_not_waited` proves it
 
 #### Scenario: Spend limit (negative)
 
@@ -286,10 +348,10 @@ attempt's usage SHALL count.
 
 ### Requirement: Every answer reports its usage and cost
 
-The `usage` event SHALL report, per model, input, output, cache-read and cache-write tokens summed over every
-attempt. It SHALL report the cost from a dated price table matched by the longest model-id prefix, and the
-model calls, attempts, latency and time to first token. An unknown model SHALL give a null cost and a warning,
-never a failed request.
+The `usage` event SHALL report, per model, the input, output, cache-read and cache-write tokens that every
+attempt reported. It SHALL report the cost from a dated price table matched by the longest model-id prefix, and
+the model calls, attempts, latency and time to first token. An unknown model SHALL give a null cost and a
+warning, never a failed request.
 
 #### Scenario: Cost from known usage
 
@@ -340,8 +402,9 @@ the original question, and a step SHALL say so. Without history, no rewrite call
 
 ### Requirement: History is trimmed to its budget
 
-History SHALL be trimmed, oldest turn first, to about 6,000 tokens, estimated as characters divided by 3. A step
-SHALL say how many turns were kept.
+History SHALL be kept in whole turns, newest first, while it fits about 6,000 tokens, estimated as characters
+divided by 3. The first turn that does not fit, and every older one, SHALL be dropped. A step SHALL say how many
+turns were kept.
 
 #### Scenario: Long history (negative)
 
@@ -349,6 +412,13 @@ SHALL say how many turns were kept.
 - **WHEN** a question is asked
 - **THEN** only the newest turns that fit the budget are sent, and a `history_trimmed` step gives their number
 - **AND** `api/tests/answering/test_agent.py::test_history_trimmed_oldest_first` proves it
+
+#### Scenario: The newest turn alone is too long (negative)
+
+- **GIVEN** one earlier turn whose answer is 20,000 characters
+- **WHEN** a question is asked
+- **THEN** no history is sent, and the step reports 0 turns kept
+- **AND** `api/tests/answering/test_agent.py::test_oversized_turn_dropped` proves it
 
 ### Requirement: Single-shot mode answers with one call
 
@@ -370,9 +440,9 @@ answer under the same rules, repair included.
 
 ### Requirement: Every answer reports its prompt and graph versions
 
-Each answer SHALL report a prompt version, which is a hash of the system prompts and tool definitions exactly as
-sent. It SHALL also report a graph version, which is a hash of the graph's nodes, edges and budgets, and the
-model ids.
+Each answer SHALL report a prompt version: a hash of every fixed instruction text and the tool definitions,
+exactly as sent. It SHALL report a graph version: a hash of the graph's nodes, edges and budgets. It SHALL also
+report the model ids.
 
 #### Scenario: Versions follow content
 
@@ -380,8 +450,9 @@ model ids.
 - **THEN** both versions are the same each time
 - **AND** `api/tests/answering/test_prompts.py::test_versions_are_content_hashes` proves it
 
-#### Scenario: An edited prompt (negative)
+#### Scenario: An edited instruction (negative)
 
-- **WHEN** one character of a system prompt or a tool description changes, or a budget changes
+- **WHEN** one character changes in a system prompt, the preamble, the final-pass note, the repair template or
+  a tool description, or a budget changes
 - **THEN** the prompt version or the graph version changes with it
 - **AND** `api/tests/answering/test_prompts.py::test_any_edit_changes_the_version` proves it

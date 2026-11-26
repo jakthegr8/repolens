@@ -7,7 +7,8 @@ that a reader can check:
 - Claude reads the index through tools.
 - Every citation names lines the model was shown, and the server checks each one before the answer reaches
   the user.
-- When the code does not answer the question, the answer says so.
+- When the code does not answer the question, the answer says so, and when a limit stopped the run, it says
+  that instead.
 
 Without an API key, RepoLens still returns cited search results, so a fresh clone stays useful.
 
@@ -16,20 +17,22 @@ Without an API key, RepoLens still returns cited search results, so a fresh clon
 - **Model client:**
   - One module talks to Claude, through the official `anthropic` SDK, and a lint rule bans the import
     everywhere else.
-  - The SDK's own retries are off. RepoLens retries 429, 5xx, 529 and network failures itself, inside the
-    question's time budget, and never retries a spend-limit 429.
+  - The SDK's own retries are off. RepoLens retries network failures, 408, 429 and every 5xx (529 included)
+    itself, inside the question's time budget. It never retries a spend-limit 429.
   - Refusals, truncation and failures come back as typed outcomes.
   - Cost comes from a dated price table. It counts cache reads and writes, and sums every attempt.
-- **Prompts:** versioned files in the package. The version is a hash of everything sent as instructions:
-  the prompts and the tool definitions. Every answer reports it.
+- **Prompts:** versioned files in the package. The version is a hash of every fixed instruction text and the
+  tool definitions, exactly as sent. Every answer reports it.
 - **Sources and citations:**
-  - Repository text reaches the model only inside fenced source blocks. Each block has a handle such as `S3`,
-    its path, its line range, its flags, and a line number on every line. The fence tag ends in a random
-    suffix drawn for each question, so repository text cannot close a block.
+  - Repository text reaches the model only inside tagged blocks: file content with a handle such as `S3`, its
+    path, its line range, its flags and a number on every line; and directory listings and paths, written as
+    JSON strings. The tag ends in a random suffix drawn for each question, so repository text cannot close a
+    block.
   - The model cites `[S3:12-18]`. The server accepts only handles it gave out for this question, with lines
     inside the block, and it checks quoted code against the cited lines.
-  - Invalid citations get one retry with the validator's errors, then they are dropped. An answer left with
-    no valid citation becomes "Not found in this codebase."
+  - Invalid citations get one repair call with the validator's errors, then they are dropped. An answer left
+    with no valid citation becomes "Not found in this codebase." after a normal end, or says which limit
+    stopped the run.
 - **Tools:**
   - `search_code`, `open_file` and `list_directory` read only the index in Postgres.
   - A dispatcher validates each input, applies a timeout and caps the result size. It turns every failure
@@ -38,7 +41,7 @@ Without an API key, RepoLens still returns cited search results, so a fresh clon
   - A follow-up is rewritten into a standalone question (Claude Haiku 5.5).
   - Hybrid results are prefetched, then Claude Sonnet 5.5 runs a tool loop, then the citations are validated.
   - Budgets cap tool calls, wall time, prompt tokens per call, output tokens and tool-result size.
-  - A final pass without tools makes every run end in prose, with a typed stop reason.
+  - A final pass with tools disabled makes every run end in prose, with a typed outcome and stop reason.
 - **Single-shot mode:** retrieve, make one call, validate the same way. It is the baseline that the next
   change's evals compare the agent against.
 - **API:**
@@ -47,18 +50,21 @@ Without an API key, RepoLens still returns cited search results, so a fresh clon
   - Without `ANTHROPIC_API_KEY`, the same stream carries the top search results, and says that answers need
     a key.
   - `GET /health` reports whether answers are enabled.
+  - The API refuses host names outside an allowed list, so a page on another site cannot reach it through
+    DNS rebinding.
 - **Web:**
   - An ingest screen with live status.
   - A chat that streams answers.
   - Citation chips that open the cited lines with syntax highlighting.
-  - A banner in search-only mode, a running session cost, and a notice when a budget cut a run short or
+  - A banner in search-only mode, a running session cost, and a notice when a limit cut a run short or
     citations were dropped.
   - Answers load no remote content: Markdown is rendered without images, raw HTML or live links, and a
     Content-Security-Policy backs that up.
+  - The proxy routes refuse requests from other sites.
 - **Observability:**
   - Spans for every graph node, tool call and model call. The model-call spans come from the SDK, in its
     metadata-only mode, which is set in code.
-  - Telemetry never carries question, answer, prompt or file text.
+  - Telemetry never carries question, answer, prompt or file text, and LangSmith tracing stays off.
 - **Recorded answers:**
   - Four live answers about the tiny-shop fixture are recorded once, then replayed in CI through the real SDK.
   - A replay fails when the request RepoLens builds no longer matches the recording, so a prompt or
@@ -75,14 +81,14 @@ Without an API key, RepoLens still returns cited search results, so a fresh clon
 
 ### Modified Capabilities
 
-- `guardrails`: adds fenced source blocks with per-question tags, fenced history, and tools that read only the
+- `guardrails`: adds tagged blocks for all repository text, fenced history, and tools that read only the
   index.
 - `observability`: adds spans for answers, and extends the content rule to questions, answers and prompts.
 - `service-health`: `/health` reports whether answers are enabled.
 - `web-ui`: adds the ingest screen, the streamed chat, citation chips, the search-only banner, the session cost
   and the rule against remote content.
-- `local-stack`: keys come from `.env.local` when it exists, the keyless stack answers in search mode, and the
-  web app sends a Content-Security-Policy.
+- `local-stack`: the keyless stack answers in search mode, other sites cannot drive it, and the image carries the
+  voyage-code-3 tokenizer. Compose already passes `.env.local` to the API when the file exists.
 - `quality-gates`: one module imports the Claude SDK, and replayed recordings fail when the request drifts.
 - `ingest`: adds voyage-code-3 as an opt-in hosted embedder.
 - `evals`: retrieval runs include voyage-code-3 when its key is set.
@@ -109,7 +115,7 @@ Every number below is a design parameter, not a measurement.
 - **Thinking:** adaptive thinking at effort `medium` for answers; thinking off and effort `low` for rewrites.
 - **Budgets per question:**
   - 6 tool calls;
-  - no new tool call after 60 s, and a hard stop at 90 s;
+  - no tool call after 60 s, and a hard stop at 90 s;
   - 60,000 prompt tokens per model call;
   - 8,000 output tokens per model call, thinking included;
   - 12,000 characters per tool result.
@@ -117,10 +123,13 @@ Every number below is a design parameter, not a measurement.
   - 8 chunks prefetched with hybrid search;
   - `search_code` returns 6 chunks by default and 10 at most;
   - `open_file` returns at most 200 lines, each cut at 500 characters.
-- **History:** at most 20 earlier turns per request. It is trimmed, oldest turn first, to about 6,000 tokens,
-  estimated as characters divided by 3.
-- **Retries:** at most 3 attempts per model call, 1 s and then 2 s apart, or the server's `retry-after` up to
-  10 s. No retry may run past the hard stop.
+- **Requests:** a question of up to 2,000 characters, and up to 20 earlier turns, each with a question of up to
+  2,000 characters and an answer of up to 20,000.
+- **History:** kept in whole turns, newest first, within about 6,000 tokens, estimated as characters divided
+  by 3.
+- **Retries:** at most 3 attempts per model call, 1 s and then 2 s apart, or the server's `retry-after` when it
+  is 10 s or less. No retry may run past the hard stop.
+- **Allowed hosts for the API:** `localhost`, `127.0.0.1` and `api`, the compose service name.
 - **Prices:** list prices on 2026-11-26, per million tokens:
   - Claude Sonnet 5.5: $2 input, $10 output, $0.10 cache read, $2.50 cache write (5-minute TTL, 1.25 times
     input);
@@ -130,22 +139,29 @@ Every number below is a design parameter, not a measurement.
 
 ## Impact
 
+- **Data leaving the machine:** answers send the question, the history and the repository text they read to
+  Anthropic, and voyage-code-3 sends every chunk to Voyage. Both happen only with their key set. Keyless use
+  sends nothing.
 - **API spend.** These are estimates from the parameters above, not measurements:
   - A typical agent answer costs about $0.05 to $0.15, and a single-shot answer about $0.03. The Notes in
     tasks.md replace these with measured costs once the first recording exists.
   - The worst case per question follows from the budgets: 8 model calls, each with 60,000 prompt tokens at the
-    cache-write price plus 8,000 output tokens, is about $1.84, not counting retried failures.
+    cache-write price plus 8,000 output tokens, is about $1.84. Retried failures could multiply that by up to
+    3, within the 90 s stop.
   - Recording the four replay answers costs under $0.50. Live checks while building stay under $2 in total.
     I stop and ask before any single run estimated above $2.
-  - voyage-code-3 reads about 320,000 tokens per demo ingest. Voyage's free allowance should cover it; the
-    allowance and the rate limit of the account are checked when the key is created.
+  - voyage-code-3: a demo ingest sends a few hundred thousand tokens, a guess that the first run will measure.
+    Voyage's free allowance and the account's rate limit are checked when the key is created.
 - **Dependencies:**
-  - `anthropic`: the official Claude SDK, the only client for Claude.
-  - `langgraph`: the agent graph. It brings `langchain-core`.
+  - `anthropic`: the official Claude SDK, the only client for Claude. It brings `httpx2`, its HTTP client, and
+    `opentelemetry-api`, for its built-in tracing.
+  - `langgraph`: the agent graph. It brings `langchain-core` and LangGraph's own checkpoint, prebuilt and SDK
+    packages.
   - Web: `react-markdown`, to render Markdown without raw HTML, and `shiki`, to highlight cited lines.
   - voyage-code-3 adds no package. It uses the standard library's HTTP client, and its tokenizer comes from
     the Hugging Face Hub at a pinned revision.
-- **API image:** grows by the two Python packages and the voyage-code-3 tokenizer, a few megabytes.
+- **API image:** grows by the two Python packages and the voyage-code-3 tokenizer. The growth is measured when
+  the image is built, and reported in the pull request.
 - **CI:**
   - No new job.
   - The replayed recordings run in the `api` job, with no network and no key.

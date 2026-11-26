@@ -13,7 +13,7 @@ call, with token counts. The SDK's metadata-only mode SHALL be set in code.
 - **GIVEN** a scripted model that calls one tool and then answers, with an in-memory span exporter
 - **WHEN** a question is asked
 - **THEN** the trace holds `answer`, with `answer.retrieve`, `answer.model` twice, `answer.tools`, one
-  `answer.tool` and `answer.validate` under it, plus an SDK span per model call carrying
+  `answer.tool`, `answer.validate` and `answer.finish` under it, plus an SDK span per model call carrying
   `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`
 - **AND** `api/tests/answering/test_answer_tracing.py::test_answer_spans` proves it
 
@@ -23,6 +23,13 @@ call, with token counts. The SDK's metadata-only mode SHALL be set in code.
 - **WHEN** a question is asked
 - **THEN** the SDK's spans still carry no prompt or response attributes
 - **AND** `api/tests/answering/test_answer_tracing.py::test_sdk_content_mode_pinned` proves it
+
+#### Scenario: LangSmith variables are set (negative)
+
+- **GIVEN** `LANGSMITH_TRACING` is `true` and `LANGSMITH_API_KEY` is set
+- **WHEN** a question is asked
+- **THEN** no LangSmith tracer runs, and no request leaves for LangSmith
+- **AND** `api/tests/answering/test_answer_tracing.py::test_langsmith_tracing_stays_off` proves it
 
 ## MODIFIED Requirements
 

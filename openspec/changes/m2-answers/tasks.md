@@ -11,9 +11,9 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   and what would change it.
 - [ ] 1.2 Write the failing tests first:
   - `api/tests/answering/model_stub.py`: the stub transport and the scripted-stream builder;
-  - `api/tests/answering/test_llm.py`: the retry table, `retry-after`, the spend limit, the rejected key, the
-    overload mid-stream with its `reset`, usage summed over attempts, the price table, the longest prefix and
-    the unknown model;
+  - `api/tests/answering/test_llm.py`: the retry table, `retry-after` (honoured, and too long to wait), the
+    spend limit, the rejected key, the overload mid-stream with its `reset`, usage summed over attempts, the
+    price table, the longest prefix and the unknown model;
   - `api/tests/tooling/test_banned_imports.py`.
 
   verify: they fail before 1.3.
@@ -21,10 +21,10 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   the ruff TID251 rule. Check the price table against the pricing page on the day it is written. verify: the
   1.2 tests pass, and `make api-lint` passes.
 - [ ] 1.4 Write the failing tests first:
-  - `test_prompts.py`: both versions;
-  - `test_sources.py`: tags, collisions, escaping and handles;
-  - `test_citations.py`: the grammar, validity with its Hypothesis property, re-pointing, quoted code and
-    rendering.
+  - `test_prompts.py`: both versions, and every fixed instruction text inside the prompt version;
+  - `test_sources.py`: tags, collisions, hostile file names, escaping and handles;
+  - `test_citations.py`: the grammar, validity with its Hypothesis property, re-pointing, quoted code,
+    rendering, and references the model wrote.
 
   verify: they fail before 1.5.
 - [ ] 1.5 Write the prompt files and the prompt version, the source registry and its blocks, and the citation
@@ -32,40 +32,44 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 - [ ] 1.6 Write the failing tests first in `test_tools.py`:
   - clamped ranges;
   - unknown paths, and paths outside the repository, with file opens watched;
-  - invalid input;
+  - invalid input, a tool that hangs and a tool that raises;
   - the result cap;
   - skipped files;
   - the repository id pinned for the question.
 
   verify: they fail before 1.7.
-- [ ] 1.7 Write the three tools and the dispatcher. verify: the 1.6 tests pass, and `make check` passes.
+- [ ] 1.7 Give `search()` the question's repository id, add the lookup of chunk rows by id, and write the three
+  tools and the dispatcher on top of them. verify: the 1.6 tests and the existing retrieval tests pass, and
+  `make check` passes.
 
 ## 2. Agent, API and recordings (PR `feat/answer-agent`)
 
 - [ ] 2.1 Write the failing tests first in `test_agent.py`:
-  - every budget, and the final pass;
+  - every budget, the final pass, and `incomplete` after a budget stop;
   - excess tool calls, and the tool turn cut off at `max_tokens`;
   - the refusal;
-  - the repair and the drop, and "not found";
+  - the repair (its request keeps the tools, with `tool_choice` `none`), the drop, and "not found";
+  - append-only requests, thinking blocks and cache markers included, and cut results that never change;
   - the rewrite and its fallback;
-  - trimmed, fenced history;
+  - trimmed, fenced history, and the oversized turn;
   - single-shot mode.
 
   verify: they fail before 2.2.
-- [ ] 2.2 Add `langgraph`, pinned, and build the graph, its budgets and the graph version. verify: the 2.1 tests
-  pass.
+- [ ] 2.2 Add `langgraph`, pinned, and build the graph, its budgets and the graph version, with LangSmith tracing
+  off. verify: the 2.1 tests pass.
 - [ ] 2.3 Write the failing tests first:
-  - `test_ask_api.py`: the event order, invalid requests, no index, an upstream failure, a disconnect, keyless
-    answers, and ignored SDK credentials;
+  - `test_ask_api.py`: the event order, invalid requests, no index, embedder errors, an upstream failure, a
+    disconnect under uvicorn, keyless answers, and ignored SDK credentials;
+  - `api/tests/test_cross_site.py`: the host check, and JSON bodies without a JSON content type;
   - the new cases in `test_health.py`;
-  - `test_answer_tracing.py`: the spans, no content, and the content mode pinned in code.
+  - `test_answer_tracing.py`: the spans, no content, the content mode pinned in code, and LangSmith off.
 
   verify: they fail before 2.4.
-- [ ] 2.4 Write `POST /ask`, the keyless answer, the health field and the tracing. verify: the 2.3 tests pass,
-  and `make check` passes.
+- [ ] 2.4 Write `POST /ask` and the model-client factory that `create_app` takes, the keyless answer, the health
+  field, the allowed-hosts check and the tracing. verify: the 2.3 tests pass, and `make check` passes.
 - [ ] 2.5 Ask the maintainer for `ANTHROPIC_API_KEY`, with the cost estimate. Then:
   - add `make record-answers`, which prints its estimate before any call;
-  - record the four runs;
+  - record the four runs, with the chunk ids each search returned;
   - write `test_recordings.py`: the replay, and drift.
 
   verify: the replay passes with no network and no key, the drift test fails on a changed prompt, and the
@@ -75,11 +79,15 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
 ## 3. Web chat (PR `feat/web-chat`, built in a parallel session)
 
-- [ ] 3.1 Write the failing tests first, on event text taken from the contract in design.md: `sse.test.ts`,
-  `chat.test.ts`, `Answer.test.tsx`, `CitationChip.test.tsx`, `IngestPanel.test.tsx`,
-  `SearchModeBanner.test.tsx`, `CostFooter.test.tsx` and `security.test.ts`. verify: they fail before 3.2.
+- [ ] 3.1 Write the failing tests first, on event text taken from the contract in design.md:
+  - `sse.test.ts`, `chat.test.ts`, `ask.test.ts` and `security.test.ts` in `web/src/lib/`;
+  - `Answer.test.tsx`, `CitationChip.test.tsx`, `IngestPanel.test.tsx`, `SearchModeBanner.test.tsx` and
+    `CostFooter.test.tsx` in `web/src/components/`;
+  - `guard.test.ts` and `ask/route.test.ts` in `web/src/app/api/`.
+
+  verify: they fail before 3.2.
 - [ ] 3.2 Add `react-markdown` and `shiki`. Build:
-  - the proxy routes;
+  - the proxy routes and their cross-site guard, with compression off;
   - the ingest panel and the chat;
   - the chips;
   - the banner and the cost footer;
@@ -87,8 +95,8 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
   verify: `make web-lint web-types web-test` passes.
 - [ ] 3.3 Once group 2 is merged, rebase, run the stack, and check it in a browser without a key and then with
-  one: ingest tiny-shop, ask a question, open a chip, read the cost. verify: screenshots in the pull request,
-  and a dated note, checked live.
+  one: ingest tiny-shop, ask a question, watch it stream, open a chip, read the cost. verify: screenshots in the
+  pull request, and a dated note, checked live.
 
 ## 4. voyage-code-3, stack and README (PR `feat/answer-stack`)
 
@@ -99,21 +107,24 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   build `VoyageEmbedder`, pin its tokenizer, and add both to the image and to the full run. verify: the 4.1
   tests pass.
 - [ ] 4.3 Run `make eval-retrieval` with the key, commit the results, and update ADR-0005 with the measured
-  comparison. verify: `make eval-report` passes, and the Notes give the numbers, checked live.
-- [ ] 4.4 Once group 3 is merged, give the API `.env.local` in compose when the file exists, and extend the
-  smoke test:
+  comparison. verify: `make eval-report` passes, and the Notes give the numbers and the tokens sent, checked
+  live.
+- [ ] 4.4 Once group 3 is merged, extend the smoke test:
   - `answers` reports "no_key";
   - a keyless `/ask` streams to `done`;
   - the home page sends the Content-Security-Policy;
   - the voyage-code-3 tokenizer loads offline.
 
-  verify: `make smoke` passes locally and in CI.
-- [ ] 4.5 Update the README (what exists, and the quickstart with and without a key), `.env.example`, and the
-  commands table in AGENTS.md. verify: every new claim points at a test, a recording or a results file.
+  verify: `make smoke` passes locally and in CI, and the pull request gives the image's growth, measured.
+- [ ] 4.5 Update the README (what exists, the quickstart with and without a key, and what leaves the machine
+  with each key), `.env.example`, and the commands table in AGENTS.md. verify: every new claim points at a test,
+  a recording or a results file.
 
 ## Workflow follow-up
 
-- Archive this change once every group is merged and the milestone review is done.
+- Archive this change once every group is merged and the milestone review is done. At the archive, rewrite the
+  web-ui Purpose line, which still describes only the health badge. verify: `openspec list` no longer shows
+  `m2-answers`, and `make spec` passes.
 
 ## Notes
 
@@ -121,3 +132,22 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - four groups instead of nine, one pull request each;
   - each group starts on a stacked branch while the previous pull request's CI and review run;
   - the web chat is built in a parallel session, in a separate clone, from the event contract.
+- 2026-11-26, review of the draft by the reviewer agent. What changed:
+  - The repair call in agent mode keeps the tool definitions and sets `tool_choice` to `none`. Sending it with
+    no tools would be rejected, because the history holds tool calls and thinking blocks.
+  - The Content-Security-Policy now names `script-src` and `style-src`, without which the page would not
+    hydrate, and `frame-ancestors`.
+  - A failed run ends in `error` and no `answer`. A budget stop with nothing cited is `incomplete`, never
+    "not found".
+  - Paths and directory listings are fenced and written as JSON strings, and references the model writes are
+    neutralised.
+  - The time budget is checked before each tool call too.
+  - Cross-site requests: the API checks the host, and the proxy routes check the origin, the host and the
+    content type. Checked on FastAPI 0.165.0: a JSON body sent as `text/plain`, or with no content type,
+    already gets 422, and a test keeps it so.
+  - Compose already passes `.env.local` to the API, so this change adds only tests for it.
+  - The prompt version covers every fixed instruction text. History turns have size limits.
+  - Replays use the recorded chunk ids for every search, so CPU differences cannot reorder results.
+  - LangSmith tracing is turned off in code.
+  - The voyage-code-3 tokenizer now lives at `MongoDB/voyage-code-3` on the Hugging Face Hub.
+  - Token and image-size figures are labelled as guesses until measured.

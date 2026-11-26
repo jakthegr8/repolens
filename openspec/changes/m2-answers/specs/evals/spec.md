@@ -4,9 +4,9 @@
 
 ### Requirement: Retrieval runs write results
 
-`make eval-retrieval` SHALL compute hit@5 and MRR@10 for every answerable case, for each retrieval mode and each
-embedder: the local models always, and voyage-code-3 when `VOYAGE_API_KEY` is set. It SHALL write them to
-`evals/results/retrieval.json`, with the golden-set hash, the embedder ids, the chunker version and the commit
+`make eval-retrieval` SHALL compute hit@5 and MRR@10 for every answerable case, per retrieval mode and per
+embedder: local models always, voyage-code-3 when `VOYAGE_API_KEY` is set. It SHALL write them to
+`evals/results/retrieval.json` with the golden-set hash, the embedder ids, the chunker version and the commit
 SHAs.
 
 The definitions: hit@5 holds when an expected file appears among the top 5 chunks; MRR@10 is the reciprocal
