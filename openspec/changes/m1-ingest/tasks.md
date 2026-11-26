@@ -70,8 +70,8 @@ Each numbered group lands as one pull request.
 
 ## 8. Evals (PR `test/retrieval-evals`)
 
-- [ ] 8.1 An agent that has never read RepoLens's retrieval code writes about 12 retrieval cases over the demo repository, pinned to a full commit SHA, from that repository's own code. verify: every expected file exists at the pinned SHA, and the cases are listed for review in the PR.
-- [ ] 8.2 Write the failing tests first:
+- [x] 8.1 An agent that has never read RepoLens's retrieval code writes about 12 retrieval cases over the demo repository, pinned to a full commit SHA, from that repository's own code. verify: every expected file exists at the pinned SHA, and the cases are listed for review in the PR.
+- [x] 8.2 Write the failing tests first:
   - pinned GitHub targets accepted, and unpinned ones rejected;
   - a missing file at the pinned commit stops a full run (local bare repository, no network);
   - metrics on known ranks and on missed cases;
@@ -79,14 +79,14 @@ Each numbered group lands as one pull request.
   - smoke metrics per mode, a threshold breach, and stale thresholds.
 
   verify: they fail before 8.3.
-- [ ] 8.3 Implement the following:
+- [x] 8.3 Implement the following:
   - the metrics;
   - `make eval-retrieval`, writing results JSON for 3 modes and 3 embedders;
   - `python -m repolens.evals report` and its `--check`;
   - the smoke gate, with thresholds tied to the golden-set hash.
 
   Make `make eval-smoke` depend on `make test-db`. Give the CI eval-smoke job the model cache, and add a `report --check` step. verify: the eval tests pass, the generated table is committed, and CI runs both steps.
-- [ ] 8.4 Choose the default embedder from the measured table, and record it in ADR-0005. Set the thresholds just under the measured fixture values. verify: ADR-0005 cites `evals/results/retrieval.json`, and `make eval-smoke` passes locally and in CI.
+- [x] 8.4 Choose the default embedder from the measured table, and record it in ADR-0005. Set the thresholds just under the measured fixture values. verify: ADR-0005 cites `evals/results/retrieval.json`, and `make eval-smoke` passes locally and in CI.
 
 ## 9. Local stack (PR `build/ingest-stack`)
 
@@ -234,3 +234,15 @@ Each numbered group lands as one pull request.
   - The CLI reports database and input errors without a traceback. The progress test now sees `indexing`.
   - Accepted: startup recovery assumes one API process, and a stopped CLI ingest stays `indexing` until the
     API next starts.
+- 2026-11-26, group 8 built:
+  - Twelve demo-repository cases, by an agent that had not read the retrieval code: ten answerable, two
+    not. Every expected file exists at the pinned commit, as the full run checks and prints.
+  - Found by the first full run, which was killed while nomic embedded the demo repository: fastembed pads a
+    batch to its longest document. Documents are now capped at 1,024 tokens and batched by a token budget
+    (design 7).
+  - Measured (`evals/results/retrieval.md`): on the demo repository the three models tie on hit@5, 0.70 in
+    hybrid mode, and their MRR@10 differences come from a few cases moving either way. bge-small stays the
+    default, on ingest time and size (ADR-0005).
+  - Weak, and reported as measured: full-text search reaches hit@5 0.40 on the demo repository with
+    bge-small's chunks, and hybrid ranks below dense there (MRR@10 0.42 against 0.55).
+  - The smoke measures the fixtures with bge-small, and its floors sit just under the measured values.
