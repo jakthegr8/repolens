@@ -23,6 +23,7 @@ export async function ask(
       body,
     });
   } catch {
+    // fetch rejects only when no response came back at all; the run ends with that as its error.
     dispatch({ type: "fail", message: "The web server could not be reached." });
     return;
   }
