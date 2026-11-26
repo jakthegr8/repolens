@@ -32,7 +32,7 @@ the README sections too.
 
 ## 3. README, diagram and runbook (PR `docs/readme-runbook`)
 
-- [ ] 3.1 Write the failing tests first: `test_docs.py::test_runbook_covers_every_failure` and
+- [x] 3.1 Write the failing tests first: `test_docs.py::test_runbook_covers_every_failure` and
   `test_unexplained_code_is_named`. verify: both fail before 3.2.
 - [ ] 3.2 Write `RUNBOOK.md` (design decision 4), with its two rollbacks. verify: the 3.1 tests pass.
 - [ ] 3.3 Rewrite `README.md` in the order of the proposal, with the Mermaid diagram, the Layer / Choice / Why
