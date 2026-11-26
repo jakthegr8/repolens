@@ -10,7 +10,7 @@
   Add the markers to `README.md`, and replace the numbers its prose quotes with pointers to those sections. Say
   in the `eval-report` lines of the Makefile and AGENTS.md that the check covers the README. verify: the report
   tests pass, and `make eval-report` passes.
-- [ ] 1.3 Add the link check (design decision 3), and fix any link it finds broken. verify: both `test_docs.py`
+- [x] 1.3 Add the link check (design decision 3), and fix any link it finds broken. verify: both `test_docs.py`
   link tests pass, and `make check` passes.
 
 ## 2. The not-found wording (PR `fix/not-found-wording`)
@@ -54,3 +54,17 @@ still gets its test first.
   list each finding and what changed, and `make check` passes.
 
 ## Notes
+
+### 2026-11-26: the README's results sections and the link check (group 1)
+
+- **Checked with tests:** the 15 report tests and the 2 link tests pass. The report wrote both README sections
+  from the committed results, and `make eval-report` passes on them. `retrieval.md` and `answers.md` did not
+  change.
+- The report's default README is the repository's own, so the shared test helper now passes `--readme` with a
+  sample README. In the failing-test commit, that made the 4 earlier report tests fail too, until the code
+  existed.
+- The link check reads 74 tracked Markdown files and found no broken relative link, so
+  `test_relative_links_resolve` passed from its first run, as task 1.1 allowed. `test_broken_link_is_named`
+  failed until the checker existed.
+- The README's prose no longer quotes an eval number or the recording cost. It points at its Results section,
+  and ADR-0006 says what the answer results show.
