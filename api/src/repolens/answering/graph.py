@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import secrets
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -36,6 +37,8 @@ from repolens.ingest.sources import GithubSource, permalink
 from repolens.llm import PRICES_AS_OF, Claude, Outcome, Usage, cost_of
 from repolens.retrieval.search import SearchRequest, chunks_by_id, search
 from repolens.telemetry import current_trace_id
+
+log = logging.getLogger(__name__)
 
 Mode = Literal["agent", "single_shot"]
 Event = tuple[str, dict[str, Any]]
@@ -144,6 +147,7 @@ class Run:
     stop_reason: str = "end_turn"
     refused: bool = False
     failure: tuple[str, str] | None = None
+    outcome: str | None = None
     repaired: bool = False
     hard_stopped: bool = False
     problems: list[Problem] = field(default_factory=list)
@@ -339,6 +343,8 @@ async def _model(state: State, runtime: Runtime[Run]) -> State:
             run.cut_turn = outcome.status == "truncated"
             run.reset()  # text before a tool call is not the answer
             return {"route": "tools"}
+        if outcome.tool_calls:  # a tool call despite tool_choice none: a repair would carry it unanswered
+            run.repaired = True
         run.answer_text = outcome.text
         truncated = "max_tokens" if outcome.status == "truncated" else "end_turn"
         run.stop_reason = run.final_reason or truncated
@@ -433,18 +439,15 @@ async def _repair(state: State, runtime: Runtime[Run]) -> State:
         run.repaired = True
         run.emit("step", {"kind": "repair", "errors": len(run.problems)})
         run.reset()
-        if run.messages[-1]["role"] != "assistant":  # a hard-stopped or empty answer left no assistant turn
-            run.append(
-                {"role": "assistant", "content": [{"type": "text", "text": run.answer_text or "(no answer)"}]}
-            )
         run.append({"role": "user", "content": [{"type": "text", "text": repair_message(run.problems)}]})
         outcome = await run.answer_call({"type": "none"})
-        if outcome is None:
-            if run.current:
-                run.answer_text, run.stop_reason = "".join(run.current), "time_budget"
+        if outcome is None:  # cut off by the hard stop: the first answer is complete, the repair is not
+            run.stop_reason = "time_budget"
         elif outcome.status in ("completed", "truncated"):
             run.append({"role": "assistant", "content": outcome.content})
             run.answer_text = outcome.text
+        else:
+            log.info("repair ended without an answer", extra={"fields": {"status": outcome.status}})
     return {"route": "validate"}
 
 
@@ -470,6 +473,7 @@ async def _finish(state: State, runtime: Runtime[Run]) -> State:
                 )
             else:
                 text, outcome = NOT_FOUND, "not_found"
+        run.outcome = outcome
         run.emit(
             "answer",
             {
@@ -488,15 +492,22 @@ def _route(state: State) -> str:
     return state.get("route", "finish")
 
 
-def _build() -> Any:
+_NODES = {
+    "rewrite": _rewrite,
+    "retrieve": _retrieve,
+    "model": _model,
+    "tools": _tools,
+    "validate": _validate,
+    "repair": _repair,
+    "finish": _finish,
+}
+
+
+def _build(**replaced: Any) -> Any:
+    """The compiled graph. Tests may replace a node, to make it fail on purpose."""
     builder = StateGraph(State, context_schema=Run)
-    builder.add_node("rewrite", _rewrite)
-    builder.add_node("retrieve", _retrieve)
-    builder.add_node("model", _model)
-    builder.add_node("tools", _tools)
-    builder.add_node("validate", _validate)
-    builder.add_node("repair", _repair)
-    builder.add_node("finish", _finish)
+    for name, node in _NODES.items():
+        builder.add_node(name, replaced.get(name, node))
     builder.add_edge(START, "rewrite")
     builder.add_edge("rewrite", "retrieve")
     builder.add_edge("retrieve", "model")
@@ -566,6 +577,7 @@ async def answer(
                 yield chunk
         except Exception as error:  # an unexpected failure still ends the stream with an error event
             span.set_attribute("repolens.error", type(error).__name__)
+            log.warning("answer failed", extra={"fields": {"error": type(error).__name__}})
             yield ("error", {"code": "internal", "message": "the answer failed"})
         if run.model_calls:
             usage = _usage(run, budgets)
@@ -575,6 +587,8 @@ async def answer(
             span.set_attribute("repolens.prompt_version", usage["prompt_version"])
             span.set_attribute("repolens.graph_version", usage["graph_version"])
             span.set_attribute("repolens.stop_reason", run.stop_reason)
+            if run.outcome is not None:
+                span.set_attribute("repolens.outcome", run.outcome)
             yield ("usage", usage)
 
 
