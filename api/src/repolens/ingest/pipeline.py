@@ -185,36 +185,40 @@ def mark_interrupted(conn: psycopg.Connection[Any]) -> int:
 
 def report(conn: psycopg.Connection[Any]) -> Report | None:
     with conn.cursor(row_factory=dict_row) as cursor:
-        ready = cursor.execute(_READY).fetchone()
-        latest = cursor.execute(_LATEST).fetchone()
-    return _report(ready, latest)
+        return _report(cursor.execute(_REPORT).fetchall())
 
 
 async def report_async(conn: psycopg.AsyncConnection[Any]) -> Report | None:
     async with conn.cursor(row_factory=dict_row) as cursor:
-        ready = await (await cursor.execute(_READY)).fetchone()
-        latest = await (await cursor.execute(_LATEST)).fetchone()
-    return _report(ready, latest)
+        return _report(await (await cursor.execute(_REPORT)).fetchall())
 
 
-_READY = (
-    "SELECT id, source, provider, revision, status, embedder, chunker_version, counts, finished_at"
-    " FROM repos WHERE status = 'ready'"
+# One statement, so one snapshot: a swap committed between two separate reads could show the latest
+# attempt as ready with no index beside it.
+_REPORT = (
+    "SELECT id, source, provider, revision, status, phase, error, embedder, chunker_version, counts,"
+    " created_at, finished_at FROM repos WHERE status = 'ready' OR id = (SELECT max(id) FROM repos)"
 )
-_LATEST = (
-    "SELECT id, source, status, phase, error, created_at, finished_at FROM repos ORDER BY id DESC LIMIT 1"
+_INDEX_FIELDS = (
+    "id",
+    "source",
+    "provider",
+    "revision",
+    "status",
+    "embedder",
+    "chunker_version",
+    "finished_at",
 )
+_ATTEMPT_FIELDS = ("id", "source", "status", "phase", "error", "created_at", "finished_at")
 
 
-def _report(ready: dict[str, Any] | None, latest: dict[str, Any] | None) -> Report | None:
-    if latest is None:
+def _report(rows: list[dict[str, Any]]) -> Report | None:
+    if not rows:
         return None
-    index = (
-        IndexReport(**{key: value for key, value in ready.items() if key != "counts"}, **ready["counts"])
-        if ready
-        else None
-    )
-    attempt = Attempt(**latest) if ready is None or latest["id"] != ready["id"] else None
+    ready = next((row for row in rows if row["status"] == "ready"), None)
+    latest = max(rows, key=lambda row: int(row["id"]))
+    index = IndexReport(**{key: ready[key] for key in _INDEX_FIELDS}, **ready["counts"]) if ready else None
+    attempt = Attempt(**{key: latest[key] for key in _ATTEMPT_FIELDS}) if latest is not ready else None
     return Report(index=index, last_attempt=attempt)
 
 
