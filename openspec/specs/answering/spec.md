@@ -167,7 +167,8 @@ to `none`. Citations still invalid after it SHALL be removed and listed in `drop
 ### Requirement: An answer with no valid citation says why
 
 An answer left with no valid citation after a normal end SHALL become exactly "Not found in this codebase.", with
-the outcome `not_found`. An answer that opens with that sentence SHALL be `not_found`, keeping its citations.
+the outcome `not_found`. An answer that opens with that sentence SHALL be `not_found`, keeping its citations. The
+prompt SHALL ask for the sentence whenever the code does not do what the question asks.
 After a budget or `max_tokens` stop, the outcome SHALL be `incomplete`, and the text SHALL say which limit stopped
 the run.
 
@@ -206,6 +207,20 @@ the run.
 - **THEN** the outcome is `incomplete`, the text names the time budget, and it does not say the code lacks an
   answer
 - **AND** `api/tests/answering/test_agent.py::test_budget_stop_is_incomplete_not_not_found` proves it
+
+#### Scenario: The prompt covers an absent feature
+
+- **WHEN** the answer prompt is read
+- **THEN** its not-found rule quotes `NOT_FOUND` exactly, covers code that does not do what the question asks,
+  and asks for any evidence after the sentence
+- **AND** `api/tests/answering/test_prompts.py::test_not_found_rule_covers_absent_features` proves it
+
+#### Scenario: A recorded unanswerable question
+
+- **GIVEN** the live recording of a question the code does not answer
+- **WHEN** it is replayed
+- **THEN** the outcome is `not_found`
+- **AND** `api/tests/answering/test_recordings.py::test_recordings_replay` proves it, for the `unanswerable` run
 
 ### Requirement: Tools read the index and fail with guidance
 
