@@ -106,6 +106,7 @@ async def _stream(events: AsyncIterator[Event], request: Request) -> AsyncIterat
     finally:
         producer.cancel()
         watcher.cancel()
+        await asyncio.gather(producer, watcher, return_exceptions=True)  # so their cleanup finishes here
 
 
 class IngestRequest(BaseModel):
@@ -143,6 +144,7 @@ def create_app(
     scanner: SecretScanner | None = None,
     tracer_provider: TracerProvider | None = None,
     claude_factory: ClaudeFactory | None = None,
+    ask_slots: int = 3,
 ) -> FastAPI:
     config = settings if settings is not None else Settings()
     configure_logging(config.log_level)
@@ -152,6 +154,9 @@ def create_app(
     model = _Model(config, embedder)
     secret_scanner = scanner or GitleaksScanner(config.gitleaks_bin)
     build_claude = claude_factory or _claude
+    # Each question holds a pooled connection for its whole run. Capping them leaves the pool's other two
+    # connections for /health, search and ingest (design: found while building).
+    slots = asyncio.Semaphore(ask_slots)
     running: set[asyncio.Task[None]] = set()  # strong references, so a running ingest is not collected
 
     @asynccontextmanager
@@ -263,9 +268,11 @@ def create_app(
                 f"the index was built with {repository.embedder}, but {loaded.model_id} is configured;"
                 " re-ingest to ask",
             )
+        if slots.locked():
+            raise HTTPException(429, f"{ask_slots} questions are already being answered: ask again shortly")
 
         async def events() -> AsyncIterator[Event]:
-            async with pool.connection() as conn:  # the question's connection, pinned for the whole run
+            async with slots, pool.connection() as conn:  # a slot and a connection for the whole run
                 if config.anthropic_api_key is None:
                     async for event in search_answer(
                         conn=conn, repository=repository, embedder=loaded, question=body.question
