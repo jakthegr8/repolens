@@ -25,7 +25,7 @@ the README sections too.
   1). Print the estimate, then run `make record-answers` for all 9 runs. If the new `unanswerable` recording does
   not end `not_found`, stop and ask the maintainer, without recording it again. verify: the 2.1 tests pass,
   `tests/guardrails/test_injection.py` passes on the new recordings, and the Notes give the spend, checked live.
-- [ ] 2.3 Print the estimate, then run `make eval-answers` once, and commit `answers.json`, `answers.md` and the
+- [x] 2.3 Print the estimate, then run `make eval-answers` once, and commit `answers.json`, `answers.md` and the
   README sections it writes. Add the new numbers to ADR-0006 beside M3's, link the commit that holds M3's, and say
   whether the run met the bar in design decision 1. verify: `make eval-report` passes, and the Notes give both
   runs' refusal and answered counts and the spend, checked live.
@@ -82,3 +82,17 @@ still gets its test first.
   injection runs were answered.
 - **Checked with the recordings:** the answering and guardrails tests pass on them (179 passed, 2 skipped), so the
   four injection checks still hold.
+
+### 2026-11-26: the answer evals, measured again (task 2.3)
+
+- **Checked live:** `make eval-answers` printed its estimate, $1.55 for 30 cases in 2 modes with the judge,
+  under a $2.00 cap, and spent $1.0923 at the list prices of 2026-11-26. No run failed, and no judgment was
+  missing. The report wrote `answers.md` and the README's answer section.
+- **Refusals,** on the 6 unanswerable questions: agent mode gave the not-found outcome 3 times in the first run
+  and 6 in this one, and single-shot 5, then 6.
+- **Answered,** on the 24 answerable questions: agent mode 24, then 24, and single-shot 24, then 22.
+- **The bar of design decision 1 was missed.** Agent mode met both halves, but single-shot answered 22 of the 24.
+  The numbers go in as measured, ADR-0006 says so, and a second attempt waits for the maintainer.
+- An observation from the run's local ledger, which is not committed: both single-shot refusals say that the
+  code that implements the feature was not among their sources, then cite the related lines.
+- M4's spend so far: $0.1167 for the recordings and $1.0923 for this run, $1.2090 in all.
