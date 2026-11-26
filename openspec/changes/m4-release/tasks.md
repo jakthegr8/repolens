@@ -35,7 +35,7 @@ the README sections too.
 - [x] 3.1 Write the failing tests first: `test_docs.py::test_runbook_covers_every_failure` and
   `test_unexplained_code_is_named`. verify: both fail before 3.2.
 - [x] 3.2 Write `RUNBOOK.md` (design decision 4), with its two rollbacks. verify: the 3.1 tests pass.
-- [ ] 3.3 Rewrite `README.md` in the order of the proposal, with the Mermaid diagram, the Layer / Choice / Why
+- [x] 3.3 Rewrite `README.md` in the order of the proposal, with the Mermaid diagram, the Layer / Choice / Why
   table, and `[ARUN: …]` skeletons for sections 5 and 8 to 12 (design decision 5). The status line names the
   sections still to be written. Keep the generated sections and the screenshots, and add a short recording of an
   answer streaming if the browser tools can make one. verify: `test_relative_links_resolve` and `make
@@ -108,3 +108,15 @@ still gets its test first.
   ingest, and the migration runner, which applies only the files it has.
 - Found while building: compose tags no image, so the deploy rollback rebuilds the last good commit. Design
   decision 4 has the note.
+
+### 2026-11-26: the README (task 3.3)
+
+- **Checked with tests:** `test_relative_links_resolve` and `make eval-report` pass on the rewritten README.
+- **Checked in the browser, but not on GitHub.** The Browser pane is not signed in to GitHub, and the maintainer
+  chose to skip that sign-in. Instead, the README's Mermaid block was rendered on mermaid.live. It renders with
+  no syntax error, with solid edges for the compose stack and its three outside services, and dashed edges only
+  into the production plan. GitHub's own rendering of the pull request was not checked.
+- No recording: the browser tool saves a recording as a download, which needs the maintainer's go-ahead, so the
+  README keeps its screenshots.
+- The reviewer agent found no blockers. Its two should-fix items, and the facts the rewrite had dropped, are
+  fixed, as the pull request lists.
