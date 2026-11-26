@@ -98,10 +98,10 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   one: ingest tiny-shop, ask a question, watch it stream, open a chip, read the cost. verify: screenshots in the
   pull request, and a dated note, checked live.
 
-## 4. voyage-code-3, stack and README (PR `feat/answer-stack`)
+## 4. voyage-code-4, stack and README (PR `feat/answer-stack`)
 
 - [ ] 4.1 Write the failing tests first: `api/tests/test_embeddings_voyage.py` (the request shape, no key, the
-  failures) and `api/tests/evals/test_full_run.py::test_hosted_embedder_skipped_without_key`. verify: they fail
+  transient and permanent failures) and `api/tests/evals/test_full_run.py::test_hosted_embedder_skipped_without_key`. verify: they fail
   before 4.2.
 - [ ] 4.2 Put the Voyage key setup to the maintainer as a choice, with its rate limits and free allowance. Then
   build `VoyageEmbedder`, pin its tokenizer, and add both to the image and to the full run. verify: the 4.1
@@ -113,7 +113,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - `answers` reports "no_key";
   - a keyless `/ask` streams to `done`;
   - the home page sends the Content-Security-Policy;
-  - the voyage-code-3 tokenizer loads offline.
+  - the voyage-code-4 tokenizer loads offline.
 
   verify: `make smoke` passes locally and in CI, and the pull request gives the image's growth, measured.
 - [ ] 4.5 Update the README (what exists, the quickstart with and without a key, and what leaves the machine
@@ -229,3 +229,15 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
     attempt 2" after it. Each call then succeeded, and the answer completed. The follow-up's calls had no failure,
     and six model-list calls made from the API container right after all succeeded. The cause was not found. A
     full retrieval eval was running on the same machine at the time.
+- 2026-11-26, the Voyage choice in task 4.2, put to the maintainer before group 4 started: voyage-code-4
+  instead of voyage-code-3. Voyage's pricing page lists voyage-code-3 among older models, with no free tokens,
+  and gives every account its first 200 million voyage-code-4 tokens free. From Voyage's docs that day:
+  - a 32,000-token context, and at most 1,000 inputs per request;
+  - no per-request token limit stated for voyage-code-4, so RepoLens sends at most 100,000, a parameter, under
+    the lowest limit stated for any model;
+  - 1,024 dimensions by default in the model table, though the `output_dimension` list leaves the model out, so
+    the request sends none and the embedder checks every vector's length;
+  - 8 million tokens and 2,000 requests a minute at the basic tier, and $0.12 per million tokens.
+
+  The tokenizer is `MongoDB/voyage-code-4` at `ac780b4`, where `voyageai/voyage-code-4` redirects. The proposal,
+  design decision 19 and the ingest, evals and local-stack deltas now name voyage-code-4.
