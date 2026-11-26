@@ -26,6 +26,10 @@ The light theme puts `sage-900` text on a `sage-50` ground and white cards. The 
 `sage-950` ground and `sage-900` cards, with `lens-400` for links and filled buttons. Status colours stay Tailwind's
 own: emerald for ok, amber for warnings, rose for errors. Every text pair is in the contrast test (decision 8).
 
+Tokens are named `<scale>-<step>`, defined once inside `@theme` and never redefined for the dark theme, which uses
+other steps instead. Font sizes come from the theme too. The contrast test resolves only names of that form, and it
+refuses an arbitrary value such as `text-[13px]` as a colour it cannot read.
+
 - Rejected: CSS custom properties outside Tailwind's theme. The contrast test could not resolve the classes, and
   the components would mix two ways of styling.
 - Rejected: arbitrary values such as `text-[#00706B]`. The contrast test refuses arbitrary values on purpose.
@@ -57,6 +61,12 @@ pattern never sits over text: content is above it, on its own cards or on the pl
 
 - Rejected: decorative elements in `layout.tsx`. They would add markup to every render and every test.
 
+Found while building, 2026-11-27: the hero's eyebrow, headline and lead do sit on the plain ground, so over the
+pattern, and the contrast test measures only flat colours. The dot, ring and glow alphas are parameters. The hero
+was measured instead, in the browser, every pixel under each line: see the Notes of task 1.11. The first
+measurement put the eyebrow at 4.49:1 in the light theme, where a ring line crosses a dot, so the eyebrow moved
+from `sage-600` to `sage-700`, and the light rings from 12% to 10%.
+
 ### 5. Motion is opt-in per element, and checked
 
 The theme defines the animations: an entrance rise, a slide, a marker sweep, bar growth, a shimmer, an
@@ -69,6 +79,16 @@ Numbers count up through `lib/useCountUp.ts`: from zero to the value over 1.2 s,
 It returns the value at once when the reader asks for reduced motion, or when `matchMedia` or
 `requestAnimationFrame` is missing, as in the test environment, so the existing tests still see final numbers. It
 starts at zero only on the client, so a server render never shows a zero.
+
+Found while building, 2026-11-27:
+- A changed value counts on from the number on screen, not from zero, so a total that grows does not drop to zero
+  first. The spec says so, with its own scenario.
+- The hook is for values that arrive after hydration: the index report, the cost footer and the drawer's figures. It
+  never renders a value the server also renders, and never sits inside a live region.
+- The tests have `requestAnimationFrame`, since Vitest's jsdom pretends to be visual, but no `matchMedia`, which is
+  why their counts show final values. `vitest.setup.ts` must not add a `matchMedia`.
+- The API status dot pulses twice, about 4.4 s, so nothing moves on an idle page for longer than 5 s (WCAG 2.2.2).
+  Every other looping animation is a loader that stops when its work does.
 
 - Rejected: a motion library. It would be a dependency for a handful of keyframes.
 - Rejected: counting with CSS `@property` counters. The number would live in generated content, which copy and
@@ -97,6 +117,9 @@ stack. The "Why this answer" drawer stays inside its turn, as a panel under the 
 - Drawer: while the row loads, three placeholder rows sit beside the "Loading…" text.
 
 Every loader that carries meaning has text, so a reader without motion, or with a screen reader, loses nothing.
+Focus keeps the browser's own ring: no control sets `outline-none`.
+
+- Rejected: a progress percentage for the ingest. The API reports the phase, not how far into it the run is.
 
 ### 8. The contrast test reads the app's tokens too
 
@@ -115,4 +138,7 @@ and drops repeats. It shows nothing while no answer cites anything.
 ### 10. The screenshots are taken again
 
 The six files in `docs/screenshots/` keep their names and subjects, taken from the running stack after the
-redesign, so the README's links and alt text stay right.
+redesign, so the README's links and alt text stay right. They are 1280 by 800, up from 800 by 600, so the thread and
+its sources fit side by side.
+
+- Rejected: keeping the old screenshots. The README would show a page that no longer exists.
