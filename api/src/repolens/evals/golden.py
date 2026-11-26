@@ -30,7 +30,9 @@ class GithubTarget:
 def github_target(target: str) -> GithubTarget | None:
     """The pinned repository a target names, or None for a fixture target."""
     match = GITHUB_TARGET.fullmatch(target)
-    return GithubTarget(match["owner"], match["name"], match["sha"]) if match else None
+    if match is None or match["name"] in {".", ".."}:
+        return None
+    return GithubTarget(match["owner"], match["name"], match["sha"])
 
 
 class GoldenCase(BaseModel):
@@ -93,9 +95,18 @@ def load_golden(golden_path: Path, fixtures_root: Path) -> list[GoldenCase]:
     return cases
 
 
+# Tooling litter that git ignores: counting it would make the hash differ from one machine to the next.
+_LITTER = frozenset({".DS_Store", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
+
+
 def golden_hash(golden_path: Path, fixtures_root: Path) -> str:
     """A SHA-256 over the golden set and every fixture file, which thresholds and results record."""
     digest = hashlib.sha256(golden_path.read_bytes())
-    for path in sorted(item for item in fixtures_root.rglob("*") if item.is_file()):
+    files = (
+        item
+        for item in fixtures_root.rglob("*")
+        if item.is_file() and not _LITTER.intersection(item.relative_to(fixtures_root).parts)
+    )
+    for path in sorted(files):
         digest.update(b"\0" + path.relative_to(fixtures_root).as_posix().encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()

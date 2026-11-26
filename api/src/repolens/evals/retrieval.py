@@ -20,10 +20,10 @@ from typing import Any, Literal, TextIO
 
 import psycopg
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError, model_validator
 
 from repolens.config import Settings
-from repolens.embeddings import Embedder, load_embedder
+from repolens.embeddings import MODELS, Embedder, load_embedder
 from repolens.evals.golden import GithubTarget, GoldenCase, github_target, golden_hash, load_golden
 from repolens.evals.metrics import Score, mean, score
 from repolens.ingest import pipeline
@@ -52,6 +52,12 @@ class Thresholds(BaseModel):
     embedder: str
     modes: dict[Mode, _Floor]
 
+    @model_validator(mode="after")
+    def _every_mode_floored(self) -> "Thresholds":
+        if missing := [mode for mode in MODES if mode not in self.modes]:
+            raise ValueError(f"the thresholds set no floor for {', '.join(missing)}")
+        return self
+
 
 @dataclass(frozen=True)
 class Measured:
@@ -68,15 +74,27 @@ def fetch_pinned(url: str, sha: str, dest: Path) -> Path:
     """Check out exactly commit `sha` of the repository at `url` into `dest`, without its history."""
     with tempfile.TemporaryDirectory() as home:
         env = clone_env(Path(home))  # no user or system git config
-        for command in (
-            ["git", "init", "-q", str(dest)],
-            ["git", "-C", str(dest), "fetch", "-q", "--depth", "1", "--no-tags", url, sha],
-            ["git", "-C", str(dest), "checkout", "-q", "--detach", "FETCH_HEAD"],
-        ):
-            done = subprocess.run(command, env=env, capture_output=True, timeout=600, check=False)  # noqa: S603
-            if done.returncode != 0:
-                raise EvalError(f"could not fetch {sha[:7]} from {url}: git exited with {done.returncode}")
+        try:
+            _git(env, "init", "-q", str(dest))
+            _git(env, "-C", str(dest), "fetch", "-q", "--depth", "1", "--no-tags", url, sha)
+            _git(env, "-C", str(dest), "checkout", "-q", "--detach", "FETCH_HEAD")
+            head = _git(env, "-C", str(dest), "rev-parse", "HEAD")
+        except subprocess.TimeoutExpired as slow:
+            raise EvalError(f"fetching {sha[:7]} from {url} timed out") from slow
+        except subprocess.CalledProcessError as failed:
+            raise EvalError(
+                f"could not fetch {sha[:7]} from {url}: git exited with {failed.returncode}"
+            ) from failed
+    if head != sha:
+        raise EvalError(f"{url} gave commit {head[:7]}, not the pinned {sha[:7]}")
     return dest
+
+
+def _git(env: dict[str, str], *args: str) -> str:
+    command = ["git", *args]
+    # The arguments are RepoLens's own, and the URL is built from a validated target.
+    done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=600, check=True)  # noqa: S603
+    return done.stdout.strip()
 
 
 def measure(
@@ -178,6 +196,7 @@ def full_run(
     results = {
         "golden_hash": golden_hash(golden, fixtures),
         "chunker_version": CHUNKER_VERSION,
+        "models": {embedder_id: MODELS[embedder_id].revision for embedder_id in embedder_ids},
         "measured_on": datetime.now(UTC).date().isoformat(),
         "targets": {
             target: {"revision": revisions[target], "cases": len(cases)}
@@ -202,7 +221,11 @@ def smoke(
 ) -> int:
     """Measure the fixture targets, and compare each mode's metrics with its thresholds. Returns the exit
     code."""
-    floors = Thresholds.model_validate(yaml.safe_load(thresholds_path.read_text()))
+    try:
+        floors = Thresholds.model_validate(yaml.safe_load(thresholds_path.read_text()))
+    except ValidationError as invalid:
+        print(f"{thresholds_path.name} is invalid: {invalid}", file=err)
+        return 1
     current = golden_hash(golden, fixtures)
     if floors.golden_hash != current:
         print(
@@ -213,6 +236,9 @@ def smoke(
         )
         return 1
     fixture_cases = [case for case in load_golden(golden, fixtures) if github_target(case.target) is None]
+    if not _by_target(fixture_cases):
+        print("no fixture case was measured: the golden set has no answerable fixture case", file=err)
+        return 1
     embedder = load_embedder(floors.embedder)
     migrate(database_url)
     scores: dict[str, list[Score]] = defaultdict(list)
