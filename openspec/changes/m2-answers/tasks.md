@@ -94,7 +94,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - the security headers.
 
   verify: `make web-lint web-types web-test` passes.
-- [ ] 3.3 Once group 2 is merged, rebase, run the stack, and check it in a browser without a key and then with
+- [x] 3.3 Once group 2 is merged, rebase, run the stack, and check it in a browser without a key and then with
   one: ingest tiny-shop, ask a question, watch it stream, open a chip, read the cost. verify: screenshots in the
   pull request, and a dated note, checked live.
 
@@ -212,3 +212,20 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 - 2026-11-26, review of group 2 by the reviewer agent: no blockers. Fixed, each with a failing test first: a
   repair cut off by the hard stop, the outcome on the `answer` span, tests for the final-pass note and for
   `reset`, the cap on concurrent questions, and logging an internal failure (design decisions 8 and 11).
+- 2026-11-26, task 3.3 checked live, on `feat/web-chat` at `4a86a3a`: the compose stack, and the page at
+  `http://localhost:3000` in a browser. The screenshots are in `docs/screenshots/`.
+  - Without a key, `/health` reported `answers` "no_key" and the page showed the search-only banner. Indexing
+    `evals/fixtures/tiny-shop` from the page showed the fetch phase, then "10 files, 14 chunks, 0 skipped". The
+    question "How is the order total computed?" showed the step "Retrieved 8 passages" and a search answer with 8
+    chips. The chip `app/orders.py:37-68` opened those lines, numbered from 37 and highlighted as Python. The
+    footer read "$0.00 for 1 answer", and the home page's headers carried the Content-Security-Policy.
+  - With the key, `/health` reported `answers` "enabled" and no banner showed. An agent question on how a customer
+    places an order and how its total is computed streamed its steps, then provisional text with raw handles such
+    as `[S6:40-43]`, until the answer replaced it. One citation repair ran, the answer had 16 chips, and the chip
+    `app/main.py:40-43` opened. A follow-up on the discount codes was rewritten first, as its step showed, and was
+    answered with 5 chips. The footer read "$0.044 for 2 answers".
+  - In the first keyed answer, three attempts failed with `APIConnectionError`, each about 0.3 s after it started.
+    The steps read "Retrying, attempt 1" before the citation repair, then "Retrying, attempt 1" and "Retrying,
+    attempt 2" after it. Each call then succeeded, and the answer completed. The follow-up's calls had no failure,
+    and six model-list calls made from the API container right after all succeeded. The cause was not found. A
+    full retrieval eval was running on the same machine at the time.
