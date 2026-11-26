@@ -42,12 +42,11 @@ export function CitationChip({ citation }: { citation: Citation }) {
           role="group"
           aria-label={label}
           data-language={highlighted ? language : "text"}
-          style={highlighted ? { backgroundColor: highlighted.bg, color: highlighted.fg } : undefined}
-          className="my-2 block overflow-x-auto rounded-md border border-zinc-200 bg-zinc-50 py-2 font-mono text-xs leading-5 dark:border-zinc-800 dark:bg-zinc-900"
+          className="my-2 block overflow-x-auto rounded-md border border-zinc-800 bg-zinc-900 py-2 font-mono text-xs leading-5 text-zinc-100"
         >
           {lines.map((line, i) => (
             <span key={start_line + i} data-line={start_line + i} className="flex">
-              <span className="w-12 shrink-0 select-none pr-3 text-right opacity-50">{start_line + i}</span>
+              <span className="w-12 shrink-0 select-none pr-3 text-right text-zinc-400">{start_line + i}</span>
               <code className="whitespace-pre pr-3">
                 {highlighted?.tokens[i]
                   ? highlighted.tokens[i].map((token, j) => (
@@ -60,9 +59,9 @@ export function CitationChip({ citation }: { citation: Citation }) {
             </span>
           ))}
           {failed && (
-            <span className="mt-2 block px-3 opacity-70">Highlighting could not load, so the lines are plain text.</span>
+            <span className="mt-2 block px-3 text-zinc-300">Highlighting could not load, so the lines are plain text.</span>
           )}
-          {permalink && <span className="mt-2 block break-all px-3 opacity-70">{permalink}</span>}
+          {permalink && <span className="mt-2 block break-all px-3 text-zinc-300">{permalink}</span>}
         </span>
       )}
     </span>

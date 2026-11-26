@@ -26,7 +26,7 @@ export default function Home() {
           Ask questions about a codebase and get answers that cite the files and lines they come from.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Checking the API…</p>}>
+      <Suspense fallback={<p className="text-sm text-zinc-500 dark:text-zinc-400">Checking the API…</p>}>
         <Workspace />
       </Suspense>
     </main>
