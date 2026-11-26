@@ -29,10 +29,14 @@ _LOOSE = re.compile(r"\[\s*(S\d{1,6})\b[^\]\n]{0,60}\]")  # handle-like brackets
 _FORGED_LINK = re.compile(r"\[([^\]\n]*)\]\(\s*<?#cite-[^)\n]*\)")
 _FORGED_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?#cite-[^\n]*(?:\n|$)", re.MULTILINE)
 # Where a link's destination can start: after `](`, in an inline link or an image, or after a definition's
-# `]:`. Spaces, at most one line break and an opening `<` may come first. The destination then runs to the
-# closing `>`, or, with no `<`, to the next white space.
-_DESTINATION = re.compile(r"\](\(|:)([ \t]*\n?[ \t]*)(?:<([^>\n]*)|(\S*))")
+# `]:`. Spaces and at most one line ending may come first, and Markdown takes CR, LF and CRLF for one.
+_OPENER = re.compile(r"\][(:]")
+_GAP = re.compile(r"[ \t]*(?:\r\n|\r|\n)?[ \t]*")
+_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 _ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")  # a backslash before ASCII punctuation, which Markdown removes
+# A parameter: no destination an answer has reason to write is this long. One that runs past it is escaped
+# unread, which also bounds the work a text made of nothing but openers can cause.
+_DESTINATION_CHARS = 512
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})")  # any indent: models indent fences inside list items
 _LINE_NUMBER = re.compile(r"^\s*\d+\s*\|\s?")
 _ELLIPSIS = re.compile(r"^(?:#|//)?\s*(?:\.\.\.|" + chr(0x2026) + r")\s*$")
@@ -189,17 +193,47 @@ def _spells_reference(destination: str) -> bool:
     return "#cite-" in re.sub(r"[\t\n\r]", "", decoded)
 
 
+def _destination(text: str, start: int) -> str | None:
+    """The link destination that starts at `start`, read as CommonMark reads one, or None when it runs past
+    `_DESTINATION_CHARS`. In angle brackets it ends at the closing `>`, or at the line's end. Otherwise it
+    ends at a space or a control character, or at a `)` that closes no `(` inside it. A backslash keeps the
+    punctuation after it."""
+    angled = text.startswith("<", start)
+    depth = 0
+    index = start + 1 if angled else start
+    limit = min(len(text), start + _DESTINATION_CHARS)
+    while index < limit:
+        character = text[index]
+        if character == "\\" and text[index + 1 : index + 2] in _PUNCTUATION:
+            index += 2
+            continue
+        ends = character in ">\r\n" if angled else (character <= " " or character == "\x7f")
+        if ends:
+            return text[start:index]
+        if not angled and character == "(":
+            depth += 1
+        elif not angled and character == ")":
+            if depth == 0:
+                return text[start:index]
+            depth -= 1
+        index += 1
+    return text[start:] if index >= len(text) else None
+
+
 def _break_spelled_references(text: str) -> str:
-    """Escapes the bracket of each link, image or definition whose destination spells a reference some other
-    way than literally, so that it is no longer a link, whatever the shape of its label."""
-
-    def broken(match: re.Match[str]) -> str:
-        opener, gap, angled, bare = match.groups()
-        if not _spells_reference(bare if angled is None else angled):
-            return match.group(0)
-        return f"]\\{opener}{gap}" + (bare if angled is None else f"<{angled}")
-
-    return _DESTINATION.sub(broken, text)
+    """Escapes the bracket before each link, image or definition destination that spells a reference some
+    other way than literally, so that it is no longer a link, whatever the shape of its label. Every opener is
+    judged by its own destination: one link can come right after another, or sit inside another's."""
+    pieces: list[str] = []
+    cursor = 0
+    for opener in _OPENER.finditer(text):
+        gap = _GAP.match(text, opener.end())
+        destination = _destination(text, gap.end() if gap else opener.end())
+        if destination is None or _spells_reference(destination):
+            pieces.append(text[cursor : opener.start() + 1] + "\\")
+            cursor = opener.start() + 1
+    pieces.append(text[cursor:])
+    return "".join(pieces)
 
 
 def render(text: str, sources: Sources) -> Rendered:
