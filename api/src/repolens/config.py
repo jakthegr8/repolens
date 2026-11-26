@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         default="none", validation_alias="OTEL_TRACES_EXPORTER"
     )
     sources_root: Path = Path("/sources")  # the only local root a source may come from
-    # Provisional default: the smallest candidate, until the retrieval evals pick the model (task 8.4).
+    # Chosen on the demo repository by the retrieval evals: docs/adr/0005-embeddings.md.
     embedder: str = "BAAI/bge-small-en-v1.5"
     max_file_bytes: int = Field(default=1_048_576, gt=0)
     max_files: int = Field(default=20_000, gt=0)
