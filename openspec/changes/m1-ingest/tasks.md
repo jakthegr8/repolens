@@ -263,3 +263,14 @@ Each numbered group lands as one pull request.
   - Found by the compose smoke: the app user could not read the model cache's tree listing, so loading went
     to the network and offline mode refused it. Fixed twice over, and tested (design 14).
   - `make smoke` passes locally with every new check.
+- 2026-11-26, group 9 review. What changed:
+  - The smoke's read-only check now requires a read-only file system error. Before, any failure passed, a
+    stopped container included.
+  - The temporary sources folder is made enterable by the API's user: `mktemp -d` is owner-only, and a Linux
+    bind mount keeps that.
+  - The planted token is looked for in chunk text and headers and in skip details, not only in file contents.
+  - A missing model's error says when `HF_HUB_OFFLINE` is what blocks the download.
+  - Noted, unchanged: gitleaks scans every file of a source before the walker skips any, vendored folders
+    included, so a large local folder can reach the scan's 300-second limit. The default `REPOLENS_SOURCES`
+    mounts the repository itself, whose environment file the API already receives through `env_file`; the
+    walker never opens it. The base images and apt packages are not pinned to digests.
