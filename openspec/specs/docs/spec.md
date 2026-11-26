@@ -2,7 +2,8 @@
 
 ## Purpose
 Keeps RepoLens's documentation true to the code: the README's results sections are generated from the results
-files, every relative link in tracked Markdown resolves, and the runbook explains every failure RepoLens reports.
+files, every relative link in tracked Markdown resolves, the runbook explains every failure RepoLens reports, and
+the coverage floors the README states are the ones the web tests enforce.
 
 ## Requirements
 
@@ -74,3 +75,22 @@ deploy and a bad index.
 - **WHEN** the check runs
 - **THEN** it fails, naming each one the runbook lacks
 - **AND** `api/tests/tooling/test_docs.py::test_unexplained_code_is_named` proves it
+
+### Requirement: The README's coverage floors are the gate's
+
+The README SHALL state the four coverage floors that `make web-test` enforces, and the floors it states SHALL
+equal those set in `web/vitest.config.mts`.
+
+#### Scenario: The floors match
+
+- **WHEN** the check reads the floors from the README and from the web test configuration
+- **THEN** the README's four floors, for statements, branches, functions and lines, equal the configuration's
+- **AND** `web/vitest.config.test.ts` ("states the same floors in the README") proves it
+
+#### Scenario: A README with other floors, or none (negative)
+
+- **GIVEN** a README whose sentence gives a floor that differs from the configuration's, or that has no such
+  sentence
+- **WHEN** the check reads it
+- **THEN** what it reads does not equal the configuration's floors, so the check fails
+- **AND** `web/vitest.config.test.ts` ("tells a README that states other floors, or none") proves it
