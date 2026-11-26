@@ -52,5 +52,17 @@ size. The smoke and the tests use it too, so CI caches one 67 MB model.
 ## Would change if
 
 - A larger golden set shows one model ahead on cases, not on averages over ten.
-- A hosted model, such as voyage-code-3 in the next change, beats bge-small enough to justify needing a key.
+- A hosted model, such as voyage-code-4 (available, not measured; see below), beats bge-small enough to justify
+  needing a key.
 - Ingest time or image size stops mattering, for example with ingest moved to a worker.
+
+## Amendment, 2026-11-26: voyage-code-4 is available, not measured
+
+voyage-code-4 now runs behind the same seam, when `REPOLENS_EMBEDDER` names it and `VOYAGE_API_KEY` is set
+(m2-answers, design decision 19). Every chunk and every search query then go to Voyage.
+
+It has no row above. The full run reached it with a key from an account without a payment method. Voyage
+answered 429 and said that such an account is limited to 3 requests and 10,000 tokens a minute, which a full run
+exceeds. The maintainer chose to ship voyage-code-4 unmeasured, instead of adding a payment method or slowing
+the embedder to that limit. So this record says nothing about whether it beats bge-small, and the default stays
+bge-small.

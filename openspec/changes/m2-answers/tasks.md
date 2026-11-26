@@ -100,15 +100,15 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
 ## 4. voyage-code-4, stack and README (PR `feat/answer-stack`)
 
-- [ ] 4.1 Write the failing tests first: `api/tests/test_embeddings_voyage.py` (the request shape, no key, the
+- [x] 4.1 Write the failing tests first: `api/tests/test_embeddings_voyage.py` (the request shape, no key, the
   transient and permanent failures) and `api/tests/evals/test_full_run.py::test_hosted_embedder_skipped_without_key`. verify: they fail
   before 4.2.
-- [ ] 4.2 Put the Voyage key setup to the maintainer as a choice, with its rate limits and free allowance. Then
+- [x] 4.2 Put the Voyage key setup to the maintainer as a choice, with its rate limits and free allowance. Then
   build `VoyageEmbedder`, pin its tokenizer, and add both to the image and to the full run. verify: the 4.1
   tests pass.
-- [ ] 4.3 Run `make eval-retrieval` with the key, commit the results, and update ADR-0005 with the measured
-  comparison. verify: `make eval-report` passes, and the Notes give the numbers and the tokens sent, checked
-  live.
+- [x] 4.3 Run `make eval-retrieval` with the key. If Voyage measures, commit the results and add the comparison to
+  ADR-0005; if not, ADR-0005 says why there is none. verify: `make eval-report` passes, and the Notes give the
+  outcome, checked live. (Reworded on 2026-11-26; see the Notes.)
 - [ ] 4.4 Once group 3 is merged, extend the smoke test:
   - `answers` reports "no_key";
   - a keyless `/ask` streams to `done`;
@@ -241,3 +241,23 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
   The tokenizer is `MongoDB/voyage-code-4` at `ac780b4`, where `voyageai/voyage-code-4` redirects. The proposal,
   design decision 19 and the ingest, evals and local-stack deltas now name voyage-code-4.
+- 2026-11-26, tasks 4.1 and 4.2 built, checked against a stub server on 127.0.0.1. The maintainer created the
+  key in Voyage's dashboard and copied it into `.env.local`, so the key never passed through the session.
+  Found while building:
+  - The voyage-code-4 tokenizer has 151,665 tokens, and its `tokenizer.json` is 7.0 MB.
+  - `urllib` follows a redirect of a POST as a GET with every header, the key included, to any host. The
+    embedder refuses redirects, and a test shows the redirect's target receives nothing.
+  - `tokenizers` was installed only through fastembed. The embedder imports it, so it is now declared.
+  - `load_embedder` returns either kind of embedder, so the test fixture for bge-small builds its own.
+  - A Voyage failure ends an ingest with its status as the reason, and makes a search return 503. During an
+    answer's first search it ends the answer with an `internal` error, not `upstream`, which names the model's
+    API; the next change can map it.
+- 2026-11-26, task 4.3 tried live: `make eval-retrieval` measured the three local models, then stopped at
+  voyage-code-4 with no results written. Voyage answered 429 to the queries, after tiny-shop's single document
+  request had succeeded. Its error message gave the reason: an account without a payment method is limited to 3
+  requests and 10,000 tokens a minute. The docs do not state this limit. A full run sends dozens of queries, and a
+  single document request may carry up to 100,000 tokens, so neither fits that limit.
+- 2026-11-26, the maintainer chose to ship voyage-code-4 unmeasured, over adding a payment method to the Voyage
+  account or slowing the embedder to the reduced limit. Task 4.3 was reworded to match. ADR-0005 says why there
+  is no voyage-code-4 row, and the committed results are unchanged. A full run now reports a hosted embedder
+  that fails and leaves it out, instead of losing the local models' results (`test_full_run.py`).
