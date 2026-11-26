@@ -7,8 +7,12 @@ import { describe, expect, it } from "vitest";
 
 import { check, hex, PAIRS, palette, scan } from "./contrast";
 
-// The palette Tailwind actually installed, as OKLCH and hex values.
-const colours = palette(readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8"));
+// The palette Tailwind actually installed, as OKLCH and hex values, then the app's own tokens from the global
+// stylesheet's theme, which add to it and win on a shared name.
+const colours = palette(
+  readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8") +
+    readFileSync(fileURLToPath(new URL("../app/globals.css", import.meta.url)), "utf8"),
+);
 
 /** Every .tsx file under src/components and src/app, tests left out, keyed by its path under src/. */
 function components(): Record<string, string> {
@@ -25,6 +29,14 @@ describe("contrast", () => {
     expect(hex(colours.get("white")!)).toBe("#ffffff");
     // Outside the sRGB gamut, so clipped, as browsers on sRGB screens show it.
     expect(hex(colours.get("rose-600")!)).toBe("#ec003f");
+  });
+
+  it("reads the app's own tokens", () => {
+    expect(hex(colours.get("sage-50")!)).toBe("#f5f6f3");
+    expect(hex(colours.get("sage-900")!)).toBe("#121614");
+    expect(hex(colours.get("lens-700")!)).toBe("#00706b");
+    expect(hex(colours.get("ember-500")!)).toBe("#ff7f1f");
+    expect(hex(colours.get("sun-400")!)).toBe("#ffcf36");
   });
 
   it("every text pair meets AA", () => {
