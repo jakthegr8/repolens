@@ -40,8 +40,8 @@ cover 91.5% of statements, 84.6% of branches, 90.1% of functions and 92.6% of li
 
 ## Assumptions Taken as Defaults
 
-- **The floors** are two whole points under what the suite covers when this change lands. They are parameters,
-  not findings.
+- **The floors** are what the suite covers when this change lands, rounded down to a whole percentage, less two.
+  They are parameters, not findings.
 - **Coverage runs on every `make web-test`,** with no separate target, so `make check` and CI keep the same list
   of gates.
 - **V8 coverage, not Istanbul:** it needs no instrumentation step.
@@ -50,6 +50,7 @@ cover 91.5% of statements, 84.6% of branches, 90.1% of functions and 92.6% of li
 
 - **Dependencies:** `@vitest/coverage-v8`, for development only. The web image does not carry it.
 - **CI:** no new job, and no change to the workflow. The `web` job's `make web-test` now also checks the floors.
-- **Run time:** no difference that shows. On this machine on 2026-11-27 the 66 tests took 1.8 to 2.2 s both with
-  coverage and without.
+- **Run time:** measuring coverage made no difference that shows. On this machine on 2026-11-27 the 66 tests took
+  1.8 to 2.2 s both with coverage and without. The new tests do add time, and the Notes in tasks.md give the
+  figure for the finished suite.
 - **Spend:** none. Nothing here calls a model.

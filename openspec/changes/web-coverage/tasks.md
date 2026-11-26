@@ -45,9 +45,9 @@ One group, one pull request, from the branch `worktree-web-coverage`.
   | Functions | 90.08% | 100% (121 of 121) | 98% |
   | Lines | 92.55% | 100% (403 of 403) | 98% |
 
-  The floors are two whole points under the "After" column (design decision 3). The suite took 2.4 to 3.9 s on
-  this machine, against 1.8 to 2.2 s for the 66 tests. The child run that proves the gate takes about 1.5 s of
-  that, and loading ten grammars about 0.5 s.
+  Each floor is its "After" figure rounded down to a whole percentage, less two (design decision 3). The suite
+  took 2.4 to 3.9 s on this machine, against 1.8 to 2.2 s for the 66 tests. The child run that proves the gate
+  takes about 1.5 s of that, and loading ten grammars about 0.5 s.
 - What stays uncovered, 3 statements and 17 branches, and why:
   - `lib/contrast.ts`, 3 statements and 10 branches. A separate branch, `fix/why-this-answer-review`, is changing
     this file and its tests, so this change adds none.
@@ -62,3 +62,25 @@ One group, one pull request, from the branch `worktree-web-coverage`.
 - That fix branch also changes `WhyThisAnswer.tsx` and its tests. This change leaves the component alone, and adds
   its two drawer cases at the end of the test file. Whichever of the two merges second rebases and runs the gate
   again.
+- 2026-11-27, review by the reviewer agent: no blockers. Fixed:
+  - the proposal's run-time claim was measured on the 66 tests, so it now says that and points here for the
+    finished suite;
+  - the floors' rule is stated exactly, as the measured figure rounded down, less two;
+  - a comment says the child run needs a test file that covers little.
+- 2026-11-27, checked live that the new tests fail when the behaviour they cover breaks. A throwaway script made
+  33 single breaks to the source, one at a time, ran the test file for each, and restored the file. 32 failed a
+  test. They covered:
+  - the ingest panel's polling after removal, its failure message and its missing phase;
+  - the chat's two guards on sending, its failed tool step and its banner;
+  - the health mapping and the error messages;
+  - the parser's event name, array data and lock;
+  - the reducer's kept error, missing code and citation check;
+  - one grammar and one file extension;
+  - the proxy's headers and address, and the guard's content type;
+  - the drawer's missing rank and its line for no usage;
+  - the page's health wiring and address, and the layout's background;
+  - the answer's notices and the one-line label;
+  - the `--coverage` flag and the list of measured files.
+
+  The one that passed lowered all four floors to 1%. No test pins the floors' values, because they are
+  parameters. A lowering shows in the diff of `web/vitest.config.mts`, and needs its reason in the pull request.
