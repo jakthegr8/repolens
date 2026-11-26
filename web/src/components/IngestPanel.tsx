@@ -131,7 +131,7 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
             required
             maxLength={2048}
             placeholder="https://github.com/owner/repo"
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base dark:border-zinc-700"
+            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base placeholder:text-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-400"
           />
         </label>
         <button
@@ -162,7 +162,7 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
           {`The last ingest of ${attempt.source} failed: ${attempt.error ?? "no reason recorded"}`}
         </p>
       )}
-      {report && !index && !attempt && <p className="text-sm text-zinc-500">No repository is indexed yet.</p>}
+      {report && !index && !attempt && <p className="text-sm text-zinc-500 dark:text-zinc-400">No repository is indexed yet.</p>}
       {index && (
         <div className="text-sm text-zinc-600 dark:text-zinc-400">
           <p>{`${index.source}: ${index.files} files, ${index.chunks} chunks, ${index.skipped} skipped`}</p>

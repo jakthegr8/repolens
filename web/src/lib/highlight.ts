@@ -44,7 +44,7 @@ export function languageOf(path: string): Language | null {
   return dot > 0 ? (EXTENSIONS[name.slice(dot + 1).toLowerCase()] ?? null) : null;
 }
 
-export type Highlighted = { tokens: ThemedToken[][]; fg: string; bg: string };
+export type Highlighted = { tokens: ThemedToken[][] };
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
@@ -68,6 +68,6 @@ export async function highlight(lines: string[], language: Language): Promise<Hi
   });
   const shiki = await highlighter;
   if (!shiki.getLoadedLanguages().includes(language)) await shiki.loadLanguage(GRAMMARS[language]());
-  const { tokens, fg = "", bg = "" } = shiki.codeToTokens(lines.join("\n"), { lang: language, theme: THEME });
-  return { tokens, fg, bg };
+  const { tokens } = shiki.codeToTokens(lines.join("\n"), { lang: language, theme: THEME });
+  return { tokens };
 }

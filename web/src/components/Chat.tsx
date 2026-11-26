@@ -9,6 +9,7 @@ import { busy, chatReducer, type Step, type Turn } from "@/lib/chat";
 import { Answer } from "./Answer";
 import { CostFooter } from "./CostFooter";
 import { SearchModeBanner } from "./SearchModeBanner";
+import { WhyThisAnswer } from "./WhyThisAnswer";
 
 function describe(step: Step): string {
   switch (step.kind) {
@@ -46,13 +47,14 @@ function TurnView({ turn }: { turn: Turn }) {
       )}
       {turn.answer && <Answer answer={turn.answer} />}
       {turn.text && <p className="whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">{turn.text}</p>}
+      {turn.answerId !== null && <WhyThisAnswer answerId={turn.answerId} />}
       {turn.error && (
         <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
           {turn.error.message}
         </p>
       )}
       {!turn.done && (
-        <p role="status" className="text-sm text-zinc-500">
+        <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">
           Working…
         </p>
       )}
@@ -95,7 +97,7 @@ export function Chat({ answers }: { answers: Answers }) {
           maxLength={2000}
           rows={3}
           placeholder="How are passwords hashed?"
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base dark:border-zinc-700"
+          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base placeholder:text-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-400"
         />
         <button
           type="submit"

@@ -59,6 +59,8 @@ export type Turn = {
   usage: Usage | null;
   error: RunError | null;
   done: boolean;
+  /** The ledger row's id, from `done`; null when the run wrote no row. */
+  answerId: number | null;
 };
 
 export type ChatState = { turns: Turn[] };
@@ -79,6 +81,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       usage: null,
       error: null,
       done: false,
+      answerId: null,
     };
     return { turns: [...state.turns, turn] };
   }
@@ -116,8 +119,12 @@ function apply(turn: Turn, { event, data }: ServerEvent): Turn {
       const message = typeof data.message === "string" ? data.message : "The run failed.";
       return { ...turn, text: "", error: { code, message } };
     }
-    case "done":
-      return { ...turn, done: true };
+    case "done": {
+      // The id goes into a URL path, so anything but a positive integer counts as no row.
+      const id = data.answer_id;
+      const answerId = typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? id : null;
+      return { ...turn, done: true, answerId };
+    }
     default:
       return turn;
   }
