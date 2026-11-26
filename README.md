@@ -33,9 +33,9 @@ the API, and `WEB_PORT` and `API_PORT` move them. No API key or `.env` file is r
 docker compose up --build --wait
 ```
 
-Open http://localhost:3000. Index a public GitHub repository, or a folder under the sources root described
-below, and watch the ingest's progress. Then ask questions about it. Without a key, each answer is the most relevant code, cited, and
-a banner says that written answers need a key.
+Open http://localhost:3000. Index a public GitHub repository, or a folder under the sources root described below,
+and watch the ingest's progress. Then ask questions about it. Without a key, each answer is the most relevant
+code, cited, and a banner says that written answers need a key.
 
 The same from the command line:
 
@@ -78,8 +78,8 @@ If a step fails, [RUNBOOK.md](RUNBOOK.md) gives, for each error RepoLens reports
 ### With an Anthropic API key
 
 Copy `.env.example` to `.env.local`, set `ANTHROPIC_API_KEY`, and run `docker compose up --build --wait` again.
-`/health` then reports `"answers": "enabled"` instead of `"no_key"`, and Claude writes the answers. `.env.local` is git-ignored, and
-compose passes it to the API only.
+`/health` then reports `"answers": "enabled"` instead of `"no_key"`, and Claude writes the answers. `.env.local`
+is git-ignored, and compose passes it to the API only.
 
 ### What leaves this machine
 
@@ -214,9 +214,9 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py). Say why syntax-tree chunks over line
   windows, and what the budget of 1,500 non-whitespace characters, a parameter, trades.]
 - [ARUN: Embeddings. bge-small runs locally with no key. Three local models were measured, and no model was ahead
-  in both search modes, so bge-small won on speed and size. voyage-code-4 is opt-in and unmeasured, because Voyage's limits for an
-  account without a payment method stopped the run. Pointers: [ADR-0005](docs/adr/0005-embeddings.md),
-  [Results](#results). Say what would make you switch.]
+  in both search modes, so bge-small won on speed and size. voyage-code-4 is opt-in and unmeasured, because
+  Voyage's limits for an account without a payment method stopped the run. Pointers:
+  [ADR-0005](docs/adr/0005-embeddings.md), [Results](#results). Say what would make you switch.]
 - [ARUN: Retrieval. Dense search is an exact cosine scan with no ANN index, and full-text search splits
   identifiers into words; reciprocal rank fusion (k = 60) joins them. With bge-small on the demo repository,
   dense alone beat hybrid, and full-text was weak. Pointers: [ADR-0003](docs/adr/0003-postgres-hybrid-search.md),
@@ -363,16 +363,16 @@ Nothing here is deployed. The dashed part of the diagram is the plan.
 
 - [ARUN: Hosting. The two images on Azure Container Apps or App Service, Azure Database for PostgreSQL with the
   pgvector extension, and Key Vault for the keys. Say which host you would pick, and why.]
-- [ARUN: Proposed, and in no ADR yet. Identity and secrets: GitHub Actions deploys through OIDC federation to an Entra workload identity, so
-  no cloud key is stored, and the app reads its keys as Key Vault references.]
-- [ARUN: Proposed, and in no ADR yet. Infrastructure as code that ignores the image tag, so applying it never rolls back a deploy, and a
-  budget alert on the resource group.]
+- [ARUN: Proposed, and in no ADR yet. Identity and secrets: GitHub Actions deploys through OIDC federation to an
+  Entra workload identity, so no cloud key is stored, and the app reads its keys as Key Vault references.]
+- [ARUN: Proposed, and in no ADR yet. Infrastructure as code that ignores the image tag, so applying it never
+  rolls back a deploy, and a budget alert on the resource group.]
 - [ARUN: Scale. ADR-0003's thresholds, both parameters: past about 100,000 chunks, or a p95 search above
   50 ms, add an HNSW index
   ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). Auth and more than one repository come before any
   real use.]
-- [ARUN: Proposed, and in no ADR yet. AWS, in one paragraph: the same shape on ECS Fargate or App Runner, RDS for PostgreSQL with pgvector,
-  Secrets Manager, and GitHub OIDC to an IAM role.]
+- [ARUN: Proposed, and in no ADR yet. AWS, in one paragraph: the same shape on ECS Fargate or App Runner, RDS for
+  PostgreSQL with pgvector, Secrets Manager, and GitHub OIDC to an IAM role.]
 
 ## Key decisions
 
@@ -431,9 +431,9 @@ Nothing here is deployed. The dashed part of the diagram is the plan.
 
 ## Development
 
-You need uv, Node 24 or later with npm, Docker with Compose 2.24 or later, which runs the test database and
-gitleaks, and jq, curl, shasum and python3, which the scripts use. `make setup` installs the dependencies from
-their lockfiles. The first `make check` needs the network, to fetch gitleaks and the models.
+You need uv, Node 24 or later with npm, Docker, which runs the test database and gitleaks, with Compose 2.24 or
+later for the stack, and jq, curl, shasum and python3, which the scripts use. `make setup` installs the
+dependencies from their lockfiles. The first `make check` needs the network, to fetch gitleaks and the models.
 
 ```bash
 make help
