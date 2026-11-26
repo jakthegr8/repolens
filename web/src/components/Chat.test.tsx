@@ -170,7 +170,7 @@ describe("Chat", () => {
     // The run is still going: its provisional text shows, and the button is off.
     expect(await screen.findByText("Passwords are hashed with PBKDF2 —")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Working…");
-    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Answering" })).toBeDisabled();
 
     // A question submitted meanwhile is not sent, and stays in the box.
     fireEvent.change(screen.getByLabelText("Question"), { target: { value: "And the tokens?" } });
@@ -186,6 +186,52 @@ describe("Chat", () => {
     expect(screen.queryByRole("status")).toBeNull();
     // The validated answer replaced the provisional text, with its raw handles.
     expect(screen.queryByText(/\[S7:18-24\]/)).toBeNull();
+  });
+
+  it("shows placeholders before the first text", async () => {
+    const stream = openStream();
+    vi.stubGlobal("fetch", vi.fn(async () => stream.response));
+    const { container } = render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+    stream.send(ANSWER_EVENTS.slice(0, 2));
+
+    expect(await screen.findByText("Retrieved 6 passages")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Working…");
+    expect(container.querySelectorAll("[data-placeholder]")).toHaveLength(2);
+    expect(container.querySelector("[data-cursor]")).toBeNull();
+    expect(screen.getByText("Citations are checked when the answer finishes.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Answering" })).toBeDisabled();
+    stream.close();
+  });
+
+  it("shows a cursor while text streams", async () => {
+    const stream = openStream();
+    vi.stubGlobal("fetch", vi.fn(async () => stream.response));
+    const { container } = render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+    stream.send(ANSWER_EVENTS.slice(0, 3));
+
+    const text = await screen.findByText("Passwords are hashed with PBKDF2 —");
+    expect(text.querySelector("[data-cursor]")).not.toBeNull();
+    expect(container.querySelectorAll("[data-placeholder]")).toHaveLength(0);
+    stream.close();
+  });
+
+  it("shows no loader once a turn ends", async () => {
+    for (const events of [ANSWER_EVENTS, ERROR_EVENTS]) {
+      vi.stubGlobal("fetch", vi.fn(async () => eventStream(events)));
+      const { container, unmount } = render(<Chat answers="enabled" />);
+
+      ask("How are passwords hashed?");
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled());
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(container.querySelector("[data-cursor], [data-placeholder]")).toBeNull();
+      expect(screen.queryByText("Citations are checked when the answer finishes.")).toBeNull();
+      unmount();
+    }
   });
 
   it("sends nothing for a question that is only spaces", () => {

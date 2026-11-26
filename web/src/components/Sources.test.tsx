@@ -1,0 +1,56 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import type { Answer, Citation } from "@/lib/chat";
+
+import { Sources } from "./Sources";
+
+const cite = (n: number, path: string, start: number, end: number): Citation => ({
+  n,
+  path,
+  start_line: start,
+  end_line: end,
+  permalink: null,
+  lines: [],
+});
+
+const answer = (citations: Citation[]): Answer => ({
+  mode: "agent",
+  outcome: "answered",
+  stop_reason: "end_turn",
+  text: "",
+  citations,
+  dropped: [],
+});
+
+/** Each listed file with its ranges, as shown. */
+const listed = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLElement>("[data-path]")].map((file) => [
+    file.dataset.path,
+    [...file.querySelectorAll("[data-range]")].map((range) => range.textContent),
+  ]);
+
+describe("Sources", () => {
+  it("groups citations by file", () => {
+    const { container } = render(
+      <Sources
+        answers={[
+          answer([cite(1, "app/auth.py", 18, 24), cite(2, "app/db.py", 12, 14), cite(3, "app/auth.py", 18, 24)]),
+          answer([cite(1, "app/auth.py", 11, 11)]),
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Sources in this thread" })).toBeInTheDocument();
+    expect(listed(container)).toEqual([
+      ["app/auth.py", ["11", "18-24"]],
+      ["app/db.py", ["12-14"]],
+    ]);
+    expect(screen.getByText("4 checked")).toBeInTheDocument();
+  });
+
+  it("shows nothing without citations", () => {
+    expect(render(<Sources answers={[]} />).container).toBeEmptyDOMElement();
+    expect(render(<Sources answers={[answer([])]} />).container).toBeEmptyDOMElement();
+  });
+});
