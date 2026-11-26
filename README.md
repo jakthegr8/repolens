@@ -4,8 +4,10 @@
 
 Ask questions about a codebase and get answers that cite the exact files and lines they come from.
 
-**Status: indexing and keyless search.** This README describes only what exists, and it grows with each
-change. Answers written by a model arrive in the next change.
+**Status: answers with checked citations, a chat page and keyless search.** This README describes only what
+exists, and it grows with each change.
+
+![An answer about the tiny-shop fixture, with one citation opened to its lines](docs/screenshots/web-keyed-chip.jpg)
 
 ## Quickstart
 
@@ -15,20 +17,39 @@ You need Docker. No API key or `.env` file is required.
 docker compose up --build --wait
 ```
 
-Open http://localhost:3000 to see whether the API and its database are healthy. Then index a public GitHub
-repository and search it:
+Open http://localhost:3000. Index a public GitHub repository, or a folder under the sources root, and watch the
+ingest's progress. Then ask questions about it. Without a key, each answer is the most relevant code, cited, and
+a banner says that written answers need a key.
+
+The same from the command line:
 
 ```bash
 curl -X POST localhost:8000/repos -H 'content-type: application/json' \
   -d '{"source": "https://github.com/fastapi/full-stack-fastapi-template"}'
 curl localhost:8000/repos/current
-curl -X POST localhost:8000/search -H 'content-type: application/json' \
-  -d '{"q": "how is the access token created"}'
+curl -N -X POST localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question": "How is the access token created?"}'
 ```
+
+`POST /search` returns the ranked chunks themselves.
 
 To index a local folder instead, start the stack with `REPOLENS_SOURCES=/path/to/parent`. That folder is
 mounted read-only at `/sources`, and `{"source": "<folder name>"}` indexes one folder inside it. Stop the stack
 with `docker compose down`.
+
+### With an Anthropic API key
+
+Copy `.env.example` to `.env.local`, set `ANTHROPIC_API_KEY`, and run `docker compose up --build --wait` again.
+`/health` then reports `"answers": "enabled"`, and Claude writes the answers. `.env.local` is git-ignored, and
+compose passes it to the API only.
+
+### What leaves this machine
+
+| Setting | What is sent, and where |
+|---|---|
+| No key | Nothing, apart from cloning a GitHub repository you choose to index. |
+| `ANTHROPIC_API_KEY` | To Anthropic: each question, the conversation so far, and the code the answer reads. |
+| `VOYAGE_API_KEY`, with `REPOLENS_EMBEDDER=voyage-code-4` | To Voyage: every chunk at ingest, and every search query. |
 
 ## What exists
 
@@ -52,6 +73,43 @@ with `docker compose down`.
   - hybrid, the default, which fuses the two by reciprocal rank.
 
   Results from GitHub sources link to their exact lines at the indexed commit.
+- **Answers.** `POST /ask` streams server-sent events: the run's steps, the answer's text as it arrives, then the
+  answer with its citations, its usage, and `done`. There are two modes
+  ([api/tests/answering/test_agent.py](api/tests/answering/test_agent.py)):
+  - agent, the default. Claude Sonnet 5.5 reads the top search results, and can call three tools that read only
+    the index: search the code, open a file's lines, and list a directory. A follow-up question is first
+    rewritten as a standalone one by Claude Haiku 5.5.
+  - single-shot: one call over the search results, the baseline for comparisons.
+
+  Budgets, which are parameters: after 6 tool calls, 60 s, or a projected prompt of 60,000 tokens, the model
+  must answer without tools, and the run stops at 90 s. A run cut short says which limit stopped it.
+- **Checked citations.** The model cites the source blocks it was shown, as `[S3:12-18]`. The server accepts
+  only blocks it handed out for this question, with lines inside the block, and checks any quoted code against
+  those lines. Invalid citations get one repair, then are dropped and counted. An answer left with no valid
+  citation says the codebase does not answer it
+  ([api/tests/answering/test_citations.py](api/tests/answering/test_citations.py)).
+- **Answers without a key.** `/ask` returns the top search results as citations, and says that written answers
+  need a key ([api/tests/answering/test_ask_api.py](api/tests/answering/test_ask_api.py)).
+- **Recorded answers in CI.** Four live answers about the tiny-shop fixture were recorded once, and CI replays
+  them through the real Claude SDK, with no key and no network. A replay fails when the request RepoLens builds
+  no longer matches its recording, so a prompt change needs `make record-answers`, which cost $0.06 for the four
+  ([api/tests/answering/test_recordings.py](api/tests/answering/test_recordings.py)).
+- **The chat page.** At http://localhost:3000: index a repository and watch its progress, ask questions and
+  follow-ups, watch each answer stream in, open each citation's lines, highlighted, and read the session's
+  estimated cost. Answers load nothing remote: images show as their alt text, links as plain text, and every
+  page sends a Content-Security-Policy. The tests sit beside each component in `web/src/`.
+- **Guardrails.** Repository text reaches the model only inside tagged blocks, with hidden characters shown
+  escaped, and the system prompt treats code, comments and docs as data
+  ([api/tests/answering/test_source_blocks.py](api/tests/answering/test_source_blocks.py)). The API refuses host
+  names outside `REPOLENS_ALLOWED_HOSTS`, which stops DNS rebinding, and the web app refuses cross-site requests
+  ([api/tests/test_cross_site.py](api/tests/test_cross_site.py),
+  [web/src/app/api/guard.test.ts](web/src/app/api/guard.test.ts)).
+- **Cost.** Every answer reports its tokens and an estimated cost, from list prices dated in the code
+  ([api/tests/answering/test_llm.py](api/tests/answering/test_llm.py)).
+- **voyage-code-4, opt-in and not measured.** With `REPOLENS_EMBEDDER=voyage-code-4` and `VOYAGE_API_KEY`, the
+  embeddings come from Voyage's API ([api/tests/test_embeddings_voyage.py](api/tests/test_embeddings_voyage.py)).
+  It has no eval results yet. Voyage limits an account without a payment method to 3 requests and 10,000 tokens
+  a minute, and a full eval run went past that ([ADR-0005](docs/adr/0005-embeddings.md)).
 - **One index at a time.** An ingest runs in the background and replaces the previous index in one
   transaction. A failure leaves the previous index searchable, and `GET /repos/current` reports both.
 - **Retrieval evals.** The golden set holds 22 questions: 10 about a small fixture app, and 12 about the
@@ -60,13 +118,15 @@ with `docker compose down`.
   repository, hit@5 is 0.70 in hybrid and dense modes, and full-text search is weak. CI gates the fixture's
   results against [evals/thresholds.yaml](evals/thresholds.yaml).
 - **Observability.** Every response carries `X-Request-ID`, the request's OpenTelemetry trace id, and every
-  log line is JSON carrying the same id. Ingest phases are traced. Logs and spans are built from ids, paths,
-  counts and durations, and a test checks that no file content or query text reaches them.
+  log line is JSON carrying the same id. Ingest phases are traced, and so is each answer: a span for the answer,
+  for each step and tool call, and for each model call. Logs and spans are built from ids, paths, counts,
+  tokens and durations. Tests check that no file content, query, question or answer text reaches them
+  ([api/tests/answering/test_answer_tracing.py](api/tests/answering/test_answer_tracing.py)).
 - **The compose stack.** Postgres with pgvector, the API and the web app:
   - multi-stage images that run as non-root users;
   - a healthcheck on each service;
   - ports bound to 127.0.0.1, with none published for the database;
-  - an API image that needs no network for its model, its grammars or gitleaks.
+  - an API image that needs no network for its model, the voyage-code-4 tokenizer, its grammars or gitleaks.
 
 ## Repository map
 

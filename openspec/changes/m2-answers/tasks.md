@@ -109,14 +109,14 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 - [x] 4.3 Run `make eval-retrieval` with the key. If Voyage measures, commit the results and add the comparison to
   ADR-0005; if not, ADR-0005 says why there is none. verify: `make eval-report` passes, and the Notes give the
   outcome, checked live. (Reworded on 2026-11-26; see the Notes.)
-- [ ] 4.4 Once group 3 is merged, extend the smoke test:
+- [x] 4.4 Once group 3 is merged, extend the smoke test:
   - `answers` reports "no_key";
   - a keyless `/ask` streams to `done`;
   - the home page sends the Content-Security-Policy;
   - the voyage-code-4 tokenizer loads offline.
 
   verify: `make smoke` passes locally and in CI, and the pull request gives the image's growth, measured.
-- [ ] 4.5 Update the README (what exists, the quickstart with and without a key, and what leaves the machine
+- [x] 4.5 Update the README (what exists, the quickstart with and without a key, and what leaves the machine
   with each key), `.env.example`, and the commands table in AGENTS.md. verify: every new claim points at a test,
   a recording or a results file.
 
@@ -241,9 +241,9 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
   The tokenizer is `MongoDB/voyage-code-4` at `ac780b4`, where `voyageai/voyage-code-4` redirects. The proposal,
   design decision 19 and the ingest, evals and local-stack deltas now name voyage-code-4.
-- 2026-11-26, tasks 4.1 and 4.2 built, checked against a stub server on 127.0.0.1. The maintainer created the
-  key in Voyage's dashboard and copied it into `.env.local`, so the key never passed through the session.
-  Found while building:
+- 2026-11-26, tasks 4.1 and 4.2 built, checked against a stub server on 127.0.0.1. The key was made in Voyage's
+  dashboard at the maintainer's request, and the maintainer copied it into `.env.local`, so it never passed
+  through the session. Found while building:
   - The voyage-code-4 tokenizer has 151,665 tokens, and its `tokenizer.json` is 7.0 MB.
   - `urllib` follows a redirect of a POST as a GET with every header, the key included, to any host. The
     embedder refuses redirects, and a test shows the redirect's target receives nothing.
@@ -261,3 +261,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   account or slowing the embedder to the reduced limit. Task 4.3 was reworded to match. ADR-0005 says why there
   is no voyage-code-4 row, and the committed results are unchanged. A full run now reports a hosted embedder
   that fails and leaves it out, instead of losing the local models' results (`test_full_run.py`).
+- 2026-11-26, task 4.4 checked live with `make smoke`, after group 3 merged. The smoke now blanks both keys with
+  an override file, because compose passes a developer's `.env.local` to the API, and a key there would turn
+  `answers` to "enabled". The API image, measured with `docker image inspect`: 848.4 MB from a build before this
+  change, 955.8 MB with the Claude SDK and LangGraph (group 2), and 964.8 MB with the voyage-code-4 tokenizer.
