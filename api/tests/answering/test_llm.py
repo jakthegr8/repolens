@@ -130,6 +130,27 @@ def test_midstream_overload_retried() -> None:
     assert outcome.usage.input_tokens == 100 + 120  # what both attempts reported
 
 
+def test_dropped_stream_retried() -> None:
+    stub = ModelStub(Reply(text="Passwords are", drop_after_text=True), Reply(text="Passwords are hashed."))
+    retries: list[str] = []
+
+    outcome = call(claude(stub), on_retry=lambda attempt, reason, reset: retries.append(reason))
+
+    assert outcome.status == "completed"
+    assert outcome.text == "Passwords are hashed."
+    assert retries == ["ReadError"]  # a mid-body drop is a connection error, so it is retried
+
+
+def test_no_attempt_when_the_deadline_has_passed() -> None:
+    clock, stub = Clock(), ModelStub(Reply())
+
+    outcome = call(claude(stub, clock=clock), deadline=clock.now - 1)
+
+    assert outcome.status == "failed"
+    assert outcome.attempts == 0
+    assert stub.requests == []
+
+
 def test_retry_after_honoured() -> None:
     stub, sleeps = (
         ModelStub(Failure(429, "rate_limit_error", headers={"retry-after": "2"}), Reply()),

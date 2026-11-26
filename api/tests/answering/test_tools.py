@@ -11,10 +11,10 @@ from typing import Any
 
 import psycopg
 import pytest
-from repolens.answering.tools import ToolResult, Tools, definitions
 
 from repolens.answering.budgets import Budgets
 from repolens.answering.sources import Sources
+from repolens.answering.tools import ToolResult, Tools, definitions
 from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
@@ -40,6 +40,8 @@ def index(
     shutil.copytree(TINY_SHOP, shop)
     (shop / "logo.png").write_bytes(b"\x89PNG\r\n\x00\x00binary")  # skipped at ingest as binary
     (shop / "big.py").write_text("\n".join(f"{BIG_LINE}{number}" for number in range(300)) + "\n")
+    # Ingest numbers lines on "\n" only, so a form feed or a line separator must not start a new line.
+    (shop / "paged.py").write_text("a = 1\n\x0cb = 2\nc = 3" + chr(0x2028) + "d\n")
     settings = Settings(database_url=module_database_url, sources_root=sources)
     report = pipeline.ingest(settings, "tiny-shop", embedder=fake_embedder, scanner=GitleaksScanner())
     assert report.index is not None
@@ -181,11 +183,94 @@ def test_paths_outside_the_index_refused(index: Index, monkeypatch: pytest.Monke
     assert not [path for path in opened if "passwd" in path or path.endswith("b.py")]
 
 
-def test_tools_pinned_to_the_question_repository(index: Index) -> None:
-    result = run(index, "open_file", {"path": "app/auth.py"}, repo_id=index.repo_id + 1000)
+def test_tools_pinned_to_the_question_repository(
+    database_url: str, sources: Path, fake_embedder: Embedder
+) -> None:
+    settings = Settings(database_url=database_url, sources_root=sources)
+    first = pipeline.ingest(settings, "tiny-shop", embedder=fake_embedder, scanner=GitleaksScanner())
+    second = pipeline.ingest(settings, "tiny-shop", embedder=fake_embedder, scanner=GitleaksScanner())
+    assert first.index is not None
+    assert second.index is not None
+    replaced = Index(
+        database_url, first.index.id, fake_embedder
+    )  # the question started before the second ingest
 
-    assert result.is_error
-    assert "the index changed" in result.content
+    results = [
+        run(replaced, "open_file", {"path": "app/auth.py"}),
+        run(replaced, "search_code", {"query": "hash password"}),
+        run(replaced, "list_directory", {}),
+    ]
+
+    assert all(result.is_error for result in results)
+    assert all("the index changed" in result.content for result in results)
+    assert all(result.handles == () for result in results)
+
+
+def test_connection_recovers_after_a_timeout_or_a_failure(
+    index: Index, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def waits(self: Tools, request: object) -> ToolResult:
+        await self._conn.execute(
+            "SELECT pg_sleep(5)"
+        )  # a real wait in the database, cancelled by the timeout
+        raise AssertionError("not reached")
+
+    async def fails(self: Tools, request: object) -> ToolResult:
+        await self._conn.execute("SELECT 1 / 0")
+        raise AssertionError("not reached")
+
+    async def go() -> list[ToolResult]:
+        async with await psycopg.AsyncConnection.connect(index.url) as conn:
+            tools = Tools(
+                conn,
+                repo_id=index.repo_id,
+                embedder=index.embedder,
+                sources=Sources(token=lambda _size: "feedfacecafebeef"),
+                budgets=replace(Budgets(), tool_timeout_s=0.3),
+            )
+            monkeypatch.setattr(Tools, "_list_directory", waits)
+            results = [await tools.run("list_directory", {})]
+            results.append(await tools.run("open_file", {"path": "app/auth.py"}))
+            monkeypatch.setattr(Tools, "_list_directory", fails)
+            results.append(await tools.run("list_directory", {}))
+            results.append(await tools.run("open_file", {"path": "app/db.py"}))
+            return results
+
+    timed_out, after_timeout, failed, after_failure = asyncio.run(go())
+
+    assert "took longer than" in timed_out.content
+    assert failed.content == "the tool failed"
+    assert not after_timeout.is_error  # the same connection still works
+    assert not after_failure.is_error
+
+
+def test_lines_are_split_like_ingest(index: Index) -> None:
+    result = run(index, "open_file", {"path": "paged.py"})
+
+    lines = result.content.splitlines()
+    assert 'lines="1-3"' in lines[0]
+    assert lines[1:4] == ["1| a = 1", "2| <U+000C>b = 2", "3| c = 3<U+2028>d"]
+
+
+def test_search_and_listing_results_capped(index: Index) -> None:
+    search = run(
+        index,
+        "search_code",
+        {"query": "padding", "mode": "fts", "k": 10},
+        budgets=replace(Budgets(), tool_result_chars=4000),
+    )
+    listing = run(index, "list_directory", {}, budgets=replace(Budgets(), tool_result_chars=320))
+
+    assert len(search.content) <= 4000
+    assert (
+        search.content.count("<source-feedfacecafebeef ")
+        == search.content.count("</source-feedfacecafebeef>")
+        > 0
+    )
+    assert "more results are not shown" in search.content
+    assert len(listing.content) <= 320
+    assert listing.content.count("</listing-feedfacecafebeef>") == 1
+    assert "more entries are not shown" in listing.content
 
 
 def test_search_code_returns_blocks_and_reuses_handles(index: Index) -> None:

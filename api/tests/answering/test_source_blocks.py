@@ -72,7 +72,7 @@ def test_hidden_characters_escaped() -> None:
     source, _ = registry.add(
         path="a.py",
         start_line=3,
-        lines=[f"x = 1  # {RLO}hidden", "y = '\x1b[31m'"],
+        lines=[f"x = 1  # {RLO}hidden", "y = '\x1b[31m'", f"z = 2{chr(0x2028)}3"],
         flags=["hidden_characters"],
     )
 
@@ -80,6 +80,7 @@ def test_hidden_characters_escaped() -> None:
 
     assert "<U+202E>hidden" in block
     assert "<U+001B>[31m" in block
+    assert "z = 2<U+2028>3" in block  # a line separator would look like a new line to a reader
     assert RLO not in block
     assert 'flags="hidden_characters"' in block.splitlines()[0]
 
