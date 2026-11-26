@@ -43,14 +43,14 @@ site, and a `Host` outside the local names.
 
 ### Requirement: Ingest needs no download at run time
 
-The API image SHALL contain git, gitleaks, the default embedding model, the voyage-code-3 tokenizer and the
+The API image SHALL contain git, gitleaks, the default embedding model, the voyage-code-4 tokenizer and the
 parser grammars. Ingest and search SHALL then need no network, apart from a hosted embedder's own API. The
 grammars come inside their Python packages. The image SHALL set the model cache to the model files, and SHALL
 tell the model loader to stay offline.
 
 #### Scenario: Offline check (negative)
 
-- **WHEN** the API image runs with `docker run --network none`, loading the embedder, the voyage-code-3 tokenizer
+- **WHEN** the API image runs with `docker run --network none`, loading the embedder, the voyage-code-4 tokenizer
   and the four grammars, and running `gitleaks version`
 - **THEN** each one loads or runs from files in the image. A download attempt would fail without a network,
   so a pass proves none was needed.

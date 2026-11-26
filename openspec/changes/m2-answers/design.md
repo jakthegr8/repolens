@@ -36,7 +36,7 @@ exists: a path, a line range, the text of those lines, and a permalink.
 | `REPOLENS_ANSWER_MODEL` | `claude-sonnet-5-5` | the agent and single-shot calls |
 | `REPOLENS_REWRITE_MODEL` | `claude-haiku-5-5` | the follow-up rewrite |
 | `REPOLENS_ALLOWED_HOSTS` | `localhost,127.0.0.1,api` | the API's host check (decision 18); `api` is the compose service name |
-| `VOYAGE_API_KEY` | unset | voyage-code-3, when `REPOLENS_EMBEDDER` selects it |
+| `VOYAGE_API_KEY` | unset | voyage-code-4, when `REPOLENS_EMBEDDER` selects it |
 
 The budgets and limits are design parameters (proposal.md, Assumptions), held in one frozen dataclass in the
 code. They are not settings. Tests pass smaller ones, including budgets of a fraction of a second, and the graph
@@ -532,29 +532,38 @@ A page on another site, open in the user's browser, must not be able to spend th
 - Rejected: CSRF tokens. There are no sessions or forms; the origin, host and content-type checks close the
   same hole with less code.
 
-### 19. voyage-code-3
+### 19. voyage-code-4
 
 `VoyageEmbedder` sits behind the existing `Embedder` protocol:
-- model id `voyage-code-3`;
-- 1,024 dimensions;
-- `input_type` `document` or `query`;
-- `truncation: false`, so an input that is too long fails instead of being cut.
+- model id `voyage-code-4`;
+- `input_type` `document` or `query`, for which Voyage prepends its own prompt;
+- `truncation: false`, so an input that is too long fails instead of being cut;
+- no `output_dimension`. Voyage's model table gives voyage-code-4 1,024 dimensions by default, but the
+  parameter's own list of models leaves it out. So the request sends none, and every returned vector must have
+  1,024 values, or the batch fails.
 
-It speaks HTTP through `urllib.request`, with a 30 s timeout and the model client's transient-failure retries (3
-attempts).
+It speaks HTTP through `urllib.request`, with a 30 s timeout and the model client's transient-failure retries: 3
+attempts, on 429, 5xx and network errors. Any other status fails at once. It follows no redirect, so the key
+goes to Voyage's endpoint only.
 
-**Token counts** come from the model's tokenizer on the Hugging Face Hub: `MongoDB/voyage-code-3`, where
-`voyageai/voyage-code-3` now redirects, pinned to revision `fc45be56eee91614eb32585585acf252197b53a1` and
-fetched like the local models. The image carries it, so switching embedders needs no download. The chunk cap
-stays at 1,024 tokens, so chunks match the local models' chunks as closely as the tokenizers allow.
+**Token counts** come from the model's tokenizer on the Hugging Face Hub: `MongoDB/voyage-code-4`, where
+`voyageai/voyage-code-4` redirects, pinned to revision `ac780b405e54ff8b3aff681270e0e03840fed2f3`. It is
+fetched like the local models' files, without an ONNX file. The image carries it, so switching embedders needs
+no download. The chunk cap stays at 1,024 tokens, so chunks match the local models' chunks as closely as the
+tokenizers allow. A count includes Voyage's document prompt.
 
-**Batches** stay under Voyage's per-request limits on inputs and tokens. The limits are read from Voyage's
-documentation when the embedder is built, and they are recorded in the code as parameters.
+**Batches** hold at most 1,000 inputs, Voyage's stated limit, and at most 100,000 tokens. Voyage's docs state
+no per-request token limit for voyage-code-4. The 100,000 is a parameter, under the lowest limit they state for
+any model, 120,000.
 
-**Without `VOYAGE_API_KEY`,** selecting `voyage-code-3` fails the ingest before the source is fetched, and fails
-search with 503. Each error names the variable.
+**Rate limits and price,** from Voyage's docs on 2026-11-26: 8 million tokens and 2,000 requests a minute at
+the basic tier, and $0.12 per million tokens after the first 200 million, which are free for every account.
 
-`make eval-retrieval` includes voyage-code-3 when the key is set, and otherwise says that it was skipped. ADR-0005
+**Without `VOYAGE_API_KEY`,** selecting `voyage-code-4` fails the ingest before the source is fetched, and fails
+search with 503. Each error names the variable. A failure from Voyage ends the ingest with its status as the
+reason.
+
+`make eval-retrieval` includes voyage-code-4 when the key is set, and otherwise says that it was skipped. ADR-0005
 records the measured comparison. The default embedder stays local and keyless.
 
 No migration is needed: `chunks.embedding` is an untyped `vector` column, and the index is one repository at a
@@ -563,11 +572,14 @@ time.
 - Rejected: the `voyageai` package. It pulls in an async HTTP stack and more, for one POST.
 - Rejected: `httpx2` directly. It reaches RepoLens only as a dependency of the Claude SDK, and the embedder
   should not lean on it.
+- Rejected: voyage-code-3, which the draft named. Found while building, 2026-11-26: Voyage's pricing page now
+  lists it among older models, with no free tokens, while voyage-code-4 gets 200 million. The maintainer chose
+  voyage-code-4.
 
 ## Risks / Trade-offs
 
-- [Answers send repository text to Anthropic, and voyage-code-3 sends every chunk to Voyage] → Both are opt-in by
-  key, the README says so, and keyless use sends nothing anywhere.
+- [Answers send repository text to Anthropic, and voyage-code-4 sends every chunk and every search query to
+  Voyage] → Both are opt-in by key, the README says so, and keyless use sends nothing anywhere.
 - [The SDK's tracing is in beta, so span names and attributes can change] → The SDK version is pinned, and a test
   asserts the attributes RepoLens relies on, so an upgrade that changes them fails CI.
 - [The model ignores the citation format, or cites lines it was not shown] → The validator, the single repair
@@ -581,7 +593,7 @@ time.
   be re-measured. A re-recording costs under $0.50, and the make target prints its estimate first.
 - [Cost figures come from list prices on one date] → The table is dated, every answer reports the date, and the
   UI labels the cost as an estimate.
-- [Voyage keys without a payment method get low rate limits] → The batching respects the limits, ingest reports
-  progress, and the key setup is put to the maintainer as a choice before the first run.
+- [Voyage's limits for an account without a payment method are not stated] → The batching respects the stated
+  limits, a 429 is retried, and a failure ends the ingest with its status. The first run measures the rest.
 - [The character-based token estimate is coarse] → It is used only to trim history and to project the next
   prompt. The bound that matters, `max_tokens`, is enforced by the API.

@@ -69,8 +69,9 @@ Without an API key, RepoLens still returns cited search results, so a fresh clon
   - Four live answers about the tiny-shop fixture are recorded once, then replayed in CI through the real SDK.
   - A replay fails when the request RepoLens builds no longer matches the recording, so a prompt or
     formatting change needs a re-recording.
-- **voyage-code-3:** a hosted embedder behind the existing seam. It is used when chosen and keyed, and
-  measured on the demo repository in the same results table.
+- **voyage-code-4:** a hosted embedder behind the existing seam. It is used when chosen and keyed, and
+  measured on the demo repository in the same results table. The draft named voyage-code-3; see the dated
+  note in tasks.md.
 - **ADR-0004:** the agent framework, with the condition that would switch it.
 
 ## Capabilities
@@ -88,10 +89,10 @@ Without an API key, RepoLens still returns cited search results, so a fresh clon
 - `web-ui`: adds the ingest screen, the streamed chat, citation chips, the search-only banner, the session cost
   and the rule against remote content.
 - `local-stack`: the keyless stack answers in search mode, other sites cannot drive it, and the image carries the
-  voyage-code-3 tokenizer. Compose already passes `.env.local` to the API when the file exists.
+  voyage-code-4 tokenizer. Compose already passes `.env.local` to the API when the file exists.
 - `quality-gates`: one module imports the Claude SDK, and replayed recordings fail when the request drifts.
-- `ingest`: adds voyage-code-3 as an opt-in hosted embedder.
-- `evals`: retrieval runs include voyage-code-3 when its key is set.
+- `ingest`: adds voyage-code-4 as an opt-in hosted embedder.
+- `evals`: retrieval runs include voyage-code-4 when its key is set.
 
 ## Out of Scope
 
@@ -135,12 +136,13 @@ Every number below is a design parameter, not a measurement.
     input);
   - Claude Haiku 5.5: $0.10 input and $0.50 output, for prompts up to 100,000 tokens. Its cache prices are
     checked against the pricing page when the table is written.
-- **voyage-code-3:** 1,024 dimensions, with inputs never truncated.
+- **voyage-code-4:** 1,024 dimensions, with inputs never truncated. At most 1,000 inputs and 100,000 tokens
+  per request; the token cap is a parameter, because Voyage's docs state none for this model.
 
 ## Impact
 
 - **Data leaving the machine:** answers send the question, the history and the repository text they read to
-  Anthropic, and voyage-code-3 sends every chunk to Voyage. Both happen only with their key set. Keyless use
+  Anthropic, and voyage-code-4 sends every chunk and every search query to Voyage. Both happen only with their key set. Keyless use
   sends nothing.
 - **API spend.** These are estimates from the parameters above, not measurements:
   - A typical agent answer costs about $0.05 to $0.15, and a single-shot answer about $0.03. The Notes in
@@ -150,21 +152,22 @@ Every number below is a design parameter, not a measurement.
     3, within the 90 s stop.
   - Recording the four replay answers costs under $0.50. Live checks while building stay under $2 in total.
     I stop and ask before any single run estimated above $2.
-  - voyage-code-3: a demo ingest sends a few hundred thousand tokens, a guess that the first run will measure.
-    Voyage's free allowance and the account's rate limit are checked when the key is created.
+  - voyage-code-4: a demo ingest sends a few hundred thousand tokens, a guess that the first run will measure.
+    Voyage's pricing page gives every account its first 200 million voyage-code-4 tokens free, and lists
+    $0.12 per million after that.
 - **Dependencies:**
   - `anthropic`: the official Claude SDK, the only client for Claude. It brings `httpx2`, its HTTP client, and
     `opentelemetry-api`, for its built-in tracing.
   - `langgraph`: the agent graph. It brings `langchain-core` and LangGraph's own checkpoint, prebuilt and SDK
     packages.
   - Web: `react-markdown`, to render Markdown without raw HTML, and `shiki`, to highlight cited lines.
-  - voyage-code-3 adds no package. It uses the standard library's HTTP client, and its tokenizer comes from
+  - voyage-code-4 adds no package. It uses the standard library's HTTP client, and its tokenizer comes from
     the Hugging Face Hub at a pinned revision.
-- **API image:** grows by the two Python packages and the voyage-code-3 tokenizer. The growth is measured when
+- **API image:** grows by the two Python packages and the voyage-code-4 tokenizer. The growth is measured when
   the image is built, and reported in the pull request.
 - **CI:**
   - No new job.
   - The replayed recordings run in the `api` job, with no network and no key.
   - The web job gains tests.
-- **Keys:** `ANTHROPIC_API_KEY` for answers and `VOYAGE_API_KEY` for voyage-code-3, kept in `.env.local`.
+- **Keys:** `ANTHROPIC_API_KEY` for answers and `VOYAGE_API_KEY` for voyage-code-4, kept in `.env.local`.
   I ask for each when the first live step needs it.
