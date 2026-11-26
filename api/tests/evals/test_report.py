@@ -57,7 +57,7 @@ README = (
 
 def report(tmp_path: Path, *extra: str) -> list[str]:
     """The report's arguments, with every file in `tmp_path`, and a README with both sections unless the test
-    wrote its own."""
+    wrote its own. Every test runs the report through here, so none can write the repository's README."""
     readme = tmp_path / "README.md"
     if not readme.exists():
         readme.write_text(README)
@@ -217,6 +217,8 @@ def test_stale_readme_section_fails(tmp_path: Path, capsys: pytest.CaptureFixtur
     error = capsys.readouterr().err
     assert str(readme) in error
     assert f"{name} section" in error
+    other = "answers" if name == "retrieval" else "retrieval"
+    assert f"{other} section" not in error  # the section that matches is not named
 
 
 BAD_MARKERS = {
