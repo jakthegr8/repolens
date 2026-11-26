@@ -13,13 +13,17 @@ import { highlight, languageOf, type Highlighted } from "@/lib/highlight";
 export function CitationChip({ citation }: { citation: Citation }) {
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState<Highlighted | null>(null);
+  const [failed, setFailed] = useState(false);
   const { path, start_line, end_line, lines, permalink } = citation;
   const label = start_line === end_line ? `${path}:${start_line}` : `${path}:${start_line}-${end_line}`;
   const language = languageOf(path);
 
   function toggle() {
     setOpen(!open);
-    if (!open && language && !highlighted) highlight(lines, language).then(setHighlighted);
+    if (!open && language && !highlighted && !failed) {
+      // A grammar or shiki itself failed to load: the lines stay plain, and the chip says so.
+      highlight(lines, language).then(setHighlighted, () => setFailed(true));
+    }
   }
 
   return (
@@ -54,6 +58,9 @@ export function CitationChip({ citation }: { citation: Citation }) {
               </code>
             </span>
           ))}
+          {failed && (
+            <span className="mt-2 block px-3 opacity-70">Highlighting could not load, so the lines are plain text.</span>
+          )}
           {permalink && <span className="mt-2 block break-all px-3 opacity-70">{permalink}</span>}
         </span>
       )}

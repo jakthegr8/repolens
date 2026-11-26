@@ -100,16 +100,46 @@ function apply(turn: Turn, { event, data }: ServerEvent): Turn {
     case "reset":
       return { ...turn, text: "" };
     case "answer":
-      return { ...turn, text: "", answer: data as Answer };
-    case "usage":
-      return { ...turn, usage: data as Usage };
-    case "error":
-      return { ...turn, text: "", error: data as RunError };
+      return isAnswer(data)
+        ? { ...turn, text: "", answer: data }
+        : { ...turn, text: "", error: { code: "client", message: UNREADABLE_ANSWER } };
+    case "usage": {
+      // A cost that is not a number is unknown, never zero.
+      const cost_usd = typeof data.cost_usd === "number" ? data.cost_usd : null;
+      return { ...turn, usage: { ...(data as Usage), cost_usd } };
+    }
+    case "error": {
+      const code = typeof data.code === "string" ? data.code : "internal";
+      const message = typeof data.message === "string" ? data.message : "The run failed.";
+      return { ...turn, text: "", error: { code, message } };
+    }
     case "done":
       return { ...turn, done: true };
     default:
       return turn;
   }
+}
+
+const UNREADABLE_ANSWER = "The answer did not match the event contract, so it is not shown.";
+
+// The fields the page reads from an answer. Anything else would break rendering, so the answer is refused.
+function isAnswer(data: Record<string, unknown>): data is Answer {
+  const { text, citations, dropped } = data;
+  return typeof text === "string" && Array.isArray(dropped) && Array.isArray(citations) && citations.every(isCitation);
+}
+
+function isCitation(value: unknown): value is Citation {
+  if (typeof value !== "object" || value === null) return false;
+  const { n, path, start_line, end_line, permalink, lines } = value as Record<string, unknown>;
+  return (
+    typeof n === "number" &&
+    typeof path === "string" &&
+    typeof start_line === "number" &&
+    typeof end_line === "number" &&
+    (permalink === null || typeof permalink === "string") &&
+    Array.isArray(lines) &&
+    lines.every((line) => typeof line === "string")
+  );
 }
 
 /** A run is in progress, so the chat takes no new question yet. */
