@@ -18,7 +18,7 @@
 Tasks 2.1 and 2.2 can run beside group 1. Task 2.3 starts once group 1 is merged, so that its report run writes
 the README sections too.
 
-- [ ] 2.1 Write the failing tests first: `api/tests/answering/test_prompts.py::test_not_found_rule_covers_absent_features`,
+- [x] 2.1 Write the failing tests first: `api/tests/answering/test_prompts.py::test_not_found_rule_covers_absent_features`,
   and tighten `test_recordings.py::test_recordings_replay` so the `unanswerable` run must end `not_found`, not
   `incomplete`. verify: the prompt test fails before 2.2, and the replay test still passes on M2's recording.
 - [ ] 2.2 Change the not-found rule in `api/src/repolens/answering/prompt_texts/answer_system.md` (design decision

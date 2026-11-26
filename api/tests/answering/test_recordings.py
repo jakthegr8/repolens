@@ -42,7 +42,7 @@ def test_recordings_replay(
     assert comparable(events) == [tuple(event) for event in comparable(recorded["events"])]
     answer = dict(events)["answer"]
     if scenario.name == "unanswerable":
-        assert answer["outcome"] in ("not_found", "incomplete")
+        assert answer["outcome"] == "not_found"
     else:
         assert answer["outcome"] == "answered"
         assert answer["citations"]
