@@ -18,6 +18,18 @@ type Report = { index: IndexReport | null; last_attempt: Attempt | null };
 
 const UNREACHABLE = "The web server could not be reached.";
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// The objects the panel reads from. Its text fields would show as they came, but a missing object would throw.
+function isReport(value: unknown): value is Report {
+  if (!isObject(value)) return false;
+  const { index, last_attempt } = value;
+  const indexOk =
+    index === null || (isObject(index) && isObject(index.skips_by_reason) && isObject(index.flags_by_kind));
+  return indexOk && (last_attempt === null || isObject(last_attempt));
+}
+
 const counts = (byName: Record<string, number>) =>
   Object.entries(byName)
     .map(([name, count]) => `${name} ${count}`)
@@ -55,14 +67,17 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
         if (!stopped) setMessage(text);
         return;
       }
-      let next: Report;
+      let next: unknown;
       try {
         next = await response.json();
       } catch {
-        if (!stopped) setMessage("The web server sent a report this page cannot read.");
-        return;
+        next = null; // not JSON, such as another server's page: reported below as unreadable
       }
       if (stopped) return;
+      if (!isReport(next)) {
+        setMessage("The web server sent a report this page cannot read.");
+        return;
+      }
       setReport(next);
       if (next.last_attempt?.status === "indexing") timer = setTimeout(load, pollMs);
     }
