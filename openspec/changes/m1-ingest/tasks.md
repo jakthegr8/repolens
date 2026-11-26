@@ -90,7 +90,7 @@ Each numbered group lands as one pull request.
 
 ## 9. Local stack (PR `build/ingest-stack`)
 
-- [ ] 9.1 Make these changes to the stack:
+- [x] 9.1 Make these changes to the stack:
   - bake git, gitleaks and the chosen model into the API image, with offline loader settings;
   - mount `/sources` read-only from `REPOLENS_SOURCES`.
 
@@ -257,3 +257,9 @@ Each numbered group lands as one pull request.
     ONNX float differences could flip a close rank; this PR's run shows whether they do.
   - Kept: the chunker version stays 2. The 1,024-token cap changes chunks only for nomic and jina, and no
     index or result made with them predates it.
+- 2026-11-26, group 9 built:
+  - The API image fetches the default model at its pinned revision, reads the model id from the settings'
+    default, and runs offline. git and gitleaks come from Debian and the pinned gitleaks image.
+  - Found by the compose smoke: the app user could not read the model cache's tree listing, so loading went
+    to the network and offline mode refused it. Fixed twice over, and tested (design 14).
+  - `make smoke` passes locally with every new check.

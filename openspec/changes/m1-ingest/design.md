@@ -329,6 +329,15 @@ into a fixed cache folder. The grammars arrive with the Python packages. At run 
 cache path there, plus `HF_HUB_OFFLINE=1`, so a missing file fails at once instead of downloading. CI caches
 the model folder between runs.
 
+Found while building (2026-11-26), by the compose smoke:
+- **Offline loading:** the Hugging Face cache keeps a tree listing beside each model, written as owner-only
+  by the build. The non-root app user could not read it, so loading fell back to listing the repository
+  online, and offline mode refused. The image now makes `/opt/models` readable to all, and in offline mode
+  `fetch` reads the cache alone, so the listing is never needed.
+- **What the smoke proves:** the mounted folder's planted token is skipped as a secret despite an in-tree
+  `.gitleaks.toml` and an inline allow; `/sources` cannot be written; and with `--network none` the image
+  loads its model and the four grammars, and runs gitleaks and git.
+
 ### 15. Decision records in this change
 
 ADR-0002 covers chunking, ADR-0003 covers storage and search, and ADR-0005 covers embeddings. ADR-0004 is
