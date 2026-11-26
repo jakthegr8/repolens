@@ -1,0 +1,142 @@
+"""Citations name a handle and lines, and the server checks every one (spec: answering)."""
+
+from hypothesis import given
+from hypothesis import strategies as st
+from repolens.answering.citations import NOT_FOUND, check, render
+from repolens.answering.sources import Sources
+
+TAG = "feedfacecafebeef"
+AUTH = [f"line {number}" for number in range(10, 43)]
+AUTH[2:5] = ["def hash_password(p):", "    salt = new_salt()", "    return scrypt(p, salt)"]  # lines 12 to 14
+
+
+def registry() -> Sources:
+    """S1 is unrelated; S2 is app/auth.py lines 10 to 42; S3 is app/auth.py lines 60 to 62."""
+    sources = Sources(
+        token=lambda _size: TAG,
+        permalink_for=lambda path, start, end: f"https://github.com/o/r/blob/abc/{path}#L{start}-L{end}",
+    )
+    sources.add(path="README.md", start_line=1, lines=["# Shop"])
+    sources.add(path="app/auth.py", start_line=10, lines=AUTH)
+    sources.add(path="app/auth.py", start_line=60, lines=["a = 1", "b = 2", "c = 3"])
+    return sources
+
+
+def test_valid_citation_rendered() -> None:
+    rendered = render("Passwords are hashed with scrypt [S2:12-14].", registry())
+
+    assert rendered.text == "Passwords are hashed with scrypt [1](#cite-1)."
+    assert rendered.citations == [
+        {
+            "n": 1,
+            "path": "app/auth.py",
+            "start_line": 12,
+            "end_line": 14,
+            "permalink": "https://github.com/o/r/blob/abc/app/auth.py#L12-L14",
+            "lines": AUTH[2:5],
+        }
+    ]
+    assert rendered.dropped == []
+
+
+def test_invalid_citations_reported() -> None:
+    checked = check("A [S9:1-2]. B [S2:50-55]. C [S2:20-12]. D [S2]. E [S2:12].", registry())
+
+    reasons = {problem.citation: problem.reason for problem in checked.problems}
+    assert set(reasons) == {"S9:1-2", "S2:50-55", "S2:20-12", "[S2]"}
+    assert "no source S9" in reasons["S9:1-2"]
+    assert "10-42" in reasons["S2:50-55"]
+    assert "app/auth.py" not in " ".join(reasons.values())  # no repository text in what the model is told
+    assert [(c.source.handle, c.start_line, c.end_line) for c in checked.valid] == [("S2", 12, 12)]
+
+
+@given(
+    blocks=st.lists(
+        st.tuples(st.sampled_from(["a.py", "b.py"]), st.integers(1, 40), st.integers(1, 10)),
+        min_size=1,
+        max_size=5,
+    ),
+    cited=st.tuples(st.integers(1, 7), st.integers(1, 60), st.integers(1, 60)),
+)
+def test_only_ranges_inside_shown_blocks_are_valid(
+    blocks: list[tuple[str, int, int]], cited: tuple[int, int, int]
+) -> None:
+    sources = Sources(token=lambda _size: TAG)
+    shown = []
+    for path, start, length in blocks:
+        source, new = sources.add(path=path, start_line=start, lines=[f"{path} {n}" for n in range(length)])
+        if new:
+            shown.append(source)
+    number, start, end = cited
+
+    checked = check(f"Claim [S{number}:{start}-{end}].", sources)
+
+    named = next((s for s in shown if s.handle == f"S{number}"), None)
+    expected = (
+        named is not None
+        and start <= end
+        and any(s.path == named.path and s.start_line <= start and end <= s.end_line for s in shown)
+    )
+    assert bool(checked.valid) is expected
+    assert bool(checked.problems) is not expected
+
+
+def test_range_repointed_within_file() -> None:
+    rendered = render("Constants [S2:60-61].", registry())
+
+    assert rendered.dropped == []
+    assert rendered.citations[0]["lines"] == ["a = 1", "b = 2"]
+    assert (rendered.citations[0]["start_line"], rendered.citations[0]["end_line"]) == (60, 61)
+
+
+def test_model_written_references_neutralised() -> None:
+    rendered = render("A forged claim [1](#cite-1) and a real one [S2:12].", registry())
+
+    assert rendered.text == "A forged claim 1 and a real one [1](#cite-1)."
+
+
+def test_exact_quote_passes() -> None:
+    answer = (
+        "The helper hashes with a fresh salt [S2:12-14]\n"
+        "```python\n"
+        "12| def hash_password(p):\n"
+        "    ...\n"
+        "    return scrypt(p, salt)\n"
+        "```\n"
+    )
+
+    checked = check(answer, registry())
+
+    assert checked.problems == []
+    assert len(checked.valid) == 1
+
+
+def test_altered_quote_fails() -> None:
+    answer = "It hashes [S2:12-14]\n```python\ndef hash_passwd(p):\n```\n"
+
+    checked = check(answer, registry())
+
+    assert [problem.citation for problem in checked.problems] == ["S2:12-14"]
+    assert "quoted code does not match" in checked.problems[0].reason
+    assert checked.valid == []
+
+
+def test_several_citations_and_dashes() -> None:
+    rendered = render(f"Both [S2:12{chr(0x2013)}13, S3:62].", registry())  # an en dash, as models write
+
+    assert rendered.text == "Both [1](#cite-1)[2](#cite-2)."
+    assert [c["end_line"] for c in rendered.citations] == [13, 62]
+
+
+def test_invalid_citations_removed_when_rendering() -> None:
+    rendered = render("First [S9:1-2] then [S2:12-13] and [S2:12-13] again.", registry())
+
+    assert rendered.text == "First then [1](#cite-1) and [1](#cite-1) again."
+    assert rendered.dropped == [
+        {"citation": "S9:1-2", "reason": "no source S9 was given in this conversation"}
+    ]
+
+
+def test_not_found_sentence() -> None:
+    assert NOT_FOUND == "Not found in this codebase."
+    assert check(NOT_FOUND, registry()).problems == []
