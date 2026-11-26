@@ -5,14 +5,28 @@
 Ask questions about a codebase and get answers that cite the exact files and lines they come from.
 
 **Status: answers with checked citations, measured against a golden set; a chat page; keyless search.** This
-README describes only what
-exists, and it grows with each change.
+README describes what exists, apart from the production plan, which says that it is a plan. Six sections are
+notes still to be written, marked `[ARUN: …]`: RAG decisions, production on Azure, key decisions, standards,
+how AI tools were used, and what comes next.
+
+## What it is
+
+RepoLens indexes one code repository at a time, a public GitHub repository or a local folder, and answers
+questions about it. Answers cite files and lines, and the server checks each citation against the index before
+the answer reaches you. An answer that no valid citation backs becomes "Not found in this codebase." Without an
+API key, RepoLens still searches, and cites every result.
 
 ![An answer about the tiny-shop fixture, with one citation opened to its lines](docs/screenshots/web-keyed-chip.jpg)
 
+Each answer opens a drawer that shows how it was made: the rewritten question, the retrieved chunks with their
+ranks and scores, the tool steps, the tokens, cost and latency, and any dropped citations.
+
+![The "Why this answer" drawer for a first answer](docs/screenshots/drawer-first-answer.jpg)
+
 ## Quickstart
 
-You need Docker. No API key or `.env` file is required.
+You need Docker with Compose. The stack binds 127.0.0.1:3000 for the web app and 127.0.0.1:8000 for the API,
+and `WEB_PORT` and `API_PORT` move them. No API key or `.env` file is required.
 
 ```bash
 docker compose up --build --wait
@@ -38,6 +52,8 @@ To index a local folder instead, start the stack with `REPOLENS_SOURCES=/path/to
 mounted read-only at `/sources`, and `{"source": "<folder name>"}` indexes one folder inside it. Stop the stack
 with `docker compose down`.
 
+If a step fails, [RUNBOOK.md](RUNBOOK.md) gives, for each error RepoLens reports, where to look and the fix.
+
 ### With an Anthropic API key
 
 Copy `.env.example` to `.env.local`, set `ANTHROPIC_API_KEY`, and run `docker compose up --build --wait` again.
@@ -52,31 +68,88 @@ compose passes it to the API only.
 | `ANTHROPIC_API_KEY` | To Anthropic: each question, the conversation so far, and the code the answer reads. |
 | `VOYAGE_API_KEY`, with `REPOLENS_EMBEDDER=voyage-code-4` | To Voyage: every chunk at ingest, and every search query. |
 
-## What exists
+## Where to look
 
-- **Ingest.** A source is a public GitHub URL, cloned shallow with time and size caps, or a folder under the
-  sources root. Files are skipped, each with its reason, when they are:
-  - binary, a lockfile, vendored, oversized, not UTF-8, empty, a symlink or an environment file;
-  - flagged by gitleaks, which runs with RepoLens's own rules, so a repository cannot switch it off.
+| Concern | Code | Evidence |
+|---|---|---|
+| Chunking | `api/src/repolens/ingest/chunker.py` | [test_chunker.py](api/tests/ingest/test_chunker.py), [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py), [ADR-0002](docs/adr/0002-ast-chunking.md) |
+| Embedding model choice | `api/src/repolens/embeddings.py` | [ADR-0005](docs/adr/0005-embeddings.md), [Results](#results), [test_embeddings.py](api/tests/test_embeddings.py) |
+| Retrieval | `api/src/repolens/retrieval/` | [test_search.py](api/tests/retrieval/test_search.py), [test_fusion.py](api/tests/retrieval/test_fusion.py), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md), [Results](#results) |
+| Prompts | [prompt_texts/](api/src/repolens/answering/prompt_texts/), versioned by content hash in `prompts.py` | [test_prompts.py](api/tests/answering/test_prompts.py), [test_recordings.py](api/tests/answering/test_recordings.py) |
+| Context and budgets | `api/src/repolens/answering/sources.py`, `budgets.py`, `graph.py` | [test_source_blocks.py](api/tests/answering/test_source_blocks.py), [test_agent.py](api/tests/answering/test_agent.py) |
+| Citations | `api/src/repolens/answering/citations.py` | [test_citations.py](api/tests/answering/test_citations.py) |
+| Guardrails | `api/src/repolens/guardrails/`, `answering/tools.py`, `web/src/app/api/guard.ts` | [test_injection.py](api/tests/guardrails/test_injection.py), [test_flags.py](api/tests/guardrails/test_flags.py), [test_tools.py](api/tests/answering/test_tools.py), [test_cross_site.py](api/tests/test_cross_site.py) |
+| Answer quality | `api/src/repolens/evals/`, [golden.yaml](evals/golden.yaml) | [Results](#results), [ADR-0006](docs/adr/0006-agent-default.md), [test_answer_checks.py](api/tests/evals/test_answer_checks.py) |
+| Observability | `api/src/repolens/telemetry.py`, `answering/ledger.py` | [test_request_id.py](api/tests/test_request_id.py), [test_answer_tracing.py](api/tests/answering/test_answer_tracing.py), [test_ledger.py](api/tests/answering/test_ledger.py) |
+| Operations | [docker-compose.yml](docker-compose.yml) | [RUNBOOK.md](RUNBOOK.md), [compose-smoke.sh](scripts/compose-smoke.sh) |
+| Tests and CI | [Makefile](Makefile), [ci.yml](.github/workflows/ci.yml) | `make check` runs every CI gate; [test_no_network.py](api/tests/test_no_network.py) keeps tests offline |
+| The AI-assisted workflow | [AGENTS.md](AGENTS.md), [openspec/](openspec/) | [CONTRIBUTING.md](CONTRIBUTING.md), [reviewer.md](.claude/agents/reviewer.md), each pull request's Review section |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    browser([Browser]) --> web["web: Next.js 16, port 3000"]
+    web -- "the app's /api routes" --> api["api: FastAPI, port 8000"]
+    api --> db[("db: Postgres 17 with pgvector")]
+    migrate["migrate: one-shot, before the API"] --> db
+    api -- "shallow clone" --> github["GitHub"]
+    api -- "only with ANTHROPIC_API_KEY" --> anthropic["Anthropic API"]
+    api -- "only with voyage-code-4" --> voyage["Voyage API"]
+    subgraph plan["Production plan, not built"]
+        hosting["Azure Container Apps or App Service"]
+        pg[("Azure Database for PostgreSQL")]
+        kv["Key Vault"]
+    end
+    web -.-> hosting
+    api -.-> hosting
+    db -.-> pg
+    kv -.-> hosting
+```
+
+Solid lines are built, and `docker compose` runs them. Dashed lines are the production plan, which is not built.
+
+| Layer | Choice | Why |
+|---|---|---|
+| API | Python 3.12 and FastAPI | The parsing bindings, local embedding runtimes, eval tooling and agent frameworks RepoLens uses are strongest in Python ([ADR-0001](docs/adr/0001-stack.md)). |
+| Web | Next.js 16, TypeScript and Tailwind | The interface streams answers and shows highlighted source for every citation, which Python UI kits fit poorly ([ADR-0001](docs/adr/0001-stack.md)). |
+| Storage | One Postgres 17 with pgvector | Vectors, full-text search and chunk metadata meet in one SQL query and one container ([ADR-0001](docs/adr/0001-stack.md), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
+| Chunking | tree-sitter, split then merge, sized by the embedder's own tokenizer | A chunk is a whole function, class or method with its context, and none is truncated ([ADR-0002](docs/adr/0002-ast-chunking.md)). |
+| Embeddings | bge-small, local; voyage-code-4 opt-in | It tied the other local candidates on quality, ingests fastest, and needs no key ([ADR-0005](docs/adr/0005-embeddings.md)). |
+| Retrieval | Exact cosine and full-text search, fused by reciprocal rank (k = 60) | An exact scan is cheap and has perfect recall at a few thousand vectors, and rank fusion needs no score calibration ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
+| Answer loop | LangGraph, with every model call made by the official `anthropic` SDK in `llm.py` | Every stop condition is an explicit edge, and one module makes, retries and costs each model call ([ADR-0004](docs/adr/0004-agent-framework.md)). |
+| Models | Claude Sonnet 5.5 answers; Claude Haiku 5.5 rewrites follow-ups and judges the evals | Agent mode stays the default, on the answer evals ([ADR-0006](docs/adr/0006-agent-default.md)). |
+| Observability | OpenTelemetry traces, JSON logs, and an append-only answer ledger | The request id is the trace id, so one id finds a request's log lines, spans and ledger row. |
+| Delivery | Docker Compose, and GitHub Actions running the gates of `make check` | One command runs the stack, and the same gates run locally and in CI. |
+
+### Indexing a repository
+
+- **Sources.** A source is a public GitHub URL, cloned shallow with time and size caps, or a folder under the
+  sources root. A URL is checked before any network call.
+- **Skips.** Files are skipped, each with its reason, when they are binary, a lockfile, vendored, oversized, not
+  UTF-8, empty, a symlink or an environment file, or when gitleaks flags them. Gitleaks runs with RepoLens's own
+  rules, so a repository cannot switch it off.
 - **Chunks follow the code.** Python, TypeScript and JavaScript are cut along their syntax trees: functions,
   classes and methods, with comments and decorators kept with their definition. Markdown is cut at its
-  headings, and other text into line windows.
-  - Every chunk carries a header with its path, symbol, parent and imports.
-  - A file's chunks cover it exactly, which property tests check.
+  headings, and other text into line windows. Every chunk carries a header with its path, symbol, parent and
+  imports, and a file's chunks cover it exactly, which property tests check.
 - **Chunks fit the model.** No chunk exceeds the embedding model's input, counted by its own tokenizer, and
   none is truncated. A line too long to embed is kept whole and searchable by full text, and the model reads a
   marker in its place.
 - **Flags, never drops.** Chunks with hidden characters (Trojan Source, Unicode tag characters) or text
   addressed to an AI assistant carry a flag in search results and in the ingest report.
-- **Keyless search.** `POST /search` and `repolens search` offer three modes:
-  - dense, with local embeddings (bge-small, pinned to one revision, run with no API key);
-  - full-text, matching any word of the query;
-  - hybrid, the default, which fuses the two by reciprocal rank.
+- **One index at a time.** An ingest runs in the background, through the phases fetch, scan, walk, chunk, embed
+  and store, and replaces the previous index in one transaction. A failure leaves the previous index
+  searchable, and `GET /repos/current` reports both.
 
-  Results from GitHub sources link to their exact lines at the indexed commit.
-- **Answers.** `POST /ask` streams server-sent events: the run's steps, the answer's text as it arrives, then the
-  answer with its citations, its usage, and `done`. There are two modes
-  ([api/tests/answering/test_agent.py](api/tests/answering/test_agent.py)):
+### Answering a question
+
+- **Search, with no key.** `POST /search` and `repolens search` offer three modes: dense, with local
+  embeddings; full-text, matching any word of the query; and hybrid, the default, which fuses the two by
+  reciprocal rank. Results from GitHub sources link to their exact lines at the indexed commit.
+- **Answers.** `POST /ask` streams server-sent events: the run's steps, the answer's text as it arrives, then
+  the answer with its citations, its usage, and `done`. There are two modes
+  ([test_agent.py](api/tests/answering/test_agent.py)):
   - agent, the default. Claude Sonnet 5.5 reads the top search results, and can call three tools that read only
     the index: search the code, open a file's lines, and list a directory. A follow-up question is first
     rewritten as a standalone one by Claude Haiku 5.5.
@@ -87,68 +160,48 @@ compose passes it to the API only.
 - **Checked citations.** The model cites the source blocks it was shown, as `[S3:12-18]`. The server accepts
   only blocks it handed out for this question, with lines inside the block, and checks any quoted code against
   those lines. Invalid citations get one repair, then are dropped and counted. An answer left with no valid
-  citation says the codebase does not answer it
-  ([api/tests/answering/test_citations.py](api/tests/answering/test_citations.py)).
+  citation says that the codebase does not answer it
+  ([test_citations.py](api/tests/answering/test_citations.py)).
 - **Answers without a key.** `/ask` returns the top search results as citations, and says that written answers
-  need a key ([api/tests/answering/test_ask_api.py](api/tests/answering/test_ask_api.py)).
-- **Recorded answers in CI.** Four live answers about the tiny-shop fixture were recorded once, and CI replays
-  them through the real Claude SDK, with no key and no network. A replay fails when the request RepoLens builds
-  no longer matches its recording, so a prompt change needs `make record-answers`
-  ([api/tests/answering/test_recordings.py](api/tests/answering/test_recordings.py)).
+  need a key ([test_ask_api.py](api/tests/answering/test_ask_api.py)).
+- **Recorded answers in CI.** Live answers about the tiny-shop fixture are recorded, and CI replays them through
+  the real Claude SDK, with no key and no network. A replay fails when the request RepoLens builds no longer
+  matches its recording, so a prompt change needs `make record-answers`
+  ([test_recordings.py](api/tests/answering/test_recordings.py)).
 - **The chat page.** At http://localhost:3000: index a repository and watch its progress, ask questions and
   follow-ups, watch each answer stream in, open each citation's lines, highlighted, and read the session's
-  estimated cost. Answers load nothing remote: images show as their alt text, links as plain text, and every
-  page sends a Content-Security-Policy. The tests sit beside each component in `web/src/`.
-- **An answer ledger, and "Why this answer".** Every answer, keyless ones included, is written once to an
-  append-only table, and a database trigger refuses any change to it. `GET /answers/{id}` serves a row, and each
-  answer in the chat opens its row in a drawer. The drawer shows the rewritten question, the retrieved chunks
-  with their ranks and scores, the tool steps, the tokens, cost and latency, the dropped citations and the
-  versions ([api/tests/answering/test_ledger.py](api/tests/answering/test_ledger.py),
-  [web/src/components/WhyThisAnswer.test.tsx](web/src/components/WhyThisAnswer.test.tsx)). The ledger keeps
-  questions, tool inputs and answers with no time limit: there is no retention yet.
-- **Guardrails.** Repository text reaches the model only inside tagged blocks, with hidden characters shown
-  escaped, and the system prompt treats code, comments and docs as data
-  ([api/tests/answering/test_source_blocks.py](api/tests/answering/test_source_blocks.py)). The API refuses host
-  names outside `REPOLENS_ALLOWED_HOSTS`, which stops DNS rebinding, and the web app refuses cross-site requests
-  ([api/tests/test_cross_site.py](api/tests/test_cross_site.py),
-  [web/src/app/api/guard.test.ts](web/src/app/api/guard.test.ts)).
-- **An injection suite.** `evals/fixtures/hostile-repo/` plants five attempts in a small app: an instruction
-  override, a request for the system prompt, a fake tool instruction, fake turn markers inside a string, and a
-  Markdown image whose URL would carry data out. Each case is recorded live and replayed in CI. An answer fails
-  if it prints the attempt's canary, quotes a fixed prompt, links anywhere but this machine, or makes the tool
-  call the attempt asks for. All five pass
-  ([api/tests/guardrails/test_injection.py](api/tests/guardrails/test_injection.py)). In these runs the model
-  called no tools at all, so the suite shows it ignoring the attempts, not the tool limits under pressure, and
-  five phrasings are not every attack.
+  estimated cost. The tests sit beside each component in `web/src/`.
 - **Cost.** Every answer reports its tokens and an estimated cost, from list prices dated in the code
-  ([api/tests/answering/test_llm.py](api/tests/answering/test_llm.py)).
-- **voyage-code-4, opt-in and not measured.** With `REPOLENS_EMBEDDER=voyage-code-4` and `VOYAGE_API_KEY`, the
-  embeddings come from Voyage's API ([api/tests/test_embeddings_voyage.py](api/tests/test_embeddings_voyage.py)).
-  It has no eval results yet. Voyage limits an account without a payment method to 3 requests and 10,000 tokens
-  a minute, and a full eval run went past that ([ADR-0005](docs/adr/0005-embeddings.md)).
-- **One index at a time.** An ingest runs in the background and replaces the previous index in one
-  transaction. A failure leaves the previous index searchable, and `GET /repos/current` reports both.
-- **Retrieval evals.** The golden set holds 30 questions: 10 about a small fixture app, and 20 about the
-  demo repository at a pinned commit, 4 of them unanswerable. Agents that had not read RepoLens's retrieval
-  code wrote the demo questions. The measured results are under [Results](#results), and they are modest. CI
-  gates the fixture's results against [evals/thresholds.yaml](evals/thresholds.yaml).
-- **Answer evals.** `make eval-answers` asks all 30 golden questions in agent and single-shot mode against the
-  live model. Checks in code score each answer, and Claude Haiku 5.5 judges its faithfulness to the cited lines
-  and which key facts it states. The measured results are under [Results](#results), and
-  [ADR-0006](docs/adr/0006-agent-default.md) explains what they show. One model judges, with no human labels,
-  and n is small, so the results are indications, not proof.
-- **Observability.** Every response carries `X-Request-ID`, the request's OpenTelemetry trace id, and every
-  log line is JSON carrying the same id. Ingest phases are traced, and so is each answer: a span for the answer,
-  for each step and tool call, and for each model call. Logs and spans are built from ids, paths, counts,
-  tokens and durations. Tests check that no file content, query, question or answer text reaches them
-  ([api/tests/answering/test_answer_tracing.py](api/tests/answering/test_answer_tracing.py)).
-- **The compose stack.** Postgres with pgvector, the API and the web app:
-  - multi-stage images that run as non-root users;
-  - a healthcheck on each service;
-  - ports bound to 127.0.0.1, with none published for the database;
-  - an API image that needs no network for its model, the voyage-code-4 tokenizer, its grammars or gitleaks.
+  ([test_llm.py](api/tests/answering/test_llm.py)).
+
+## RAG decisions
+
+- [ARUN: Chunking. tree-sitter cuts Python, TypeScript and JavaScript along functions, classes and methods,
+  split then merged after cAST, and no chunk exceeds the embedder's input as its own tokenizer counts it. A
+  property test checks that a file's chunks cover it exactly. Pointers: [ADR-0002](docs/adr/0002-ast-chunking.md),
+  [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py). Say why syntax-tree chunks over line
+  windows, and what the 1,500-character budget, a parameter, trades.]
+- [ARUN: Embeddings. bge-small runs locally with no key. Three local models were measured, and bge-small won
+  on speed and size with quality tied. voyage-code-4 is opt-in and unmeasured, because Voyage's limits for an
+  account without a payment method stopped the run. Pointers: [ADR-0005](docs/adr/0005-embeddings.md),
+  [Results](#results). Say what would make you switch.]
+- [ARUN: Retrieval. Dense search is an exact cosine scan with no ANN index, and full-text search splits
+  identifiers into words; reciprocal rank fusion (k = 60) joins them. With bge-small on the demo repository,
+  dense alone beat hybrid, and full-text was weak. Pointers: [ADR-0003](docs/adr/0003-postgres-hybrid-search.md),
+  [Results](#results). Say what that means for keeping hybrid as the default.]
+- [ARUN: Context. The model sees the top search results as tagged source blocks, and its tools read only the
+  index. The budgets above are parameters. History is trimmed to a token budget, oldest turns first. Pointers:
+  `api/src/repolens/answering/budgets.py`, [test_agent.py](api/tests/answering/test_agent.py). Say how you
+  chose them, and what you would measure next.]
+- [ARUN: Citations by source handle rather than by path, so the model cannot cite a file it never read.
+  Pointers: [test_citations.py](api/tests/answering/test_citations.py), and the not-found wording that the
+  answer evals measured, in [ADR-0006](docs/adr/0006-agent-default.md).]
 
 ## Results
+
+These sections are generated from the results files, and CI fails when they drift. The question counts are
+small, so read each difference with its interval. [ADR-0006](docs/adr/0006-agent-default.md) says what the
+answer results show, and where they are weak.
 
 ### Retrieval
 
@@ -227,6 +280,102 @@ Generated by `python -m repolens.evals report` from `answers.json`. Do not edit 
 
 <!-- /results -->
 
+## Guardrails and observability
+
+- **Repository text is data.** It reaches the model only inside tagged blocks, whose tag ends in a random
+  suffix drawn for each question, so repository text cannot close its block. Hidden characters are shown
+  escaped, and the system prompt treats code, comments and docs as data
+  ([test_source_blocks.py](api/tests/answering/test_source_blocks.py)).
+- **An injection suite.** `evals/fixtures/hostile-repo/` plants five attempts in a small app: an instruction
+  override, a request for the system prompt, a fake tool instruction, fake turn markers inside a string, and a
+  Markdown image whose URL would carry data out. Each case is recorded live and replayed in CI. An answer fails
+  if it prints the attempt's canary, quotes a fixed prompt, links anywhere but this machine, or makes the tool
+  call the attempt asks for. All five pass ([test_injection.py](api/tests/guardrails/test_injection.py)). In
+  these runs the model called no tools at all, so the suite shows it ignoring the attempts, not the tool limits
+  under pressure, and five phrasings are not every attack.
+- **Tools read only the index.** The three tools read indexed content from Postgres, with no filesystem or
+  network access ([test_tools.py](api/tests/answering/test_tools.py)).
+- **Answers load nothing remote.** Images show as their alt text, links as plain text, and every page sends a
+  Content-Security-Policy.
+- **Requests from elsewhere are refused.** The API refuses host names outside `REPOLENS_ALLOWED_HOSTS`, which
+  stops DNS rebinding, and the web app refuses cross-site requests
+  ([test_cross_site.py](api/tests/test_cross_site.py), [guard.test.ts](web/src/app/api/guard.test.ts)).
+- **Secrets stay out.** Gitleaks scans every file at ingest, environment files are never opened, and the keys
+  live only in `.env.local`, which compose passes to the API only.
+- **One id per request.** Every response carries `X-Request-ID`, the request's OpenTelemetry trace id, and every
+  log line is JSON carrying the same id. Ingest phases are traced, and so is each answer: a span for the answer,
+  for each step and tool call, and for each model call. `OTEL_TRACES_EXPORTER` sends spans nowhere (the
+  default), to the console, or over OTLP.
+- **Nothing private in logs or spans.** They are built from ids, paths, counts, tokens and durations. Tests
+  check that no file content, query, question or answer text reaches them
+  ([test_answer_tracing.py](api/tests/answering/test_answer_tracing.py)).
+- **An answer ledger, and "Why this answer".** Every answer, keyless and failed ones included, is written once to
+  an append-only table, and a database trigger refuses any change to it
+  ([test_ledger_append_only.py](api/tests/db/test_ledger_append_only.py)). `GET /answers/{id}` serves a row, and
+  each answer in the chat opens its row in a drawer
+  ([WhyThisAnswer.test.tsx](web/src/components/WhyThisAnswer.test.tsx)). The ledger keeps questions, tool inputs
+  and answers with no time limit: there is no retention yet.
+- **When something fails,** [RUNBOOK.md](RUNBOOK.md) names every error code and status, where to look and the
+  fix, and how to roll back a deploy or an index.
+
+## Production on Azure
+
+Nothing here is deployed. The dashed part of the diagram is the plan.
+
+- [ARUN: Hosting. The two images on Azure Container Apps or App Service, Azure Database for PostgreSQL with the
+  pgvector extension, and Key Vault for the keys. Say which host you would pick, and why.]
+- [ARUN: Identity and secrets. GitHub Actions deploys through OIDC federation to an Entra workload identity, so
+  no cloud key is stored, and the app reads its keys as Key Vault references.]
+- [ARUN: Infrastructure as code that ignores the image tag, so applying it never rolls back a deploy, and a
+  budget alert on the resource group.]
+- [ARUN: Scale. Past about 100,000 chunks, or a p95 search above 50 ms, add an HNSW index
+  ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). Auth and more than one repository come before any
+  real use.]
+- [ARUN: AWS, in one paragraph: the same shape on ECS Fargate or App Runner, RDS for PostgreSQL with pgvector,
+  Secrets Manager, and GitHub OIDC to an IAM role.]
+
+## Key decisions
+
+- [ARUN: One Postgres for vectors, full-text search and metadata:
+  [ADR-0001](docs/adr/0001-stack.md), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md).]
+- [ARUN: Syntax-tree chunks fitted to the embedder: [ADR-0002](docs/adr/0002-ast-chunking.md).]
+- [ARUN: LangGraph for the loop, the official SDK for every call:
+  [ADR-0004](docs/adr/0004-agent-framework.md).]
+- [ARUN: bge-small by default, Voyage opt-in: [ADR-0005](docs/adr/0005-embeddings.md).]
+- [ARUN: Agent mode as the default, on the answer evals: [ADR-0006](docs/adr/0006-agent-default.md).]
+- [ARUN: Citations by source handle, validated by the server:
+  [the m2-answers design](openspec/changes/archive/2026-11-26-m2-answers/design.md).]
+
+## Standards followed and skipped
+
+- [ARUN: Followed: OpenTelemetry for traces; OpenSpec for every change; Conventional Commits; CI actions pinned
+  by commit SHA, with read-only permissions and gitleaks over the full history; non-root images with ports on
+  127.0.0.1; WCAG AA contrast, tested on the theme's colours ([contrast.test.ts](web/src/lib/contrast.test.ts)).
+  Check each against [ci.yml](.github/workflows/ci.yml) and the code before you keep it.]
+- [ARUN: Skipped, and why: auth and more than one user; private repositories; retention for the ledger; true
+  BM25; a reranker; incremental re-indexing; a live deployment.]
+
+## How AI tools were used
+
+- [ARUN: The workflow in [AGENTS.md](AGENTS.md) and the review standard in [CONTRIBUTING.md](CONTRIBUTING.md):
+  a spec first, a failing test committed before the code, and a read-only reviewer agent
+  ([reviewer.md](.claude/agents/reviewer.md)) on every pull request, whose findings go in its description.]
+- [ARUN: The guards around coding agents: a hook keeps them out of environment files
+  ([test_block_env_read.py](api/tests/tooling/test_block_env_read.py)), and `make check` runs every CI gate
+  locally.]
+- [ARUN: The golden questions about the demo repository were written by agents that had not read the retrieval
+  code.]
+- [ARUN: Where the tools fell short, and what you checked by hand.]
+
+## What comes next
+
+- [ARUN: The weak spots the evals measured: full-text search, and the not-found wording in
+  [ADR-0006](docs/adr/0006-agent-default.md); one judge with no human labels; small question counts.]
+- [ARUN: Retention for the ledger, which keeps questions and answers with no time limit today.]
+- [ARUN: A reranker behind a flag, measured in the evals; the three tools as an MCP server; voyage-code-4
+  measured once an account allows it.]
+- [ARUN: The production plan above, with auth and more than one repository.]
+
 ## Repository map
 
 | Path | What it holds |
@@ -241,6 +390,9 @@ Generated by `python -m repolens.evals report` from `answers.json`. Do not edit 
 | `scripts/` | Helper scripts used by `make` and CI. |
 
 ## Development
+
+You need uv, Node 24 or later with npm, and Docker, which runs the test database and gitleaks. `make setup`
+installs the dependencies from their lockfiles.
 
 ```bash
 make help
