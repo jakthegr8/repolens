@@ -12,7 +12,15 @@ from pathlib import Path
 
 import pytest
 
-from repolens.embeddings import MODELS, Embedder, FastEmbedEmbedder, ModelMissing, load_embedder, main
+from repolens.embeddings import (
+    MODELS,
+    Embedder,
+    FastEmbedEmbedder,
+    ModelMissing,
+    load_embedder,
+    main,
+    token_batches,
+)
 from repolens.ingest.chunker import TokenCounter
 
 TEST_MODEL = "BAAI/bge-small-en-v1.5"
@@ -100,6 +108,28 @@ def test_document_prefix_is_read_and_counted(bge: FastEmbedEmbedder) -> None:
     assert prefixed.count_tokens(text) == bge.count_tokens(f"search_document: {text}")
     assert close(prefixed.embed_documents([text])[0], bge.embed_documents([f"search_document: {text}"])[0])
     assert not close(prefixed.embed_documents([text])[0], bge.embed_documents([text])[0])
+
+
+def test_batches_fit_the_token_budget() -> None:
+    lengths = [600, 10, 2000, 600, 300]
+
+    batches = token_batches(lengths, budget=1200)
+
+    # Sorted by length, so each batch pads to its own last document. A document over the budget goes alone.
+    assert batches == [[1, 4], [0, 3], [2]]
+    assert all(len(batch) * lengths[batch[-1]] <= 1200 for batch in batches if len(batch) > 1)
+
+
+def test_input_is_capped_for_long_context_models(
+    bge: FastEmbedEmbedder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Measured on 2026-11-26: one 830-token document in a fastembed batch of 32 took nomic to a 5 GB peak,
+    # and one of 4,718 tokens was killed, because the whole batch pads to its longest document.
+    monkeypatch.setattr("repolens.embeddings.MAX_INPUT_TOKENS", 100)
+
+    capped = FastEmbedEmbedder(TEST_MODEL, MODELS[TEST_MODEL], bge.folder)
+
+    assert capped.max_tokens == 100
 
 
 def test_prefixes_follow_the_model_cards() -> None:
