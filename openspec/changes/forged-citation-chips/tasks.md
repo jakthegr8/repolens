@@ -39,6 +39,10 @@ One group, one pull request.
   failing test first: a destination on the next line of a block quote got past the server (design decision 2,
   found while building). A check against the page's parser, made by hand, then found one more spelling, a tab
   inside a percent-escape, fixed the same way.
+- 2026-11-27, third review by the reviewer agent, of the last fix: no blockers, and four notes with nothing to
+  fix. It ran the new tests against the code before that fix, where three of them fail, and made its own check
+  with the parser, which it reports as 5,040 inputs, 1,032 of them links to a reference before the pass and
+  none after.
 - 2026-11-27, no model was called for this change, live or recorded. Checked without the database: the web
   gates, the API lint and types, the citation tests, and the other API tests that need neither the database nor
   gitleaks. The agent, replay and injection tests ingest a fixture with the gitleaks binary, which this checkout
