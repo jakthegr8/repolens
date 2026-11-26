@@ -28,6 +28,13 @@ type LedgerRow = {
 };
 
 const UNREADABLE = "The web server sent an answer record this page cannot read.";
+const TOO_SLOW = "The answer record took too long to load.";
+
+// How long the drawer waits for the row. A parameter, not a measurement.
+const LOAD_TIMEOUT_MS = 10_000;
+
+// An AbortSignal.timeout() rejection, told by its name so that it holds for any realm's DOMException.
+const timedOut = (error: unknown) => (error as { name?: unknown } | null | undefined)?.name === "TimeoutError";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -225,10 +232,11 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
     setError(null);
     let response: Response;
     try {
-      response = await fetch(`/api/answers/${answerId}`, { cache: "no-store" });
-    } catch {
-      // fetch rejects only when no response came back at all; the drawer shows that instead.
-      setError("The web server could not be reached.");
+      const signal = AbortSignal.timeout(LOAD_TIMEOUT_MS);
+      response = await fetch(`/api/answers/${answerId}`, { cache: "no-store", signal });
+    } catch (error) {
+      // fetch rejects when no response came back at all, or none within the limit; the drawer shows which.
+      setError(timedOut(error) ? TOO_SLOW : "The web server could not be reached.");
       setLoading(false);
       return;
     }
@@ -238,13 +246,16 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
       return;
     }
     let body: unknown;
+    let late = false;
     try {
       body = await response.json();
-    } catch {
-      body = null; // not JSON, such as another server's page: reported below as unreadable
+    } catch (error) {
+      // Not JSON, such as another server's page, or a body that stalled past the limit: reported below.
+      body = null;
+      late = timedOut(error);
     }
     if (isLedgerRow(body)) setRow(body);
-    else setError(UNREADABLE);
+    else setError(late ? TOO_SLOW : UNREADABLE);
     setLoading(false);
   }
 
@@ -259,7 +270,7 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={drawer}
+        aria-controls={open ? drawer : undefined}
         onClick={toggle}
         className={
           open

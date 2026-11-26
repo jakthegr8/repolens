@@ -17,9 +17,7 @@ const colours = palette(
 /** Every .tsx file under src/components and src/app, tests left out, keyed by its path under src/. */
 function components(): Record<string, string> {
   const src = fileURLToPath(new URL("../", import.meta.url));
-  const paths = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
-    (path) => /^(components|app)\//.test(path) && path.endsWith(".tsx") && !path.endsWith(".test.tsx"),
-  );
+  const paths = componentPaths(readdirSync(src, { recursive: true, encoding: "utf8" }));
   return Object.fromEntries(paths.map((path) => [path, readFileSync(src + path, "utf8")]));
 }
 
