@@ -215,7 +215,14 @@
   - Cost was $0.0188 against $0.0163 per answer, and latency was the same.
 - 2026-11-26, found in the answer evals: the refusal measure counts wording. On the unanswerable demo
   questions, the agent's three `answered` outcomes (refresh tokens, login rate limiting, email confirmation)
-  each say in the ledger that the feature is absent, with citations. None of them opens with the exact
+  each say that the feature is absent, with citations, as read in the run's local ledger, which is not committed. None of them opens with the exact
   `NOT_FOUND` sentence, which is what sets `not_found`. Single-shot's one miss, on email confirmation, reads the
   same. ADR-0006 and the README report this. A prompt that insists on the sentence would need recording again,
   so it is left for the next change.
+- 2026-11-26, review of group 6 by the reviewer agent: no blockers, and every number recomputes from
+  `answers.json`. Fixed:
+  - The README gives the expected-file gain's interval, which includes zero, and calls the refusal gap one that
+    favours single-shot.
+  - The ledger reading is labelled as an observation from a store that is not committed.
+  - An inferred attribution of single-shot's cache writes was dropped.
+  - The cost difference is 13.5%, not "about 13%".
