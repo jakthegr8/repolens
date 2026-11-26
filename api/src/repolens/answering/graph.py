@@ -611,7 +611,7 @@ async def answer(
                 span.set_attribute("repolens.outcome", run.outcome)
             yield ("usage", usage)
         # A run cancelled by its client never gets here, so it writes no row.
-        yield ("recorded", {"answer_id": await ledger.record(run.conn, _row(run, usage))})
+        yield ("recorded", {"answer_id": await ledger.record(run.conn, lambda: _row(run, usage))})
 
 
 def _row(run: Run, usage: dict[str, Any] | None) -> dict[str, Any]:
@@ -720,31 +720,33 @@ async def search_answer(
             SearchRequest(q=question[:1000], mode="hybrid", k=budgets.prefetch_k),
             repo_id=repository.id,
         )
-    except EmbeddingFailed as error:  # the embedding model's API
+        rows = await chunks_by_id(conn, repository.id, [hit.chunk_id for hit in results.hits])
+        hits = {hit.chunk_id: hit for hit in results.hits}
+        sources = Sources(permalink_for=repository.permalink, line_chars=budgets.line_chars)
+        citations, retrieved = [], []
+        for number, chunk in enumerate(rows, start=1):
+            source, _ = sources.add(
+                path=chunk.path, start_line=chunk.start_line, lines=file_lines(chunk.text), flags=chunk.flags
+            )
+            retrieved.append(_retrieved(source, hits[chunk.chunk_id]))
+            citations.append(
+                {
+                    "n": number,
+                    "path": chunk.path,
+                    "start_line": source.start_line,
+                    "end_line": source.end_line,
+                    "permalink": repository.permalink(chunk.path, source.start_line, source.end_line),
+                    "lines": list(source.lines),
+                }
+            )
+    # Every failure still ends with an error event and a ledger row, as `answer()`'s do.
+    except Exception as error:
+        code = "upstream" if isinstance(error, EmbeddingFailed) else "internal"
         log.warning("answer failed", extra={"fields": {"error": type(error).__name__}})
-        yield ("error", {"code": "upstream", "message": _FAILURES["upstream"]})
-        yield ("recorded", {"answer_id": await ledger.record(conn, {**row, "error": "upstream"})})
+        yield ("error", {"code": code, "message": _FAILURES.get(code, "the answer failed")})
+        yield ("recorded", {"answer_id": await ledger.record(conn, lambda: {**row, "error": code})})
         return
-    rows = await chunks_by_id(conn, repository.id, [hit.chunk_id for hit in results.hits])
-    hits = {hit.chunk_id: hit for hit in results.hits}
     yield ("step", {"kind": "retrieve", "hits": len(rows)})
-    sources = Sources(permalink_for=repository.permalink, line_chars=budgets.line_chars)
-    citations, retrieved = [], []
-    for number, chunk in enumerate(rows, start=1):
-        source, _ = sources.add(
-            path=chunk.path, start_line=chunk.start_line, lines=file_lines(chunk.text), flags=chunk.flags
-        )
-        retrieved.append(_retrieved(source, hits[chunk.chunk_id]))
-        citations.append(
-            {
-                "n": number,
-                "path": chunk.path,
-                "start_line": source.start_line,
-                "end_line": source.end_line,
-                "permalink": repository.permalink(chunk.path, source.start_line, source.end_line),
-                "lines": list(source.lines),
-            }
-        )
     references = " ".join(f"[{number}](#cite-{number})" for number in range(1, len(citations) + 1))
     final: dict[str, Any] = {
         "mode": "search",
@@ -778,4 +780,4 @@ async def search_answer(
         "retrieved": retrieved,
         "usage": usage,
     }
-    yield ("recorded", {"answer_id": await ledger.record(conn, finished)})
+    yield ("recorded", {"answer_id": await ledger.record(conn, lambda: finished)})

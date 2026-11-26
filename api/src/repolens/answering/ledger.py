@@ -6,6 +6,7 @@ ends and a later cancellation cannot roll it back. A failed write is logged and 
 
 import contextlib
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -70,9 +71,10 @@ class Record(BaseModel):
     usage: dict[str, Any] | None
 
 
-async def record(conn: AsyncConnection, row: dict[str, Any]) -> int | None:
-    """Write and commit one row, returning its id, or None when the write failed."""
+async def record(conn: AsyncConnection, build: Callable[[], dict[str, Any]]) -> int | None:
+    """Build, write and commit one row, returning its id, or None when any of that failed."""
     try:
+        row = build()
         if conn.info.transaction_status == TransactionStatus.INERROR:
             await conn.rollback()  # an earlier failed query left the transaction unusable
         values = [
@@ -81,7 +83,9 @@ async def record(conn: AsyncConnection, row: dict[str, Any]) -> int | None:
         cursor = await conn.execute(INSERT, values)
         found = await cursor.fetchone()
         await conn.commit()
-    except psycopg.Error as error:
+    # The answer was already sent, and a failed record must never break its stream. Cancellation is a
+    # BaseException, so it still passes.
+    except Exception as error:
         log.warning("answer not recorded", extra={"fields": {"error": type(error).__name__}})
         with contextlib.suppress(psycopg.Error):  # the connection is gone, and the pool replaces it
             await conn.rollback()
