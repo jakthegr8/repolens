@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ANSWER_EVENTS, eventStream } from "@/lib/events.fixture";
+import { ANSWER_EVENTS, eventStream, sse } from "@/lib/events.fixture";
 
 import { Chat } from "./Chat";
 
@@ -27,5 +27,22 @@ describe("Chat", () => {
     expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled();
     expect(screen.getByLabelText("Question")).toHaveValue("");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("prints steps it cannot read as text", async () => {
+    const steps = [
+      sse("step", { kind: "rewrite", question: { text: "q" } }),
+      sse("step", { kind: "tool", name: ["open_file"], input: "app/auth.py", ok: 1, handles: null }),
+      sse("step", { kind: 42 }),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream([...steps, ...ANSWER_EVENTS])));
+    render(<Chat answers="enabled" />);
+
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "How are passwords hashed?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(screen.getByText("Rewrote the question as: [object Object]")).toBeInTheDocument();
+    expect(screen.getByText('open_file "app/auth.py"')).toBeInTheDocument();
   });
 });
