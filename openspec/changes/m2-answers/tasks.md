@@ -1,0 +1,123 @@
+# Tasks: m2-answers
+
+Each numbered group lands as one pull request. A group starts on a branch stacked on the previous group's
+branch while that pull request's CI and review run, and is rebased onto `main` once the previous one merges.
+Group 3 is built in a parallel session, in a separate clone, from the event contract in design.md.
+
+## 1. Answer core (PR `feat/answer-core`)
+
+- [ ] 1.1 Write ADR-0004 (the agent framework): LangGraph with the SDK inside its nodes, the alternatives, and
+  what would switch it to Microsoft Agent Framework. verify: the ADR lists the options, the choice, the reasons
+  and what would change it.
+- [ ] 1.2 Write the failing tests first:
+  - `api/tests/answering/model_stub.py`: the stub transport and the scripted-stream builder;
+  - `api/tests/answering/test_llm.py`: the retry table, `retry-after`, the spend limit, the rejected key, the
+    overload mid-stream with its `reset`, usage summed over attempts, the price table, the longest prefix and
+    the unknown model;
+  - `api/tests/tooling/test_banned_imports.py`.
+
+  verify: they fail before 1.3.
+- [ ] 1.3 Add `anthropic`, pinned, and write `repolens/llm.py`, the settings for the key and the two models, and
+  the ruff TID251 rule. Check the price table against the pricing page on the day it is written. verify: the
+  1.2 tests pass, and `make api-lint` passes.
+- [ ] 1.4 Write the failing tests first:
+  - `test_prompts.py`: both versions;
+  - `test_sources.py`: tags, collisions, escaping and handles;
+  - `test_citations.py`: the grammar, validity with its Hypothesis property, re-pointing, quoted code and
+    rendering.
+
+  verify: they fail before 1.5.
+- [ ] 1.5 Write the prompt files and the prompt version, the source registry and its blocks, and the citation
+  parser, validator and renderer. verify: the 1.4 tests pass.
+- [ ] 1.6 Write the failing tests first in `test_tools.py`:
+  - clamped ranges;
+  - unknown paths, and paths outside the repository, with file opens watched;
+  - invalid input;
+  - the result cap;
+  - skipped files;
+  - the repository id pinned for the question.
+
+  verify: they fail before 1.7.
+- [ ] 1.7 Write the three tools and the dispatcher. verify: the 1.6 tests pass, and `make check` passes.
+
+## 2. Agent, API and recordings (PR `feat/answer-agent`)
+
+- [ ] 2.1 Write the failing tests first in `test_agent.py`:
+  - every budget, and the final pass;
+  - excess tool calls, and the tool turn cut off at `max_tokens`;
+  - the refusal;
+  - the repair and the drop, and "not found";
+  - the rewrite and its fallback;
+  - trimmed, fenced history;
+  - single-shot mode.
+
+  verify: they fail before 2.2.
+- [ ] 2.2 Add `langgraph`, pinned, and build the graph, its budgets and the graph version. verify: the 2.1 tests
+  pass.
+- [ ] 2.3 Write the failing tests first:
+  - `test_ask_api.py`: the event order, invalid requests, no index, an upstream failure, a disconnect, keyless
+    answers, and ignored SDK credentials;
+  - the new cases in `test_health.py`;
+  - `test_answer_tracing.py`: the spans, no content, and the content mode pinned in code.
+
+  verify: they fail before 2.4.
+- [ ] 2.4 Write `POST /ask`, the keyless answer, the health field and the tracing. verify: the 2.3 tests pass,
+  and `make check` passes.
+- [ ] 2.5 Ask the maintainer for `ANTHROPIC_API_KEY`, with the cost estimate. Then:
+  - add `make record-answers`, which prints its estimate before any call;
+  - record the four runs;
+  - write `test_recordings.py`: the replay, and drift.
+
+  verify: the replay passes with no network and no key, the drift test fails on a changed prompt, and the
+  Notes give the measured tokens and cost, checked live.
+- [ ] 2.6 Run the API with the key against tiny-shop and the demo repository. Ask questions in both modes, and
+  ask follow-ups. verify: the Notes record what was asked and what came back, checked live.
+
+## 3. Web chat (PR `feat/web-chat`, built in a parallel session)
+
+- [ ] 3.1 Write the failing tests first, on event text taken from the contract in design.md: `sse.test.ts`,
+  `chat.test.ts`, `Answer.test.tsx`, `CitationChip.test.tsx`, `IngestPanel.test.tsx`,
+  `SearchModeBanner.test.tsx`, `CostFooter.test.tsx` and `security.test.ts`. verify: they fail before 3.2.
+- [ ] 3.2 Add `react-markdown` and `shiki`. Build:
+  - the proxy routes;
+  - the ingest panel and the chat;
+  - the chips;
+  - the banner and the cost footer;
+  - the security headers.
+
+  verify: `make web-lint web-types web-test` passes.
+- [ ] 3.3 Once group 2 is merged, rebase, run the stack, and check it in a browser without a key and then with
+  one: ingest tiny-shop, ask a question, open a chip, read the cost. verify: screenshots in the pull request,
+  and a dated note, checked live.
+
+## 4. voyage-code-3, stack and README (PR `feat/answer-stack`)
+
+- [ ] 4.1 Write the failing tests first: `api/tests/test_embeddings_voyage.py` (the request shape, no key, the
+  failures) and `api/tests/evals/test_full_run.py::test_hosted_embedder_skipped_without_key`. verify: they fail
+  before 4.2.
+- [ ] 4.2 Put the Voyage key setup to the maintainer as a choice, with its rate limits and free allowance. Then
+  build `VoyageEmbedder`, pin its tokenizer, and add both to the image and to the full run. verify: the 4.1
+  tests pass.
+- [ ] 4.3 Run `make eval-retrieval` with the key, commit the results, and update ADR-0005 with the measured
+  comparison. verify: `make eval-report` passes, and the Notes give the numbers, checked live.
+- [ ] 4.4 Once group 3 is merged, give the API `.env.local` in compose when the file exists, and extend the
+  smoke test:
+  - `answers` reports "no_key";
+  - a keyless `/ask` streams to `done`;
+  - the home page sends the Content-Security-Policy;
+  - the voyage-code-3 tokenizer loads offline.
+
+  verify: `make smoke` passes locally and in CI.
+- [ ] 4.5 Update the README (what exists, and the quickstart with and without a key), `.env.example`, and the
+  commands table in AGENTS.md. verify: every new claim points at a test, a recording or a results file.
+
+## Workflow follow-up
+
+- Archive this change once every group is merged and the milestone review is done.
+
+## Notes
+
+- 2026-11-26, drafted. The maintainer chose the delivery before implementation:
+  - four groups instead of nine, one pull request each;
+  - each group starts on a stacked branch while the previous pull request's CI and review run;
+  - the web chat is built in a parallel session, in a separate clone, from the event contract.
