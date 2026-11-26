@@ -200,6 +200,15 @@ def test_sdk_credential_discovery_not_used(
     assert stub.requests == []
 
 
+def test_concurrent_asks_are_capped(make_api: MakeApi, indexed: Settings, fake_embedder: Embedder) -> None:
+    api = make_api(keyed(indexed), embedder=fake_embedder, claude_factory=factory(ModelStub()), ask_slots=0)
+
+    response = api.post("/ask", json=QUESTION)
+
+    assert response.status_code == 429
+    assert "already being answered" in response.json()["detail"]
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
