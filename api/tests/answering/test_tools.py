@@ -140,6 +140,13 @@ def test_tool_timeout_and_exception_become_errors(
     assert any("RuntimeError" in str(getattr(record, "fields", "")) for record in caplog.records)
 
 
+def test_embedding_failure_is_a_tool_error(index: Index, unreachable_embedder: Embedder) -> None:
+    result = run(replace(index, embedder=unreachable_embedder), "search_code", {"query": "password hashing"})
+
+    assert result.is_error
+    assert result.content == "the tool failed"  # the model can go on without this search
+
+
 def test_tool_result_capped(index: Index) -> None:
     result = run(index, "open_file", {"path": "big.py", "start_line": 1, "end_line": 300})
 
