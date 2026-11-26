@@ -45,6 +45,9 @@ export const PAIRS: Pair[] = [
   { text: "dark:text-lens-400", on: "dark:bg-sage-950", where: "the Index button's arrow chip" },
   { text: "dark:text-rose-300", on: "dark:bg-sage-900", where: "errors on cards" },
   { text: "dark:text-amber-300", on: "dark:bg-sage-900", where: "an ingest already running" },
+  // The thread: white turn cards and composer, sage-900 in the dark theme.
+  { text: "text-lens-800", on: "bg-white", where: "a turn's running line" },
+  { text: "dark:text-lens-300", on: "dark:bg-sage-900", where: "a turn's running line" },
   // The light theme. The page is bg-white.
   { text: "text-zinc-900", on: "bg-white", where: "page text" },
   { text: "text-zinc-600", on: "bg-white", where: "muted text, the drawer's table headings" },
