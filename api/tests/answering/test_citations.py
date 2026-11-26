@@ -100,8 +100,8 @@ def test_model_written_references_neutralised() -> None:
     assert titled.text.startswith("Forged 1 and [2][r] here [1](#cite-1).")
 
 
-# Destinations that hold no literal `#cite-`, and still reach that anchor once Markdown, and then a browser, has
-# decoded them.
+# Destinations that hold no literal `#cite-`, and still reach that anchor once Markdown, and then a browser,
+# has decoded them.
 ENCODED_LINKS = [
     "[1](#cite&#45;1)",  # a character reference
     "[1](#cite\\-1)",  # a backslash escape

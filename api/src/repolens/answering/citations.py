@@ -9,9 +9,11 @@ model.
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import unquote
 
 from repolens.answering.prompts import fill
 from repolens.answering.sources import Source, Sources
@@ -26,6 +28,11 @@ _LOOSE = re.compile(r"\[\s*(S\d{1,6})\b[^\]\n]{0,60}\]")  # handle-like brackets
 # References the model wrote itself: inline links to #cite-, with a title or none, and reference definitions.
 _FORGED_LINK = re.compile(r"\[([^\]\n]*)\]\(\s*<?#cite-[^)\n]*\)")
 _FORGED_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*<?#cite-[^\n]*(?:\n|$)", re.MULTILINE)
+# Where a link's destination can start: after `](`, in an inline link or an image, or after a definition's
+# `]:`. Spaces, at most one line break and an opening `<` may come first. The destination then runs to the
+# closing `>`, or, with no `<`, to the next white space.
+_DESTINATION = re.compile(r"\](\(|:)([ \t]*\n?[ \t]*)(?:<([^>\n]*)|(\S*))")
+_ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")  # a backslash before ASCII punctuation, which Markdown removes
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})")  # any indent: models indent fences inside list items
 _LINE_NUMBER = re.compile(r"^\s*\d+\s*\|\s?")
 _ELLIPSIS = re.compile(r"^(?:#|//)?\s*(?:\.\.\.|" + chr(0x2026) + r")\s*$")
@@ -174,12 +181,32 @@ def repair_message(problems: list[Problem]) -> str:
     return fill("repair", errors=errors)
 
 
+def _spells_reference(destination: str) -> bool:
+    """Whether a link destination holds `#cite-` once it is decoded. Markdown removes backslash escapes and
+    character references from a destination, and a browser then drops tabs and line breaks and decodes
+    percent-escapes. Decoding more than a given client does is safe: it only breaks one more link."""
+    decoded = unquote(html.unescape(_ESCAPED.sub(r"\1", destination)))
+    return "#cite-" in re.sub(r"[\t\n\r]", "", decoded)
+
+
+def _break_spelled_references(text: str) -> str:
+    """Escapes the bracket of each link, image or definition whose destination spells a reference some other
+    way than literally, so that it is no longer a link, whatever the shape of its label."""
+
+    def broken(match: re.Match[str]) -> str:
+        opener, gap, angled, bare = match.groups()
+        if not _spells_reference(bare if angled is None else angled):
+            return match.group(0)
+        return f"]\\{opener}{gap}" + (bare if angled is None else f"<{angled}")
+
+    return _DESTINATION.sub(broken, text)
+
+
 def render(text: str, sources: Sources) -> Rendered:
     """The answer with each valid citation as a numbered reference and every invalid one removed."""
     text = _FORGED_LINK.sub(lambda match: match.group(1), text)
-    text = _FORGED_DEFINITION.sub("", text).replace(
-        "#cite-", "#cite "
-    )  # no model text can point at a reference
+    text = _FORGED_DEFINITION.sub("", text).replace("#cite-", "#cite ")
+    text = _break_spelled_references(text)  # no model text can point at a reference, however it spells one
     items = _items(text, sources)
     numbers: dict[tuple[str, int, int], int] = {}
     citations: list[dict[str, Any]] = []
