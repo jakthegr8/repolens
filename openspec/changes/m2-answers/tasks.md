@@ -44,7 +44,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
 ## 2. Agent, API and recordings (PR `feat/answer-agent`)
 
-- [ ] 2.1 Write the failing tests first in `test_agent.py`:
+- [x] 2.1 Write the failing tests first in `test_agent.py`:
   - every budget, the final pass, and `incomplete` after a budget stop;
   - excess tool calls, and the tool turn cut off at `max_tokens`;
   - the refusal;
@@ -55,9 +55,9 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - single-shot mode.
 
   verify: they fail before 2.2.
-- [ ] 2.2 Add `langgraph`, pinned, and build the graph, its budgets and the graph version, with LangSmith tracing
+- [x] 2.2 Add `langgraph`, pinned, and build the graph, its budgets and the graph version, with LangSmith tracing
   off. verify: the 2.1 tests pass.
-- [ ] 2.3 Write the failing tests first:
+- [x] 2.3 Write the failing tests first:
   - `test_ask_api.py`: the event order, invalid requests, no index, embedder errors, an upstream failure, a
     disconnect under uvicorn, keyless answers, and ignored SDK credentials;
   - `api/tests/test_cross_site.py`: the host check, and JSON bodies without a JSON content type;
@@ -65,9 +65,9 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - `test_answer_tracing.py`: the spans, no content, the content mode pinned in code, and LangSmith off.
 
   verify: they fail before 2.4.
-- [ ] 2.4 Write `POST /ask` and the model-client factory that `create_app` takes, the keyless answer, the health
+- [x] 2.4 Write `POST /ask` and the model-client factory that `create_app` takes, the keyless answer, the health
   field, the allowed-hosts check and the tracing. verify: the 2.3 tests pass, and `make check` passes.
-- [ ] 2.5 Ask the maintainer for `ANTHROPIC_API_KEY`, with the cost estimate. Then:
+- [x] 2.5 Ask the maintainer for `ANTHROPIC_API_KEY`, with the cost estimate. Then:
   - add `make record-answers`, which prints its estimate before any call;
   - record the four runs, with the chunk ids each search returned;
   - write `test_recordings.py`: the replay, and drift.
@@ -171,3 +171,26 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
     Lines now split on "\n" only, and U+2028 and U+2029 are shown escaped.
   - The quoted-code rule, forged references and malformed labels (design decision 6, found while building).
   - The pin test now replaces the index for real, and the caps are tested for every tool.
+- 2026-11-26, group 2 built: the graph, `POST /ask`, the keyless answer, the health field, the host check and
+  the tracing, checked with a fake or recorded model. Found while building:
+  - A server need not report a client that left until the stream next sends, and the model can stream nothing
+    for many seconds. `/ask` therefore watches for the disconnect itself and cancels the run. The test runs the
+    app under uvicorn, where a real connection closes.
+  - The host check refuses TestClient's default host, `testserver`, so the shared test clients use
+    `http://localhost`.
+  - The test suite now clears `ANTHROPIC_API_KEY` and the other key and tracing variables before every test, so a
+    developer's own environment cannot turn a keyless test into a live call.
+  - The recorder passes the key as `RECORD_ANTHROPIC_API_KEY`, because the suite clears the usual name.
+- 2026-11-26, task 2.5 checked live: `make record-answers` recorded the four runs in 18 s, for $0.0611 in all at
+  the list prices of 2026-11-26. The live API accepted every request shape: automatic caching, effort, thinking
+  off for Claude Haiku 5.5, `tool_choice`, and thinking blocks sent back. Measured, per run:
+
+  | Run | Outcome | Model calls | Cost | Time |
+  |---|---|---|---|---|
+  | agent | answered | 1 | $0.0172 | 3.6 s |
+  | follow-up | answered | 3 (one rewrite) | $0.0152 | 7.0 s |
+  | single-shot | answered | 1 | $0.0146 | 3.8 s |
+  | unanswerable | not found | 3 | $0.0141 | 2.8 s |
+
+  A weak spot to measure in the next change: a run that ends in one call writes its whole prompt to the cache,
+  4,000 to 5,400 tokens here, and no later call reads it, so it pays the write premium for nothing.
