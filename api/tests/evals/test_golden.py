@@ -99,6 +99,20 @@ def test_golden_hash_ignores_untargeted_fixtures(tmp_path: Path) -> None:
     assert golden_hash(GOLDEN, fixtures) == before
 
 
+def test_golden_hash_reads_targets_as_paths(tmp_path: Path) -> None:
+    # "./tiny-shop" and "tiny-shop/" name the same fixture, so its files stay in the hash.
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES / "tiny-shop", fixtures / "tiny-shop")
+    plain, dotted = golden_file(tmp_path, case()), tmp_path / "dotted.yaml"
+    dotted.write_text(f"cases:\n{case(target='./tiny-shop')}")
+    before = golden_hash(dotted, fixtures)
+
+    (fixtures / "tiny-shop" / "app" / "db.py").write_text("# changed\n")
+
+    assert golden_hash(dotted, fixtures) != before
+    assert golden_hash(plain, fixtures) != golden_hash(dotted, fixtures)  # the two files differ in text
+
+
 def test_demo_set_size() -> None:
     demo = [case for case in load_golden(GOLDEN, FIXTURES) if case.target == DEMO]
 
