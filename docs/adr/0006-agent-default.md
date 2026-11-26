@@ -52,8 +52,8 @@ The change had a bar, set before the run in design decision 1 of `m4-release`:
 - both modes still answer all 24 answerable ones.
 
 Agent mode met both halves, with 6 of 6 and 24 of 24. Single-shot missed the second: it answered 22 of the 24,
-where the first run answered all 24. By that bar the change did not work, and a second attempt waits for the
-maintainer's call.
+where the first run answered all 24. By that bar the change did not work. The maintainer kept it as measured,
+without a second attempt.
 
 ## Decision
 

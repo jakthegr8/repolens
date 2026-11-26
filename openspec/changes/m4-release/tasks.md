@@ -92,7 +92,8 @@ still gets its test first.
   and 6 in this one, and single-shot 5, then 6.
 - **Answered,** on the 24 answerable questions: agent mode 24, then 24, and single-shot 24, then 22.
 - **The bar of design decision 1 was missed.** Agent mode met both halves, but single-shot answered 22 of the 24.
-  The numbers go in as measured, ADR-0006 says so, and a second attempt waits for the maintainer.
+  The numbers go in as measured, and ADR-0006 says so. The maintainer kept the change as measured, without a
+  second attempt.
 - An observation from the run's local ledger, which is not committed: both single-shot refusals say that the
   code that implements the feature was not among their sources, then cite the related lines.
 - M4's spend so far: $0.1167 for the recordings and $1.0923 for this run, $1.2090 in all.
