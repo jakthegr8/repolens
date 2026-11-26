@@ -138,3 +138,6 @@
   hybrid hit@5 0.69 and MRR@10 0.44, dense 0.75 and 0.50, full-text 0.44 and 0.30. The other models are in
   `retrieval.md`, and ADR-0005's amendment weighs them. voyage-code-4 was tried with the key, answered 429, and
   was left out, as decision 19 now says. Voyage counted 2,618 tokens of tiny-shop text before the refusal.
+- 2026-11-26, review of group 1 by the reviewer agent: no blockers. Fixed: the thresholds' comment still said the
+  hash covered every fixture. Also, a target written as `./tiny-shop` passed validation but dropped its fixture
+  from the hash; targets are now read as paths, with a failing test first.
