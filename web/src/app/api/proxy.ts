@@ -2,7 +2,7 @@ import { guard } from "./guard";
 
 /**
  * Sends a guarded request on to the API, and passes the API's response back unchanged: its status, its content
- * type and cache control, and its body streamed as it arrives.
+ * type, cache control and request id, and its body streamed as it arrives.
  */
 export async function proxy(request: Request, path: string): Promise<Response> {
   const refused = guard(request);
@@ -27,7 +27,7 @@ export async function proxy(request: Request, path: string): Promise<Response> {
     return Response.json({ detail: "the API could not be reached" }, { status: 502 });
   }
   const headers = new Headers();
-  for (const name of ["content-type", "cache-control"]) {
+  for (const name of ["content-type", "cache-control", "x-request-id"]) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);
   }
