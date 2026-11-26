@@ -1,5 +1,7 @@
 // The contrast test's list of text colour pairs, and the code that checks them against the installed Tailwind
 // palette (m3-quality's design.md, decision 10). Only the test imports this module.
+// The pairs compare flat colours. Text over the page's background pattern was measured in the browser instead
+// (web-redesign's tasks.md, the Notes of task 1.11).
 
 /**
  * A text colour class as a component writes it, and the background it sits on. A background with `dark:` is in

@@ -26,7 +26,8 @@ as done, running or waiting, and the disabled Index button SHALL say "Indexing".
 
 While an answer streams, the disabled Ask button SHALL say "Answering", and the turn SHALL show the steps so far
 and a running line, then the text so far followed by a cursor, or placeholder lines before any text has arrived.
-None of these SHALL show once the turn has ended.
+None of the running line, the cursor or the placeholder lines SHALL show once the turn has ended, and the
+button SHALL say "Ask" again.
 
 #### Scenario: An answer before its first text
 
@@ -72,8 +73,9 @@ neither once the row has arrived or the load has failed.
 ### Requirement: Motion follows the reader's setting
 
 Every animation class in the components SHALL take effect only when the reader allows motion, through Tailwind's
-`motion-safe:` variant. A number that counts up SHALL count from zero to its value once, and SHALL show its value
-at once when the reader asks for reduced motion or the browser cannot animate.
+`motion-safe:` variant. A number that counts up SHALL count once from zero to its first value, and once from the
+number shown to each later value. It SHALL show its value at once when the reader asks for reduced motion or the
+browser cannot animate, and the server SHALL render the value itself.
 
 #### Scenario: Every animation is guarded
 
@@ -95,6 +97,19 @@ at once when the reader asks for reduced motion or the browser cannot animate.
 - **THEN** it shows 0, then values in between, then 806, and stops there
 - **AND** `web/src/lib/useCountUp.test.tsx` ("counts up to the value") proves it
 
+#### Scenario: A changed value counts on
+
+- **GIVEN** a count-up that shows 806
+- **WHEN** its value becomes 1000
+- **THEN** it counts on from 806, not from zero, and stops at 1000
+- **AND** `web/src/lib/useCountUp.test.tsx` ("counts on from the number shown when the value changes") proves it
+
+#### Scenario: The server render
+
+- **WHEN** the server renders a count-up on 806
+- **THEN** the markup holds 806, never a zero
+- **AND** `web/src/lib/useCountUp.server.test.tsx` ("renders the value, never a zero") proves it
+
 #### Scenario: No motion (negative)
 
 - **GIVEN** a reader who asks for reduced motion, or a browser without `matchMedia` or `requestAnimationFrame`
@@ -104,16 +119,23 @@ at once when the reader asks for reduced motion or the browser cannot animate.
 
 ### Requirement: The thread lists its sources
 
-Beside the thread, the page SHALL list the citations of the session's answers by file: each file once, its line
-ranges in order and without repeats, and the number of citations in all. With no citation, it SHALL show nothing.
+Beside the thread, the page SHALL list the citations of the session's answers by file: each file once, in the order
+it was first cited; its line ranges as plain text, in line order and without repeats; and the number of citations
+in all, repeats included. With no citation, it SHALL show nothing.
 
 #### Scenario: Two answers cite one file
 
-- **GIVEN** two answers that both cite `app/auth.py`, one of them twice
+- **GIVEN** two answers that cite `app/auth.py` four times between them, one range twice, and `app/db.py` once
 - **WHEN** the list shows them
-- **THEN** `app/auth.py` appears once, with its ranges in line order and none repeated, and the count includes every
-  citation
+- **THEN** `app/auth.py` comes first and once, with its ranges in line order and none repeated, and the count is 5
 - **AND** `web/src/components/Sources.test.tsx` ("groups citations by file") proves it
+
+#### Scenario: The page lists them
+
+- **GIVEN** an answer that cites `app/auth.py:18-24`
+- **WHEN** the chat shows it
+- **THEN** the list "Sources in this thread" holds `app/auth.py` with `18-24`, and says "1 checked"
+- **AND** `web/src/components/Chat.test.tsx` ("asks a question and shows the streamed answer") proves it
 
 #### Scenario: No citations (negative)
 
@@ -168,6 +190,13 @@ answers otherwise. In every case the page SHALL render.
 - **THEN** the header shows the logo, hidden from assistive technology, the heading "RepoLens" and
   "Claude answers on"
 - **AND** `web/src/app/page.test.tsx` ("shows the header with the logo") proves it
+
+#### Scenario: No key (negative)
+
+- **GIVEN** `/health` reports that no Anthropic key is set
+- **WHEN** the home page renders
+- **THEN** it shows the search-only banner, and the header does not say "Claude answers on"
+- **AND** `web/src/app/page.test.tsx` ("shows the search-only banner when the API has no key") proves it
 
 #### Scenario: Database down behind the API (negative)
 
@@ -242,7 +271,7 @@ not in that list, or a class or modifier it cannot resolve, SHALL fail it.
 #### Scenario: The app's own tokens resolve
 
 - **WHEN** the test reads the global stylesheet's theme
-- **THEN** each of the app's colour tokens resolves to its value, such as `lens-700` to `#00706b`
+- **THEN** the tokens resolve to their values, such as `lens-700` to `#00706b`
 - **AND** `web/src/lib/contrast.test.ts` ("reads the app's own tokens") proves it
 
 #### Scenario: A low-contrast pair (negative)
