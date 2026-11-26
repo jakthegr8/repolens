@@ -1,5 +1,12 @@
-"""Loads and validates the golden set: questions, the files their answers must cite, and key facts."""
+"""Loads and validates the golden set: questions, the files their answers must cite, and key facts.
 
+A case targets a fixture under `evals/fixtures/`, or a GitHub repository pinned to a commit,
+`github:<owner>/<repo>@<sha>`, so results never drift with a default branch.
+"""
+
+import hashlib
+import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
@@ -8,6 +15,22 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 class GoldenSetError(ValueError):
     """The golden set cannot be trusted; the message names the offending case."""
+
+
+GITHUB_TARGET = re.compile(r"github:(?P<owner>[A-Za-z0-9-]+)/(?P<name>[A-Za-z0-9._-]+)@(?P<sha>[0-9a-f]{40})")
+
+
+@dataclass(frozen=True)
+class GithubTarget:
+    owner: str
+    name: str
+    sha: str
+
+
+def github_target(target: str) -> GithubTarget | None:
+    """The pinned repository a target names, or None for a fixture target."""
+    match = GITHUB_TARGET.fullmatch(target)
+    return GithubTarget(match["owner"], match["name"], match["sha"]) if match else None
 
 
 class GoldenCase(BaseModel):
@@ -37,6 +60,13 @@ def _parse(raw: object, index: int) -> GoldenCase:
 
 
 def _check_files(case: GoldenCase, fixtures_root: Path) -> None:
+    if case.target.startswith("github:"):
+        if github_target(case.target) is None:
+            raise GoldenSetError(
+                f"case {case.id}: a GitHub target must be pinned to a full commit SHA, as"
+                " github:<owner>/<repo>@<40 hex characters>, so results do not drift with the default branch"
+            )
+        return  # the full run checks these files at the pinned commit
     fixture = (fixtures_root / case.target).resolve()
     if not fixture.is_dir():
         raise GoldenSetError(f"case {case.id}: unknown target {case.target!r} (no {fixture})")
@@ -61,3 +91,11 @@ def load_golden(golden_path: Path, fixtures_root: Path) -> list[GoldenCase]:
         seen.add(case.id)
         _check_files(case, fixtures_root)
     return cases
+
+
+def golden_hash(golden_path: Path, fixtures_root: Path) -> str:
+    """A SHA-256 over the golden set and every fixture file, which thresholds and results record."""
+    digest = hashlib.sha256(golden_path.read_bytes())
+    for path in sorted(item for item in fixtures_root.rglob("*") if item.is_file()):
+        digest.update(b"\0" + path.relative_to(fixtures_root).as_posix().encode() + b"\0" + path.read_bytes())
+    return digest.hexdigest()
