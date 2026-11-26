@@ -116,6 +116,8 @@ def test_judge_request_shape() -> None:
         Reply(text="I would give it a 4."),
         judgment(**{**VALID, "faithfulness": 7}),
         judgment(**{**VALID, "facts": [{"index": 0, "present": True}]}),  # a key fact left out
+        judgment(**{**VALID, "facts": [{"index": 0, "present": True}, {"index": 0, "present": False}]}),
+        judgment(**{**VALID, "faithfulness": "4"}),  # a number sent as text
     ],
 )
 def test_unusable_judgment_is_missing(reply: Reply) -> None:

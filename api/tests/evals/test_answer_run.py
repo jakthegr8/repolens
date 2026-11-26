@@ -125,6 +125,63 @@ def test_run_stops_on_unknown_cost(tmp_path: Path) -> None:
         )
 
     assert not out.exists()
+    assert [row["case"] for row in json.loads(partial.read_text())["rows"]] == ["auth-where"]
+
+
+@pytest.mark.parametrize("failing", ["ask", "judge"])
+def test_a_failed_call_keeps_finished_answers(tmp_path: Path, failing: str) -> None:
+    out, partial = tmp_path / "answers.json", tmp_path / "answers.partial.json"
+    calls: list[str] = []
+
+    def ask(case: GoldenCase, mode: str) -> list[tuple[str, dict[str, Any]]]:
+        calls.append("ask")
+        if failing == "ask" and len(calls) == 3:
+            raise ConnectionError("the network went away")
+        return events(case)
+
+    def judging(case: GoldenCase, answer: dict[str, Any]) -> tuple[Judgment | None, float | None]:
+        if failing == "judge":
+            raise ConnectionError("the network went away")
+        return judge(case, answer)
+
+    with pytest.raises(EvalError, match="ConnectionError"):
+        run_answers(
+            CASES,
+            index=lambda _target: None,
+            ask=ask,
+            judge=judging,
+            header=HEADER,
+            out=out,
+            partial=partial,
+            max_usd=2.0,
+        )
+
+    kept = json.loads(partial.read_text())["rows"]
+    if failing == "ask":
+        assert len(kept) == 2  # the two answers paid for before the failure
+    else:
+        assert [(row["case"], row["judgment_missing"]) for row in kept] == [("auth-where", True)]
+    assert not out.exists()
+
+
+def test_the_last_case_may_pass_the_cap(tmp_path: Path) -> None:
+    out, partial = tmp_path / "answers.json", tmp_path / "answers.partial.json"
+    only = {"tiny-shop": [ANSWERABLE]}
+
+    results = run_answers(
+        only,
+        index=lambda _target: None,
+        ask=lambda case, mode: events(case, cost=0.6),
+        judge=judge,
+        header=HEADER,
+        out=out,
+        partial=partial,
+        max_usd=1.0,
+    )
+
+    assert results["complete"] is True  # nothing was left to ask, so the finished run is kept
+    assert results["spend_usd"] == pytest.approx(1.202)
+    assert out.exists()
 
 
 def test_results_written(tmp_path: Path) -> None:
