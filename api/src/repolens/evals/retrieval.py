@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ValidationError, model_validator
 
 from repolens.config import Settings
-from repolens.embeddings import MODELS, Embedder, EmbeddingFailed, VoyageEmbedder, load_embedder
+from repolens.embeddings import MODELS, Embedder, EmbeddingFailed, ModelMissing, VoyageEmbedder, load_embedder
 from repolens.evals.golden import GithubTarget, GoldenCase, github_target, golden_hash, load_golden
 from repolens.evals.metrics import Score, mean, score
 from repolens.ingest import pipeline
@@ -175,9 +175,10 @@ def full_run(
             if hosted and settings.voyage_api_key is None:
                 print(f"{embedder_id} skipped: VOYAGE_API_KEY is not set")
                 continue
-            embedder = load_embedder(embedder_id, api_key=settings.voyage_api_key)
+            embedder: Embedder | None = None
             rows = []
             try:
+                embedder = load_embedder(embedder_id, api_key=settings.voyage_api_key)
                 for target, cases in by_target.items():
                     measured = measure(
                         settings, embedder, folders[target], cases, scanner or GitleaksScanner()
@@ -202,9 +203,11 @@ def full_run(
                                 },
                             }
                         )
-            # A hosted model can fail for reasons outside the code, such as its account's rate limit. A local
-            # model's failure still stops the run.
-            except (EmbeddingFailed, EvalError) as failed:
+            # A hosted model can fail for reasons outside the code, such as its account's rate limit: its
+            # tokenizer may be missing, a request refused, or an ingest ended by a refusal, which the ingest
+            # records and measure() raises as an EvalError. Errors about the golden set or the targets come
+            # before this loop. A local model's failure still stops the run.
+            except (ModelMissing, EmbeddingFailed, EvalError) as failed:
                 if not hosted:
                     raise
                 print(f"{embedder_id} failed, so it has no results: {failed}")
@@ -217,6 +220,8 @@ def full_run(
             runs.extend(rows)
             measured_ids.append(embedder_id)
 
+    if not measured_ids:
+        raise EvalError("no embedding model was measured, so no results were written")
     results = {
         "golden_hash": golden_hash(golden, fixtures),
         "chunker_version": CHUNKER_VERSION,
