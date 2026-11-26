@@ -43,6 +43,17 @@ One group, one pull request.
   fix. It ran the new tests against the code before that fix, where three of them fail, and made its own check
   with the parser, which it reports as 5,040 inputs, 1,032 of them links to a reference before the pass and
   none after.
+- 2026-11-27, rebased onto `main` after `web-coverage` merged there, so `make web-test` now also fails below
+  its coverage floors. `git range-diff` shows each of the ten commits as unchanged. The page's fix has
+  branches for a link with no node, no position or no offset, and no test reached them.
+  `web/src/components/Answer.position.test.tsx` now does. It was added after the third review as a guard on
+  that fail-safe, not as a failing-first test: it passes against the fix as it was. Checked once by hand that
+  it can fail: with the fallback changed to the whole answer text, it reports five chips where it expects one.
+  With it, `make web-test` passes 106 tests in 22 files and covers 99.36% of statements, 96% of branches and
+  every function and line, `Answer.tsx` in full.
+- 2026-11-27, fourth review by the reviewer agent, of that test and of the rebase: no blockers, one should-fix
+  and five notes. Fixed: the design and the test's comment said the parser gives every link a position, which
+  the tests show only for the links they render. Both now say what the parser's types allow.
 - 2026-11-27, no model was called for this change, live or recorded. Checked without the database: the web
   gates, the API lint and types, the citation tests, and the other API tests that need neither the database nor
   gitleaks. The agent, replay and injection tests ingest a fixture with the gitleaks binary, which this checkout

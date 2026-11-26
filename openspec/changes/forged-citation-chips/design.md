@@ -25,7 +25,9 @@ text, and shows a chip only when the span is exactly `[n](#cite-n)` with `n` amo
 server breaks every literal `#cite-` in the model's own text before it writes its references, so that exact
 form can only be the server's. A link that decodes to `#cite-n` some other way shows its text.
 
-The check fails safe. With no position, or a span that does not match, the page shows text.
+The check fails safe. With no position, or a span that does not match, the page shows text. The parser's types
+allow a link with no node, no position or no offset. One test stands in for the parser and hands the renderer
+each of those, and each stays text (`web/src/components/Answer.position.test.tsx`).
 
 - Rejected: decoding the destination in the page and comparing. The destination arrives decoded, which is the
   problem; the source is what tells the two apart.
