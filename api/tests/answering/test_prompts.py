@@ -1,0 +1,46 @@
+"""Prompt and graph versions are hashes of what they describe (spec: answering)."""
+
+from dataclasses import asdict, replace
+from importlib import resources
+
+import pytest
+from repolens.answering import prompts
+from repolens.answering.budgets import Budgets
+from repolens.answering.prompts import PROMPTS, prompt_version, version_of
+
+TOOLS = [
+    {
+        "name": "search_code",
+        "description": "Search the repository.",
+        "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}},
+    }
+]
+
+
+def test_versions_are_content_hashes() -> None:
+    assert prompt_version(TOOLS) == prompt_version(TOOLS)
+    assert len(prompt_version(TOOLS)) == 12
+    assert version_of({"a": 1, "b": [2, 3]}) == version_of({"b": [2, 3], "a": 1})  # canonical JSON
+    assert version_of(asdict(Budgets())) == version_of(asdict(Budgets()))
+
+
+@pytest.mark.parametrize("name", sorted(PROMPTS))
+def test_any_edit_changes_the_version(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = prompt_version(TOOLS)
+    monkeypatch.setitem(prompts.PROMPTS, name, PROMPTS[name] + ".")
+
+    assert prompt_version(TOOLS) != before
+
+
+def test_tool_and_budget_edits_change_the_version() -> None:
+    edited = [{**TOOLS[0], "description": "Search the repository!"}]
+
+    assert prompt_version(edited) != prompt_version(TOOLS)
+    assert version_of(asdict(replace(Budgets(), tool_calls=5))) != version_of(asdict(Budgets()))
+
+
+def test_every_fixed_text_is_versioned() -> None:
+    files = {item.name.removesuffix(".md") for item in resources.files(prompts).joinpath("prompts").iterdir()}
+
+    assert set(PROMPTS) == {"answer_system", "rewrite_system", "preamble", "final_pass", "repair"}
+    assert files == set(PROMPTS)  # no prompt file escapes the version
