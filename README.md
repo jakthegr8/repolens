@@ -4,7 +4,8 @@
 
 Ask questions about a codebase and get answers that cite the exact files and lines they come from.
 
-**Status: answers with checked citations, measured against a golden set; a chat page; keyless search.** This README describes only what
+**Status: answers with checked citations, measured against a golden set; a chat page; keyless search.** This
+README describes only what
 exists, and it grows with each change.
 
 ![An answer about the tiny-shop fixture, with one citation opened to its lines](docs/screenshots/web-keyed-chip.jpg)
@@ -139,12 +140,12 @@ compose passes it to the API only.
   one run on 2026-11-26 that cost $1.07 ([ADR-0006](docs/adr/0006-agent-default.md)):
   - Agent mode stated more of the key facts: 0.90 against 0.67, a difference of +0.23 with a 95% interval of
     +0.08 to +0.39 over 24 cases.
-  - It cited an expected file more often, 0.96 against 0.83, and cost $0.003 more per answer, at the same
-    median latency of about 5 s.
+  - It cited an expected file in 0.96 of answers against 0.83, but that interval, +0.00 to +0.25, includes
+    zero. It cost $0.003 more per answer, at the same median latency of about 5 s.
   - Faithfulness was 4.7 and 4.6 of 5, and 99% of citations were valid in both modes.
-  - On the 6 unanswerable questions, agent mode gave the not-found outcome 3 times and single-shot 5 times. The
-    ledger shows that the agent's other three answers also said the feature is absent, without the sentence
-    that the outcome rule looks for.
+  - On the 6 unanswerable questions, agent mode gave the not-found outcome 3 times and single-shot 5 times,
+    a measured gap that favours single-shot. Read in the run's local ledger, which is not committed, the agent's
+    other three answers also say the feature is absent, but without the sentence the outcome rule looks for.
 
   One model judged, with no human labels, and n is small, so these are indications, not proof.
 - **Observability.** Every response carries `X-Request-ID`, the request's OpenTelemetry trace id, and every

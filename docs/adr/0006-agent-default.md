@@ -23,6 +23,8 @@ intervals.
 | Cost per answer ($) | 0.019 | 0.016 | +0.003 [+0.001, +0.004] | 30 |
 | Latency (ms) | 5,325 | 5,240 | +85 [-516, +676] | 30 |
 
+Agent mode made a citation repair in 4 of its 30 runs, and single-shot in 10.
+
 ## Decision
 
 Agent mode stays the default. Its one clear gain is the share of key facts an answer states, where the interval
@@ -30,20 +32,20 @@ excludes zero. It costs about $0.003 more per answer, with no difference in late
 
 ## Weak spots
 
-- **Refusals are measured by wording.** Agent mode gave the not-found outcome on 3 of the 6 unanswerable
-  questions, and single-shot on 5. The ledger shows that the agent's other three answers each opened by saying
-  the feature is absent ("It doesn't. The code I can see has no refresh or rotation mechanism"), with citations.
-  None of them opened with "Not found in this codebase.", the sentence that sets the outcome. Single-shot's one
-  miss, on email confirmation, reads the same way. So the row above measures that phrasing, not whether the
-  answer was right. The next change can make the prompt insist on the sentence, which means recording again, or
-  can classify absence another way.
+- **Refusals favour single-shot, and are measured by wording.** Agent mode gave the not-found outcome on 3 of
+  the 6 unanswerable questions, and single-shot on 5. An observation, not a committed result: read in the run's
+  local ledger, the agent's other three answers each open by saying the feature is absent, with citations, and
+  single-shot's one miss, on email confirmation, reads the same way. None of them opens with "Not found in this
+  codebase.", the sentence that sets the outcome. So the row above measures that phrasing, and the results file
+  does not hold the answers' text to settle it. The next change can store each answer's text in the results,
+  make the prompt insist on the sentence (which means recording again), or classify absence another way.
 - **One judge, no human labels.** Claude Haiku 5.5 scored faithfulness and key facts, and no person checked it.
 - **Small n:** 24 answerable cases and 6 unanswerable ones. One case moves a share by about 0.04 or 0.17.
 - **Caching:** agent mode wrote 155,885 cache tokens and read 164,763 back. Single-shot wrote 130,837 and read
-  68,934 back, mostly the one-call write premium that M2 noted.
+  68,934 back. M2 noted that a one-call run writes a cache that nothing reads.
 
 ## Would change if
 
 - More cases, or a second judge, removed the key-facts gain.
-- Cost per answer came to matter more than coverage. Single-shot costs about 13% less ($0.0163 against
-  $0.0188, from the results file).
+- Cost per answer came to matter more than coverage. Single-shot costs 13.5% less ($0.0163 against $0.0188,
+  from the results file).
