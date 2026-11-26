@@ -161,4 +161,94 @@ describe("IngestPanel", () => {
     expect(await screen.findByText("The last ingest of /sources/tiny-shop failed: repository too large")).toBeInTheDocument();
     expect(screen.getByText(/9 files, 24 chunks/)).toBeInTheDocument();
   });
+
+  it("fills in what an attempt does not say", async () => {
+    // Just begun: no phase is recorded yet.
+    api({ "GET /api/repos/current": [[200, { index: null, last_attempt: { ...running("fetch"), phase: null } }]] });
+    const first = render(<IngestPanel pollMs={POLL_MS} />);
+    expect(await screen.findByText("Indexing /sources/tiny-shop: starting")).toBeInTheDocument();
+    first.unmount();
+
+    // Failed, with no reason recorded.
+    api({
+      "GET /api/repos/current": [
+        [200, { index: null, last_attempt: { ...running("fetch"), status: "failed", error: null } }],
+      ],
+    });
+    render(<IngestPanel pollMs={POLL_MS} />);
+    expect(
+      await screen.findByText("The last ingest of /sources/tiny-shop failed: no reason recorded"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the API's error when the report cannot load", async () => {
+    const fake = api({ "GET /api/repos/current": [[503, { detail: "the database is unavailable" }]] });
+    render(<IngestPanel pollMs={POLL_MS} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("the database is unavailable");
+    expect(screen.queryByText("No repository is indexed yet.")).toBeNull();
+    await settle();
+    expect(fake.gets()).toBe(1);
+  });
+
+  it("says when the web server cannot be reached", async () => {
+    const unreachable = (): never => {
+      throw new TypeError("Failed to fetch");
+    };
+
+    // When the panel loads.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unreachable()),
+    );
+    const first = render(<IngestPanel pollMs={POLL_MS} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The web server could not be reached.");
+    first.unmount();
+
+    // When a source is submitted.
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) =>
+      init?.method === "POST" ? unreachable() : Response.json(NOTHING[1], { status: NOTHING[0] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<IngestPanel pollMs={POLL_MS} />);
+    await screen.findByText("No repository is indexed yet.");
+
+    submit("tiny-shop");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The web server could not be reached.");
+    await settle();
+    // The failed submit starts no polling: one load, one submit.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops asking once it is removed", async () => {
+    // Removed while an ingest runs: the next poll never happens.
+    const fake = api({
+      "GET /api/repos/current": [
+        [200, { index: null, last_attempt: running("embed") }],
+        [200, { index: null, last_attempt: running("store") }],
+      ],
+    });
+    const polling = render(<IngestPanel pollMs={POLL_MS} />);
+    await screen.findByText("Indexing /sources/tiny-shop: embed");
+    polling.unmount();
+    await settle();
+    expect(fake.gets()).toBe(1);
+
+    // Removed while a report is on its way: the late report starts no polling either.
+    let arrive!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          arrive = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const waiting = render(<IngestPanel pollMs={POLL_MS} />);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    waiting.unmount();
+    arrive(Response.json({ index: null, last_attempt: running("embed") }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

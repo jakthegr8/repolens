@@ -101,4 +101,37 @@ describe("the proxy routes' guard", () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ detail: "the API could not be reached" });
   });
+
+  it("refuses a POST that says nothing about its body", async () => {
+    // No body and no content type, as `curl -X POST` sends. The other cases here carry a body, which gives the
+    // request a content type of its own.
+    const bare = new Request("http://localhost:3000/api/repos", { method: "POST", headers: { host: "localhost:3000" } });
+    expect(bare.headers.get("content-type")).toBeNull();
+
+    const response = await postRepos(bare);
+
+    expect(response.status).toBe(415);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it("asks the local API when API_URL is not set", async () => {
+    vi.stubEnv("API_URL", undefined);
+    await getCurrent(request("GET", { host: "localhost:3000" }));
+    expect(upstream.mock.calls[0][0]).toBe("http://localhost:8000/repos/current");
+  });
+
+  it("passes on only the headers the page needs", async () => {
+    upstream.mockResolvedValueOnce(
+      new Response("{}", {
+        headers: {
+          "content-type": "application/json",
+          "x-request-id": "4bf92f3577b34da6a3ce929d0e0e4736",
+          "set-cookie": "session=1",
+          server: "uvicorn",
+        },
+      }),
+    );
+    const response = await getCurrent(request("GET", { host: "localhost:3000" }));
+    expect([...response.headers.keys()].sort()).toEqual(["content-type", "x-request-id"]);
+  });
 });

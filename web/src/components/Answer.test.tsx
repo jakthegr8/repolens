@@ -74,4 +74,32 @@ describe("Answer", () => {
     expect(container).toHaveTextContent("See x and y.");
     expect(container).toHaveTextContent('<img src="https://example.invalid/q.png">');
   });
+
+  it("names each limit that can stop a run", () => {
+    for (const [stop_reason, notice] of [
+      ["tool_budget", "This run stopped at its tool budget."],
+      ["time_budget", "This run stopped at its time budget."],
+      ["token_budget", "This run stopped at its token budget."],
+      ["max_tokens", "This run stopped at its output token limit."],
+    ] as const) {
+      const { unmount } = render(<Answer answer={answer({ stop_reason, outcome: "incomplete", text: "Cut short." })} />);
+      expect(screen.getByRole("note"), stop_reason).toHaveTextContent(notice);
+      unmount();
+    }
+    // A refusal and a keyless answer end for other reasons, which the answer's own text gives.
+    for (const stop_reason of ["refusal", "no_key"] as const) {
+      const { unmount } = render(<Answer answer={answer({ stop_reason, text: "No." })} />);
+      expect(screen.queryByRole("note"), stop_reason).toBeNull();
+      unmount();
+    }
+  });
+
+  it("counts several dropped citations", () => {
+    const dropped = [
+      { citation: "[S9:40-44]", reason: "S9 was not shown in this question" },
+      { citation: "[S2:900]", reason: "S2 shows lines 1-40" },
+    ];
+    render(<Answer answer={answer({ text: "Totals are kept in cents.", dropped })} />);
+    expect(screen.getByRole("note")).toHaveTextContent("2 citations could not be verified and were removed.");
+  });
 });

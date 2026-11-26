@@ -1,9 +1,34 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ANSWER_EVENTS, eventStream, sse } from "@/lib/events.fixture";
+import { ANSWER_EVENTS, ERROR_EVENTS, eventStream, sse } from "@/lib/events.fixture";
 
 import { Chat } from "./Chat";
+
+function ask(question: string) {
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+}
+
+const form = () => screen.getByLabelText("Question").closest("form")!;
+
+/** An event stream the test feeds by hand, so it can look at the page while a run is still going. */
+function openStream() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(started) {
+      controller = started;
+    },
+  });
+  return {
+    response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    send(events: string[]) {
+      for (const event of events) controller.enqueue(encoder.encode(event));
+    },
+    close: () => controller.close(),
+  };
+}
 
 describe("Chat", () => {
   afterEach(() => {
@@ -44,5 +69,134 @@ describe("Chat", () => {
     expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
     expect(screen.getByText("Rewrote the question as: [object Object]")).toBeInTheDocument();
     expect(screen.getByText('open_file "app/auth.py"')).toBeInTheDocument();
+  });
+
+  it("prints every kind of step", async () => {
+    const steps = [
+      sse("step", { kind: "history_trimmed", kept: 2 }),
+      sse("step", { kind: "rewrite", question: "Where is verify_password called from?" }),
+      sse("step", { kind: "rewrite_skipped", reason: "the rewrite came back empty" }),
+      sse("step", { kind: "retrieve", hits: 8 }),
+      sse("step", { kind: "tool", name: "search_code", input: { query: "verify_password(" }, ok: true, handles: ["S9"] }),
+      sse("step", { kind: "tool", name: "open_file", input: { path: "app/missing.py" }, ok: false, handles: [] }),
+      sse("step", { kind: "retry", attempt: 1, reason: "APIConnectionError" }),
+      sse("step", { kind: "repair", errors: ["[S9:40-44] lies outside S9"] }),
+      sse("step", { kind: "final_pass", reason: "tool_budget" }),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream([...steps, ...ANSWER_EVENTS])));
+    render(<Chat answers="enabled" />);
+
+    ask("Where is that function called from?");
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    for (const line of [
+      "Kept 2 earlier turns",
+      "Rewrote the question as: Where is verify_password called from?",
+      "Kept the question as asked: the rewrite came back empty",
+      "Retrieved 8 passages",
+      'search_code {"query":"verify_password("}',
+      'open_file {"path":"app/missing.py"} (failed)',
+      "Retrying, attempt 1: APIConnectionError",
+      "Repairing the citations",
+      "Answering from what was read: tool_budget",
+    ]) {
+      expect(screen.getByText(line)).toBeInTheDocument();
+    }
+  });
+
+  it("shows a run's error and takes the next question", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(eventStream(ERROR_EVENTS));
+    fetchMock.mockResolvedValueOnce(eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" />);
+
+    ask("Where is the token verified?");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The model API is overloaded. Try again in a minute.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled());
+    // The failed run wrote a ledger row too, so its record is on offer. It called no model, so no cost shows.
+    expect(screen.getAllByRole("button", { name: "Why this answer" })).toHaveLength(1);
+    expect(screen.queryByText(/Session cost/)).toBeNull();
+
+    ask("How are passwords hashed?");
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(screen.getAllByRole("article")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("The model API is overloaded.");
+    // The failed turn has no answer, so it is not sent on as history.
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      question: "How are passwords hashed?",
+      history: [],
+    });
+  });
+
+  it("shows the search-only banner once an answer comes back in search mode", async () => {
+    const found = {
+      mode: "search",
+      outcome: "search_only",
+      stop_reason: "no_key",
+      text: "These are the most relevant places in the code:\n\n[1](#cite-1)",
+      citations: [
+        { n: 1, path: "app/orders.py", start_line: 37, end_line: 38, permalink: null, lines: ["", "class OrderRepository:"] },
+      ],
+      dropped: [],
+    };
+    const events = [sse("step", { kind: "retrieve", hits: 1 }), sse("answer", found), sse("done", { answer_id: 14 })];
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(events)));
+    // Health reported a key, so nothing announces search mode until an answer does.
+    render(<Chat answers="enabled" />);
+    expect(screen.queryByRole("note")).toBeNull();
+
+    ask("How is the order total computed?");
+
+    expect(await screen.findByRole("button", { name: "app/orders.py:37-38" })).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Answers need an Anthropic API key. Without one, the results shown are search results, not answers.",
+    );
+    // No model was called, so no usage came and no cost shows.
+    expect(screen.queryByText(/Session cost/)).toBeNull();
+  });
+
+  it("takes one question at a time", async () => {
+    const stream = openStream();
+    const fetchMock = vi.fn(async () => stream.response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+    stream.send(ANSWER_EVENTS.slice(0, 3));
+
+    // The run is still going: its provisional text shows, and the button is off.
+    expect(await screen.findByText("Passwords are hashed with PBKDF2 —")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Working…");
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+
+    // A question submitted meanwhile is not sent, and stays in the box.
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "And the tokens?" } });
+    fireEvent.submit(form());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Question")).toHaveValue("And the tokens?");
+
+    stream.send(ANSWER_EVENTS.slice(3));
+    stream.close();
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled());
+    expect(screen.queryByRole("status")).toBeNull();
+    // The validated answer replaced the provisional text, with its raw handles.
+    expect(screen.queryByText(/\[S7:18-24\]/)).toBeNull();
+  });
+
+  it("sends nothing for a question that is only spaces", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" />);
+
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "  \n " } });
+    fireEvent.submit(form());
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("article")).toBeNull();
   });
 });

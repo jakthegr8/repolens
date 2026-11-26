@@ -122,4 +122,41 @@ describe("chatReducer", () => {
     const state = await feed(asked("q"), [...ERROR_EVENTS, sse("token", { text: "late" })]);
     expect(state.turns[0].text).toBe("");
   });
+
+  it("leaves the chat as it is for what it cannot place", async () => {
+    // Nothing has been asked, so there is no turn to take an event or a failure.
+    const empty: ChatState = { turns: [] };
+    expect(await feed(empty, [sse("token", { text: "stray" }), sse("done", { answer_id: 3 })])).toBe(empty);
+    expect(chatReducer(empty, { type: "fail", message: "The web server could not be reached." })).toBe(empty);
+
+    // An event of a kind the page does not know, and a token that carries no text.
+    const state = await feed(asked("q"), [
+      sse("heartbeat", { at: 1 }),
+      sse("token", { text: 7 }),
+      sse("token", { text: "ok" }),
+    ]);
+    expect(state.turns[0]).toMatchObject({ text: "ok", steps: [], answer: null, error: null, done: false });
+  });
+
+  it("reads an error and a citation list that are not what the contract says", async () => {
+    // An error with no code is an internal one.
+    const [failed] = (await feed(asked("q"), [sse("error", { message: "boom" }), sse("done", {})])).turns;
+    expect(failed.error).toEqual({ code: "internal", message: "boom" });
+
+    // A citation that is not an object would break the chip, so the answer is refused.
+    const answer = { mode: "agent", outcome: "answered", stop_reason: "end_turn", text: "Hashed.", dropped: [] };
+    for (const citations of [[null], ["S1:18-24"], [7]]) {
+      const [turn] = (await feed(asked("q"), [sse("answer", { ...answer, citations }), sse("done", {})])).turns;
+      expect(turn.answer, JSON.stringify(citations)).toBeNull();
+      expect(turn.error?.message).toBe("The answer did not match the event contract, so it is not shown.");
+    }
+  });
+
+  it("keeps the API's error when the stream then stops short", async () => {
+    // `error` arrived but `done` did not: the failure that ends the run does not replace the API's message.
+    let state = await feed(asked("q"), [ERROR_EVENTS[0]]);
+    state = chatReducer(state, { type: "fail", message: "The answer stream ended before the run finished." });
+    expect(state.turns[0].error?.message).toBe("The model API is overloaded. Try again in a minute.");
+    expect(busy(state)).toBe(false);
+  });
 });
