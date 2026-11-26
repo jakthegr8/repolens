@@ -7,8 +7,8 @@ function byFile(answers: Answer[]): [string, Range[]][] {
   const files = new Map<string, Map<string, Range>>();
   for (const { citations } of answers) {
     for (const { path, start_line: start, end_line: end } of citations) {
-      if (!files.has(path)) files.set(path, new Map());
-      files.get(path)?.set(`${start}-${end}`, { start, end });
+      const ranges = files.get(path) ?? new Map<string, Range>();
+      files.set(path, ranges.set(`${start}-${end}`, { start, end }));
     }
   }
   return [...files].map(([path, ranges]) => [
