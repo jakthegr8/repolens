@@ -31,8 +31,8 @@ None.
 
 ### Modified Capabilities
 
-- `answering`: "Citations name a source handle and lines" says that a model's link to a reference is neutralised
-  however it is spelled.
+- `answering` gains one requirement, "A link to a reference is neutralised however it is spelled". "Citations
+  name a source handle and lines" stays as it is.
 - `web-ui`: "Citation chips open the cited lines" says which links become chips.
 
 ## Out of Scope
