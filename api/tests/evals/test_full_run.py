@@ -3,12 +3,14 @@
 The remote is a local bare repository, so these tests need no network.
 """
 
+import json
 import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from repolens.embeddings import MODELS
 from repolens.evals.retrieval import EvalError, fetch_pinned, full_run
 
 FIXTURES = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
@@ -66,3 +68,40 @@ def test_missing_file_at_pinned_commit_stops_run(tmp_path: Path) -> None:
         )
 
     assert not out.exists()
+
+
+def test_full_run_writes_results(
+    tmp_path: Path, database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bare, sha = bare_repository(tmp_path)
+    golden = tmp_path / "golden.yaml"
+    golden.write_text(
+        "cases:\n"
+        "  - id: shop-start\n"
+        f"    target: github:acme/shop@{sha}\n"
+        "    question: Where does the app print hi?\n"
+        "    answerable: true\n"
+        "    expected_files: [app.py]\n"
+    )
+    out = tmp_path / "results" / "retrieval.json"
+
+    full_run(
+        golden,
+        FIXTURES,
+        database_url=database_url,
+        embedder_ids=["BAAI/bge-small-en-v1.5"],
+        out=out,
+        remote=lambda target: str(bare),
+    )
+
+    results = json.loads(out.read_text())
+    assert (
+        "every expected file of the 1 answerable cases exists at its pinned commit" in capsys.readouterr().out
+    )
+    assert results["targets"] == {f"github:acme/shop@{sha}": {"revision": sha, "cases": 1}}
+    assert results["models"] == {"BAAI/bge-small-en-v1.5": MODELS["BAAI/bge-small-en-v1.5"].revision}
+    assert [(run["mode"], run["hit_at_5"], run["first_ranks"]) for run in results["runs"]] == [
+        ("hybrid", 1.0, {"shop-start": 1}),
+        ("dense", 1.0, {"shop-start": 1}),
+        ("fts", 1.0, {"shop-start": 1}),
+    ]

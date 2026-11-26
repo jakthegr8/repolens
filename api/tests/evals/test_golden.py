@@ -65,6 +65,7 @@ def test_pinned_github_target_accepted(tmp_path: Path) -> None:
         "github:fastapi/full-stack-fastapi-template",
         "github:fastapi/full-stack-fastapi-template@77e550a",
         "github:fastapi/full-stack-fastapi-template@master",
+        "github:fastapi/..@77e550a73bb49dd2967622c5ed11bf7a49603c93",
     ],
 )
 def test_unpinned_github_target_rejected(tmp_path: Path, target: str) -> None:
@@ -85,6 +86,18 @@ def test_golden_hash_covers_the_set_and_its_fixtures(tmp_path: Path) -> None:
     after_fixture = golden_hash(golden, fixtures)
     golden.write_text(golden.read_text() + "\n")
     assert len({first, after_fixture, golden_hash(golden, fixtures)}) == 3
+
+
+def test_golden_hash_ignores_tooling_litter(tmp_path: Path) -> None:
+    # Files git ignores in the fixtures would otherwise make the hash differ between machines.
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, fixtures)
+    before = golden_hash(GOLDEN, fixtures)
+    (fixtures / "tiny-shop" / ".DS_Store").write_bytes(b"finder")
+    (fixtures / "tiny-shop" / "app" / "__pycache__").mkdir()
+    (fixtures / "tiny-shop" / "app" / "__pycache__" / "auth.cpython-312.pyc").write_bytes(b"bytecode")
+
+    assert golden_hash(GOLDEN, fixtures) == before
 
 
 def test_duplicate_ids_rejected(tmp_path: Path) -> None:
