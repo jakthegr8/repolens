@@ -5,15 +5,20 @@ import { IngestPanel } from "./IngestPanel";
 
 type Reply = [status: number, body: unknown];
 
-/** Stubs fetch with the replies each `METHOD path` gets, in order, and records every call. */
-function api(replies: Record<string, Reply[]>) {
+/**
+ * Stubs fetch with the replies each `METHOD path` gets, in order, and records every call. A function gives the reply
+ * of the moment instead: a test that watches a report change sets each one once it has seen the one before, so a
+ * poll cannot move a phase on before the test has looked, however late the test runs.
+ */
+function api(replies: Record<string, Reply[] | (() => Reply)>) {
   const calls: Array<{ key: string; body: unknown }> = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
       const key = `${init?.method ?? "GET"} ${input}`;
       calls.push({ key, body: init?.body });
-      const reply = replies[key]?.shift();
+      const next = replies[key];
+      const reply = typeof next === "function" ? next() : next?.shift();
       if (!reply) throw new Error(`no reply left for ${key}`);
       const [status, body] = reply;
       return typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status });
@@ -82,6 +87,35 @@ describe("IngestPanel", () => {
   });
 
   it("shows progress until ready", async () => {
+    let report: Reply = NOTHING;
+    const fake = api({
+      "GET /api/repos/current": () => report,
+      "POST /api/repos": [[202, { id: 2, status: "indexing" }]],
+    });
+    render(<IngestPanel pollMs={POLL_MS} />);
+    await screen.findByText("No repository is indexed yet.");
+
+    report = [200, { index: null, last_attempt: running("walk") }];
+    submit("tiny-shop");
+
+    expect(await screen.findByText("Indexing /sources/tiny-shop: walk")).toBeInTheDocument();
+    report = [200, { index: null, last_attempt: running("embed") }];
+    expect(await screen.findByText("Indexing /sources/tiny-shop: embed")).toBeInTheDocument();
+    report = [200, { index: INDEX, last_attempt: null }];
+    expect(await screen.findByText("Files", { selector: "dt" })).toBeInTheDocument();
+    expect([tile("Files"), tile("Chunks"), tile("Skipped files")]).toEqual(["9", "24", "2"]);
+    expect(items("Skipped, by reason")).toEqual(["lockfile 1", "secret 1"]);
+    expect(items("Flagged, never dropped")).toEqual(["Text that addresses an AI assistant in 1 chunk"]);
+    expect(screen.queryByText(/^Indexing/)).toBeNull();
+    expect(fake.calls.find((call) => call.key === "POST /api/repos")?.body).toBe('{"source":"tiny-shop"}');
+
+    // Ready ends the polling.
+    const asked = fake.gets();
+    await settle();
+    expect(fake.gets()).toBe(asked);
+  });
+
+  it("asks once for each load and each poll", async () => {
     const fake = api({
       "GET /api/repos/current": [
         NOTHING,
@@ -96,15 +130,9 @@ describe("IngestPanel", () => {
 
     submit("tiny-shop");
 
-    expect(await screen.findByText("Indexing /sources/tiny-shop: walk")).toBeInTheDocument();
-    expect(await screen.findByText("Indexing /sources/tiny-shop: embed")).toBeInTheDocument();
-    expect(await screen.findByText("Files", { selector: "dt" })).toBeInTheDocument();
-    expect([tile("Files"), tile("Chunks"), tile("Skipped files")]).toEqual(["9", "24", "2"]);
-    expect(items("Skipped, by reason")).toEqual(["lockfile 1", "secret 1"]);
-    expect(items("Flagged, never dropped")).toEqual(["Text that addresses an AI assistant in 1 chunk"]);
-    expect(screen.queryByText(/^Indexing/)).toBeNull();
-    expect(fake.calls.find((call) => call.key === "POST /api/repos")?.body).toBe('{"source":"tiny-shop"}');
-
+    // The first load, the load after the submit, and two polls. No phase is looked for on the way, so the count
+    // is the same however late the test runs.
+    await screen.findByText("Files", { selector: "dt" });
     await settle();
     expect(fake.gets()).toBe(4);
   });
@@ -203,27 +231,28 @@ describe("IngestPanel", () => {
   });
 
   it("shows a running ingest", async () => {
+    let report: Reply = [200, { index: INDEX, last_attempt: null }];
     const fake = api({
-      "GET /api/repos/current": [
-        [200, { index: INDEX, last_attempt: null }],
-        [200, { index: INDEX, last_attempt: running("chunk") }],
-        [200, { index: INDEX, last_attempt: running("store") }],
-        [200, { index: { ...INDEX, id: 3, chunks: 25 }, last_attempt: null }],
-      ],
+      "GET /api/repos/current": () => report,
       "POST /api/repos": [[409, { detail: "an ingest is already running" }]],
     });
     render(<IngestPanel pollMs={POLL_MS} />);
     await screen.findByText("Files", { selector: "dt" });
 
+    report = [200, { index: INDEX, last_attempt: running("chunk") }];
     submit("tiny-shop");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("An ingest is already running.");
     expect(await screen.findByText("Indexing /sources/tiny-shop: chunk")).toBeInTheDocument();
+    report = [200, { index: INDEX, last_attempt: running("store") }];
     expect(await screen.findByText("Indexing /sources/tiny-shop: store")).toBeInTheDocument();
+    report = [200, { index: { ...INDEX, id: 3, chunks: 25 }, last_attempt: null }];
     await vi.waitFor(() => expect(tile("Chunks")).toBe("25"));
     expect(screen.queryByRole("alert")).toBeNull();
+    // Ready ends the polling.
+    const asked = fake.gets();
     await settle();
-    expect(fake.gets()).toBe(4);
+    expect(fake.gets()).toBe(asked);
   });
 
   it("shows a report it cannot read", async () => {
