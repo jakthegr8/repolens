@@ -246,3 +246,14 @@ Each numbered group lands as one pull request.
   - Weak, and reported as measured: full-text search reaches hit@5 0.40 on the demo repository with
     bge-small's chunks, and hybrid ranks below dense there (MRR@10 0.42 against 0.55).
   - The smoke measures the fixtures with bge-small, and its floors sit just under the measured values.
+- 2026-11-26, group 8 review. What changed:
+  - The golden-set hash leaves out tooling litter that git ignores (`.DS_Store`, `__pycache__`), so a
+    developer's machine and CI agree.
+  - The smoke fails when it measures no fixture case, and the thresholds must floor every mode.
+  - A pinned fetch rejects a repository named `..`, checks that HEAD is the pinned commit, and turns a
+    timeout into an eval error. A test now runs a full run end to end against a local bare repository.
+  - Results record each model's pinned revision, from the next full run on.
+  - Kept, and watched in CI: the floors sit just under values measured on an ARM Mac. CI runs on x86, where
+    ONNX float differences could flip a close rank; this PR's run shows whether they do.
+  - Kept: the chunker version stays 2. The 1,024-token cap changes chunks only for nomic and jina, and no
+    index or result made with them predates it.
