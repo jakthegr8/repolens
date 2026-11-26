@@ -59,6 +59,7 @@ feature is absent without the sentence that marks them `not_found`. M4 makes the
 ### Modified Capabilities
 
 - `answering`: the prompt asks for the not-found sentence whenever the code does not do what is asked.
+- `local-stack`: ONNX Runtime's usage telemetry stays off, found by the clean-clone run.
 
 ## Out of Scope
 

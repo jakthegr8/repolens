@@ -134,6 +134,12 @@ finding with its fix.
 - Rejected: claiming a clean machine. Docker's base images and the host's tools are already present, and the
   Notes say so.
 
+Found while building (2026-11-26): the clean clone found that the API's first log line is not JSON. It comes
+from ONNX Runtime 1.32, which runs the local model and starts Microsoft's usage-telemetry uploader by default,
+against the README's "No key: nothing leaves this machine". Checked in the API image with no network: with a
+writable home folder, the uploader created its state folder there, and with `ORT_DISABLE_TELEMETRY=1` it did not.
+RepoLens now sets that variable when its package loads (the `local-stack` delta).
+
 ### 7. The cold read
 
 A fresh agent that has not seen the work reads the clean clone: the README, the docs, the code and the results.
