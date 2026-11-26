@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { highlight, languageOf } from "./highlight";
 
@@ -17,6 +17,10 @@ vi.mock("shiki/core", async (importOriginal) => {
 });
 
 describe("highlight", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("loads again after a failed load", async () => {
     await expect(highlight(["x = 1"], "python")).rejects.toThrow("a chunk failed to load");
 
@@ -35,6 +39,10 @@ describe("highlight", () => {
   });
 
   it("colours a line in every language it bundles", async () => {
+    // Shiki stops colouring a line once 500 ms have passed on the clock. A language's first line also compiles its
+    // grammar's patterns, and a loaded machine can take longer than that over them. The clock stands still here, so
+    // a slow run cannot cost a sample its colours.
+    vi.spyOn(Date, "now").mockReturnValue(0);
     // One file per extension the chips know, each with a line its grammar splits into more than one colour.
     const samples: Array<[file: string, language: string, line: string]> = [
       ["app/auth.py", "python", "def f(x): return 1"],
