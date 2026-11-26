@@ -192,9 +192,32 @@ def settle() -> Callable[[TestClient], dict[str, Any]]:
     return wait
 
 
+@dataclass(frozen=True)
+class UnreachableEmbedder(FakeEmbedder):
+    """The fake embedder, as a hosted model whose API cannot be reached: every embedding fails."""
+
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        raise _unreachable()
+
+    def embed_query(self, text: str) -> list[float]:
+        raise _unreachable()
+
+
+def _unreachable() -> Exception:
+    from repolens.embeddings import EmbeddingFailed  # here, so collecting the tests never loads fastembed
+
+    return EmbeddingFailed("could not reach Voyage: ConnectionRefusedError (after 3 attempts)")
+
+
 @pytest.fixture(scope="session")
 def fake_embedder() -> Embedder:
     return FakeEmbedder()
+
+
+@pytest.fixture(scope="session")
+def unreachable_embedder() -> Embedder:
+    """The fake embedder's identity, so it matches a fake index, with every embedding failing."""
+    return UnreachableEmbedder()
 
 
 @pytest.fixture(scope="session")

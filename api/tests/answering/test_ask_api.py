@@ -162,6 +162,19 @@ def test_upstream_failure_ends_stream(make_api: MakeApi, indexed: Settings, fake
     assert dict(events)["error"]["code"] == "upstream"
 
 
+def test_embedding_failure_is_upstream(
+    make_api: MakeApi, indexed: Settings, unreachable_embedder: Embedder
+) -> None:
+    keyed_api = make_api(keyed(indexed), embedder=unreachable_embedder, claude_factory=factory(ModelStub()))
+    keyless_api = make_api(indexed, embedder=unreachable_embedder)
+
+    for api in (keyed_api, keyless_api):
+        events = events_of(api.post("/ask", json=QUESTION).text)
+
+        assert [name for name, _ in events][-2:] == ["error", "done"]
+        assert dict(events)["error"]["code"] == "upstream"
+
+
 def test_keyless_ask_returns_search_results(
     make_api: MakeApi, indexed: Settings, fake_embedder: Embedder
 ) -> None:
