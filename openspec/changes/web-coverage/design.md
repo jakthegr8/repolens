@@ -39,8 +39,9 @@ The provider is V8, vitest's default. The report is the text table on the termin
 ### 3. The floors
 
 `web/vitest.config.mts` sets one floor each for statements, branches, functions and lines, over the whole of
-`web/src/`. Each is a whole percentage just under what the suite covers once the tests of decision 5 are in. They
-are parameters. Raising one needs no reason. Lowering one needs a reason in the pull request.
+`web/src/`. Each is two whole points under what the suite covers once the tests of decision 5 are in. On about
+400 lines, that leaves room for a small refactor, and none for a new component without tests. They are
+parameters. Raising one needs no reason. Lowering one needs a reason in the pull request.
 
 - Rejected: 100%. Decision 6 lists branches no test can reach without changing code to suit the test.
 - Rejected: a floor per file. One small file with one unreachable branch would set its own rule.
@@ -65,15 +66,15 @@ Each covers behaviour the first measurement found unrun:
 | File under test | Cases |
 |---|---|
 | `app/page.tsx`, `app/layout.tsx` | The home page rendered on the server with the API healthy, degraded and unreachable, and with and without a key; the layout's language, base colours and title. |
-| `components/Chat.tsx` | Every kind of step, and a tool step that failed; a run's error shown in the page; the banner after a search-mode answer; an empty question sends nothing. |
-| `components/IngestPanel.tsx` | The web server unreachable on load and on submit; a 503 on load; an attempt with no phase yet; no polling after the panel is removed. |
+| `components/Chat.tsx` | Every kind of step, and a tool step that failed; a run's error shown in the page, and the next question taken; the banner after a search-mode answer; a question submitted while a run is going, or made only of spaces, is not sent. |
+| `components/IngestPanel.tsx` | The web server unreachable on load and on submit; a 503 on load; an attempt with no phase or no reason yet; no polling after the panel is removed. |
 | `components/WhyThisAnswer.tsx` | A row from a run that called no model; values a row leaves out. |
 | `components/Answer.tsx`, `CitationChip.tsx` | The notice for each limit that stops a run, and for several dropped citations; a one-line citation's label. |
-| `lib/api.ts` | A health report with an unknown status; every shape of error body `errorMessage` reads. |
-| `lib/chat.ts` | An event of an unknown kind, an event with no turn to take it, and a token with no text. |
-| `lib/sse.ts` | Fields the parser ignores, the default event name, data over several lines, data that is not an object, and an event with no data. |
-| `lib/highlight.ts` | Every bundled grammar loads and colours a line; every file extension maps to its grammar. |
-| `app/api/proxy.ts` | The API address used when `API_URL` is not set. |
+| `lib/api.ts` | A health report with an unknown status, or that is not a report; every shape of error body `errorMessage` reads. |
+| `lib/chat.ts` | An event of an unknown kind, an event with no turn to take it, a token with no text, an error with no code, a citation that is not an object, and an API error kept when the stream then stops short. |
+| `lib/sse.ts` | Fields the parser ignores, the default event name, data over several lines, data that is not an object, an event with no data, and a reader that stops early. |
+| `lib/highlight.ts` | Every bundled grammar loads and colours a line, reached through every file extension the chips know. |
+| `app/api/guard.ts`, `proxy.ts` | A POST with no body and no content type; the API address used when `API_URL` is not set; the response headers passed on. |
 
 The home page is rendered with `prerender` from `react-dom/static`, which waits for the health check inside
 `Suspense`, so the test reads the finished HTML.
