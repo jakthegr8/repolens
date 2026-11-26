@@ -63,8 +63,11 @@ still gets its test first.
 - The report's default README is the repository's own, so the shared test helper now passes `--readme` with a
   sample README. In the failing-test commit, that made the 4 earlier report tests fail too, until the code
   existed.
-- The link check reads 74 tracked Markdown files and found no broken relative link, so
-  `test_relative_links_resolve` passed from its first run, as task 1.1 allowed. `test_broken_link_is_named`
-  failed until the checker existed.
+- In the failing-test commit, both link tests failed on the missing checker. Once it existed, it read 74 tracked
+  Markdown files and found no broken relative link, so `test_relative_links_resolve` passed against it at once,
+  as task 1.1 allows.
+- The reviewer agent found no blockers. After its review, the checker also reads single-quoted titles, `<...>`
+  targets and `~~~` fences, and counts a target outside the repository as broken, each with a failing test
+  first.
 - The README's prose no longer quotes an eval number or the recording cost. It points at its Results section,
   and ADR-0006 says what the answer results show.

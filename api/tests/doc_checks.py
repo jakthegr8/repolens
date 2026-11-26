@@ -4,10 +4,13 @@ import re
 import subprocess
 from pathlib import Path
 
-# [text](target) or ![alt](target), with an optional "title" after the target.
-_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+# [text](target) or ![alt](target). The target is <...>, or a run with no space and no ")", and a title in
+# double or single quotes may follow it.
+# shortcut: a bare target holding ")" is not matched; widen the pattern when a doc links such a path.
+_LINK = re.compile(r"\[[^\]]*\]\((?:<([^>]*)>|([^)\s]+))(?:\s+(?:\"[^\"]*\"|'[^']*'))?\)")
 _SCHEME = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
 _INLINE_CODE = re.compile(r"`[^`]*`")
+_FENCES = ("```", "~~~")
 
 
 def tracked_markdown(root: Path) -> list[Path]:
@@ -19,20 +22,24 @@ def tracked_markdown(root: Path) -> list[Path]:
 
 
 def broken_links(root: Path, files: list[Path]) -> list[str]:
-    """Each relative link whose target does not exist, as `file:line: target`, resolved from the linking
-    file's folder. External links, in-page anchors, and links inside code are not checked."""
+    """Each relative link whose target is missing or outside `root`, as `file:line: target`, resolved from the
+    linking file's folder. External links, in-page anchors, and links inside code are not checked."""
+    inside = root.resolve()
     broken: list[str] = []
     for path in files:
-        fenced = False
+        fence: str | None = None
         for number, line in enumerate(path.read_text().splitlines(), start=1):
-            if line.lstrip().startswith("```"):
-                fenced = not fenced
+            marker = line.lstrip()[:3]
+            if marker in _FENCES and fence in (None, marker):
+                fence = None if fence else marker
                 continue
-            if fenced:
+            if fence:
                 continue
-            for target in _LINK.findall(_INLINE_CODE.sub("", line)):
+            for angled, bare in _LINK.findall(_INLINE_CODE.sub("", line)):
+                target = angled or bare
                 if _SCHEME.match(target) or target.startswith("#"):
                     continue
-                if not (path.parent / target.split("#", 1)[0]).exists():
+                resolved = (path.parent / target.split("#", 1)[0]).resolve()
+                if not resolved.is_relative_to(inside) or not resolved.exists():
                     broken.append(f"{path.relative_to(root)}:{number}: {target}")
     return broken

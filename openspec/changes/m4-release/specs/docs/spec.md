@@ -34,8 +34,9 @@ missing, repeated or unclosed.
 
 ### Requirement: Relative links resolve
 
-Every relative link in a tracked Markdown file SHALL point to a file or folder that exists, resolved from the
-linking file's folder. External links and in-page anchors are not checked.
+Every relative link in a tracked Markdown file SHALL point to a file or folder that exists inside the
+repository, resolved from the linking file's folder. External links, in-page anchors and links inside code are
+not checked.
 
 #### Scenario: The repository's links
 
@@ -45,7 +46,7 @@ linking file's folder. External links and in-page anchors are not checked.
 
 #### Scenario: A broken link (negative)
 
-- **GIVEN** a Markdown file linking to a path that does not exist
+- **GIVEN** a Markdown file linking to a path that does not exist, or that resolves outside the repository
 - **WHEN** the check runs over it
 - **THEN** it fails, naming the file, the line and the target
 - **AND** `api/tests/tooling/test_docs.py::test_broken_link_is_named` proves it
