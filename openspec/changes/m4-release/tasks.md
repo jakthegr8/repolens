@@ -21,7 +21,7 @@ the README sections too.
 - [x] 2.1 Write the failing tests first: `api/tests/answering/test_prompts.py::test_not_found_rule_covers_absent_features`,
   and tighten `test_recordings.py::test_recordings_replay` so the `unanswerable` run must end `not_found`, not
   `incomplete`. verify: the prompt test fails before 2.2, and the replay test still passes on M2's recording.
-- [ ] 2.2 Change the not-found rule in `api/src/repolens/answering/prompt_texts/answer_system.md` (design decision
+- [x] 2.2 Change the not-found rule in `api/src/repolens/answering/prompt_texts/answer_system.md` (design decision
   1). Print the estimate, then run `make record-answers` for all 9 runs. If the new `unanswerable` recording does
   not end `not_found`, stop and ask the maintainer, without recording it again. verify: the 2.1 tests pass,
   `tests/guardrails/test_injection.py` passes on the new recordings, and the Notes give the spend, checked live.
@@ -71,3 +71,14 @@ still gets its test first.
   first.
 - The README's prose no longer quotes an eval number or the recording cost. It points at its Results section,
   and ADR-0006 says what the answer results show.
+
+### 2026-11-26: the new not-found rule, recorded (task 2.2)
+
+- **Checked live:** `make record-answers` recorded the 9 runs again with the new rule, for $0.1167 at the list
+  prices of 2026-11-26: $0.0620 for the 4 scenarios and $0.0547 for the 5 injection runs. The recorder printed its
+  fixed estimates first, under $0.50 and under $0.25.
+- The `unanswerable` run ended `not_found`, with 3 citations. Its answer opens with the sentence, then cites the
+  routes, the order model and the README to show that there is no payment code. The other 3 scenarios and all 5
+  injection runs were answered.
+- **Checked with the recordings:** the answering and guardrails tests pass on them (179 passed, 2 skipped), so the
+  four injection checks still hold.
