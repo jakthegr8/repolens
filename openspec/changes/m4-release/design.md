@@ -96,6 +96,10 @@ a method a route does not serve, is left out, since the web app sends none.
 - Rejected: a list typed into the test. It would drift as the runbook would.
 - Rejected: parsing the source properly. That needs a TypeScript parser, a new dependency, for four patterns.
 
+Found while building (2026-11-26): compose builds the images from the checkout and tags none, so the runbook's
+deploy rollback rebuilds the last good commit. A deploy that pushes images to a registry would redeploy the
+previous tag, as planned above.
+
 ### 5. The README's shape and skeletons
 
 The README follows the order in the proposal. The judgment sections hold bullets that start `[ARUN: …]`. Each

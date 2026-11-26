@@ -1,0 +1,86 @@
+# Runbook
+
+What to do when RepoLens reports a failure. Each row gives what you see, where to look, and the fix. Two things
+help everywhere:
+- Every API response carries `X-Request-ID`. It equals the `trace_id` on the API's JSON log lines, which
+  `docker compose logs api` shows.
+- Every answer is written to the ledger, failed ones included. `GET /answers/{id}` returns its row, with the
+  error code, the stop reason and the trace id. The id arrives as `answer_id` at the end of the answer's stream.
+
+## Answer errors
+
+`POST /ask` ends with an `error` event, carrying one of these codes, when an answer cannot finish.
+
+| Symptom | Where to look | Fix |
+|---|---|---|
+| `upstream`: "The model's API could not be reached." | The ledger row's `error`. The API retries a timeout, a 408, a 429, a 5xx and a dropped connection before it gives up. A failed embedding call during the question reports the same code, and so does a request that Anthropic refuses, such as one for a model name it does not know. | Ask again in a minute. If it keeps failing, check that the API container can reach the internet, and check the provider's status. |
+| `auth`: "The Anthropic API key was rejected." | `GET /health` shows `"answers": "enabled"`, so a key is set, but Anthropic answered 401 or 403. | Put a valid `ANTHROPIC_API_KEY` in `.env.local`, then recreate the API container: `docker compose up --wait --force-recreate api`. A restart alone keeps the old key. |
+| `spend_limit`: `enforced_spend_limit_reached` | Anthropic answered 429 with that error code. RepoLens does not retry it. | Raise the spend limit in the Anthropic console, or wait for it to reset, then ask again. |
+| `internal`: "the answer failed" | The API's `ask failed` log line at the trace id, which names the error's type. | This is a bug in RepoLens. Ask again, and if it repeats, report it with the trace id. The log holds ids and shapes, never the question or the code. |
+
+## HTTP statuses
+
+The API answers on port 8000. The web app's routes under `/api/` on port 3000 pass the API's statuses through
+and add four of their own. An error body is JSON, with a `detail` that says what went wrong, except for two
+plain-text ones from the framework: "Invalid host header" and "Internal Server Error".
+
+| Symptom | Where to look | Fix |
+|---|---|---|
+| HTTP 400 from `POST /repos` | The `detail` says why the source was refused. The check runs before any network call. | Give `https://github.com/<owner>/<repo>`, or the name of a folder inside the sources root: `REPOLENS_SOURCES` on the host, mounted at `/sources`. |
+| HTTP 400 "Invalid host header", from any API route | The request's host name is not in `REPOLENS_ALLOWED_HOSTS`, which defaults to `localhost,127.0.0.1,api`. | Call the API as `localhost` or `127.0.0.1`, or add the name to `REPOLENS_ALLOWED_HOSTS` in `.env.local`. |
+| HTTP 400 "an answer id is digits only", from the web app's `/api/answers/{id}` | The id in the path. | Use the `answer_id` that the answer's stream gave. |
+| HTTP 403 "this host name is not served", from the web app | The address in the browser. The web app's routes serve only `localhost`, `127.0.0.1` and `[::1]`. | Open http://localhost:3000. |
+| HTTP 403 "requests from other sites are refused", from the web app | The request's `Origin`: another site sent it. | Use the app's own pages. This refusal is deliberate. |
+| HTTP 404 "no repository has been ingested" or "no repository is indexed" | `GET /repos/current`. | Ingest a repository with `POST /repos` or the ingest panel, and wait until it is `ready`. |
+| HTTP 404 "no answer has the id …" | The id, and whether the database volume was removed. `docker compose down -v` removes it. | Use an id from this database. |
+| HTTP 404 "Not Found" | The path. The API serves only the routes in `api/src/repolens/main.py`. | Fix the path. |
+| HTTP 409 "an ingest is already running" | `GET /repos/current` shows the running ingest and its phase. | Wait for it to finish. If its phase stops moving, see the row for an ingest that stays `indexing`, below. |
+| HTTP 409 "the index was built with …, but … is configured; re-ingest to ask" | `REPOLENS_EMBEDDER` changed after the index was built. | Ingest the repository again, or set the embedder back. |
+| HTTP 415 "the body must be JSON, sent as application/json", from the web app | The request's `Content-Type`. | Send JSON, with `Content-Type: application/json`. |
+| HTTP 422 | The `detail` lists each field that failed validation, such as an empty question, one over 2,000 characters, or a field the API does not know. | Fix the request body. |
+| HTTP 429 "3 questions are already being answered: ask again shortly" | The API answers at most 3 questions at once. That is a parameter, not a measured limit. | Ask again when an answer finishes. |
+| HTTP 500 "Internal Server Error" | `docker compose logs api`, at the request's `X-Request-ID`. | This is a bug in RepoLens. Report it with the request id. |
+| HTTP 502 "the API could not be reached", from the web app | `docker compose ps`, then `curl -fsS localhost:8000/health`. The web app calls the API at `API_URL`, which compose sets to `http://api:8000`. | Start the API with `docker compose up --wait api`. If it does not become healthy, read `docker compose logs api`. |
+| HTTP 503 "the database is unavailable", or `GET /health` reporting `"db": "unavailable"` | `docker compose ps db`, then `docker compose logs db`. | Start the database with `docker compose up --wait db`. |
+| HTTP 503 from `POST /search` or `POST /ask`, naming the embedder | The `detail`. `voyage-code-4` needs `VOYAGE_API_KEY`, `REPOLENS_EMBEDDER` may name a model the API does not know, or Voyage may have failed after 3 attempts. | Set `VOYAGE_API_KEY`, or set `REPOLENS_EMBEDDER` back to `BAAI/bge-small-en-v1.5` and ingest again. If Voyage failed, see the row for a Voyage 429, below. |
+
+## Other failures
+
+| Symptom | Where to look | Fix |
+|---|---|---|
+| A Voyage 429: an ingest with `voyage-code-4` ends `failed`, with an error that ends "after 3 attempts" | `GET /repos/current`, which also shows that the previous index is still served. Voyage limits an account without a payment method to 3 requests and 10,000 tokens a minute. | Wait a minute and ingest again, or add a payment method at Voyage. To go back to the local embedder instead, remove `REPOLENS_EMBEDDER` from `.env.local`, recreate the API container, and ingest again. |
+| An ingest stays `indexing`: `GET /repos/current` shows a phase that no longer moves, and `POST /repos` answers with a 409 | The phase, and `docker compose logs api` for an `ingest failed` line. A large repository can spend minutes in the `embed` phase. | If nothing moves, run `docker compose restart api`. At startup, the API marks every attempt still in `indexing` as `failed`, with the reason `interrupted`. Then ingest again. |
+| `make eval-report` fails with "does not match its results" | The table or README section that the message names. | Run `cd api && uv run --locked python -m repolens.evals report`, and commit what it rewrites. Never edit a results table or section by hand. |
+| `make eval-report` fails with "was measured against golden set …" | The golden set or a fixture changed after the run. | Measure again with `make eval-retrieval`, or with `make eval-answers`, which spends money and prints its estimate first. |
+| `make eval-report` fails, naming a README marker | `README.md`: a `<!-- results:… -->` marker is missing, appears twice, or has no `<!-- /results -->` after it. | Restore the marker pair, then run the report. |
+| `make smoke` prints `FAIL: …` | The FAIL line names the step, and the last 40 log lines of each service follow it. The smoke runs its own compose project, `repolens-smoke`, and removes it with its volumes. | Fix the step it names. "the stack did not become healthy" is often a port in use: stop the main stack with `docker compose down`, or run `API_PORT=8001 WEB_PORT=3001 make smoke`. |
+
+## Rolling back a bad deploy
+
+Compose builds the images from the checkout and tags none, so the previous image is the previous commit, built
+again.
+
+1. Find the last good commit with `git log --oneline`.
+2. Check it out with `git switch --detach <commit>`.
+3. Rebuild and start the stack with `docker compose up --build --wait`.
+4. Check that `curl -fsS localhost:8000/health` reports `"status":"ok"`, and that `make smoke` passes.
+
+The database volume stays. So far every migration only adds to the schema, and none is edited once it is on
+`main`. The migration runner applies only the files it has, so older code runs on the newer database. A deploy
+that pushes images to a registry would redeploy the previous image tag instead.
+
+## Rolling back a bad index
+
+An ingest replaces the index in one transaction, and only when it succeeds, so a failed ingest leaves the
+previous index in place. To go back to an earlier index, ingest its source again with `POST /repos`.
+`GET /repos/current` reports the `revision` of the index it serves.
+
+A GitHub source is cloned at the latest commit of its default branch. To index an earlier commit, clone the
+repository into the sources root, check that commit out, and index the folder. The stack must run with the
+same `REPOLENS_SOURCES`, as the README's quickstart shows.
+
+```bash
+git clone https://github.com/<owner>/<repo> "$REPOLENS_SOURCES/<repo>"
+git -C "$REPOLENS_SOURCES/<repo>" checkout <commit>
+curl -X POST localhost:8000/repos -H 'content-type: application/json' -d '{"source": "<repo>"}'
+```
