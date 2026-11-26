@@ -54,6 +54,21 @@ One group, one pull request.
 - 2026-11-27, fourth review by the reviewer agent, of that test and of the rebase: no blockers, one should-fix
   and five notes. Fixed: the design and the test's comment said the parser gives every link a position, which
   the tests show only for the links they render. Both now say what the parser's types allow.
+- 2026-11-27, the answering delta was rewritten after the pull request opened, once the branch had been rebased
+  onto `main` at `58b387f`, which `git range-diff` shows left its commits unchanged. The delta had modified
+  "Citations name a source handle and lines", adding two sentences and two scenarios. Checked by hand, in a
+  checkout that was then thrown away: at `2b1961c`, the command
+  `npx @fission-ai/openspec@2.0.0 archive forged-citation-chips --yes` and then `make spec` fail on
+  `spec/answering`, with "Requirement text is very long (>500 characters)". So archiving the delta as it was
+  would have left `make spec` failing on `main`. The delta now adds one requirement, "A link to a reference is
+  neutralised however it is spelled". It holds those sentences and both scenarios, the scenarios unchanged, and
+  it leaves the older requirement as `main` has it. Checked the same way on this branch: `make spec` passes, and
+  it passes again after that archive command. The web-ui delta still modifies "Citation chips open the cited
+  lines", which stays within the limit.
+- 2026-11-27, fifth review by the reviewer agent, of that rewrite: no blockers, and two notes on the wording of
+  the note above, both taken. By its count the new requirement's text is 340 characters, the web-ui block's is
+  384, and the requirement that is no longer modified has 415 on `main`. It could not run `make spec` or an
+  archive.
 - 2026-11-27, no model was called for this change, live or recorded. Checked without the database: the web
   gates, the API lint and types, the citation tests, and the other API tests that need neither the database nor
   gitleaks. The agent, replay and injection tests ingest a fixture with the gitleaks binary, which this checkout
