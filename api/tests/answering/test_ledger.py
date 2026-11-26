@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from model_stub import ModelStub, cite
 from test_ask_api import QUESTION, events_of, factory, keyed, open_auth
 
-from repolens.answering import ledger
+from repolens.answering import graph, ledger
 from repolens.answering.graph import answer, load_repository
 from repolens.config import Settings
 from repolens.embeddings import Embedder
@@ -40,6 +40,26 @@ ROW_FIELDS = {
     "retrieved",
     "tools",
     "usage",
+}
+
+
+ROW: dict[str, Any] = {
+    "trace_id": None,
+    "repo_id": 1,
+    "revision": None,
+    "question": "Written after a failed query?",
+    "history_turns": 0,
+    "rewritten": None,
+    "mode": "agent",
+    "outcome": "answered",
+    "stop_reason": "end_turn",
+    "error": None,
+    "text": "Yes.",
+    "citations": [],
+    "dropped": [],
+    "retrieved": [],
+    "tools": [],
+    "usage": None,
 }
 
 
@@ -71,9 +91,12 @@ def test_one_row_per_answer(make_api: MakeApi, shop: Settings, fake_embedder: Em
     stub = ModelStub(open_auth(), cite("app/auth.py"))
     agent = make_api(keyed(shop), embedder=fake_embedder, claude_factory=factory(stub))
     keyless = make_api(shop, embedder=fake_embedder)
+    before = rows(shop)
 
     agent_events = events_of(agent.post("/ask", json=QUESTION).text)
     keyless_events = events_of(keyless.post("/ask", json=QUESTION).text)
+
+    assert rows(shop) == before + 2
     agent_row = agent.get(f"/answers/{answer_id(agent_events)}").json()
     keyless_row = agent.get(f"/answers/{answer_id(keyless_events)}").json()
 
@@ -111,16 +134,24 @@ def test_failed_run_is_recorded(make_api: MakeApi, shop: Settings, unreachable_e
     assert (row["outcome"], row["error"], row["usage"], row["text"]) == ("error", "upstream", None, None)
 
 
+@pytest.mark.parametrize("failure", ["insert", "row"])
 def test_failed_write_keeps_answer(
     make_api: MakeApi,
     shop: Settings,
     fake_embedder: Embedder,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    failure: str,
 ) -> None:
-    monkeypatch.setattr(
-        ledger, "INSERT", ledger.INSERT.replace("INSERT INTO answers", "INSERT INTO no_such_table")
-    )
+    def unbuildable(*_: object) -> dict[str, Any]:
+        raise TypeError("a value the ledger cannot store")
+
+    if failure == "insert":
+        monkeypatch.setattr(
+            ledger, "INSERT", ledger.INSERT.replace("INSERT INTO answers", "INSERT INTO no_such_table")
+        )
+    else:
+        monkeypatch.setattr(graph, "_row", unbuildable)
     api = make_api(
         keyed(shop), embedder=fake_embedder, claude_factory=factory(ModelStub(cite("app/auth.py")))
     )
@@ -130,9 +161,43 @@ def test_failed_write_keeps_answer(
         events = events_of(api.post("/ask", json=QUESTION).text)
 
     assert dict(events)["answer"]["outcome"] == "answered"
+    assert "error" not in dict(events)  # the client sees the answer and nothing else
     assert answer_id(events) is None
     assert rows(shop) == before
-    assert any("UndefinedTable" in str(getattr(record, "fields", "")) for record in caplog.records)
+    expected = "UndefinedTable" if failure == "insert" else "TypeError"
+    assert any(expected in str(getattr(record, "fields", "")) for record in caplog.records)
+
+
+def test_keyless_failure_is_recorded(
+    make_api: MakeApi, shop: Settings, fake_embedder: Embedder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*_: object, **__: object) -> list[object]:
+        raise RuntimeError("the chunks could not be read")
+
+    monkeypatch.setattr(graph, "chunks_by_id", broken)
+    api = make_api(shop, embedder=fake_embedder)
+
+    events = events_of(api.post("/ask", json=QUESTION).text)
+    row = api.get(f"/answers/{answer_id(events)}").json()
+
+    assert dict(events)["error"]["code"] == "internal"
+    assert (row["mode"], row["outcome"], row["error"]) == ("search", "error", "internal")
+
+
+def test_record_recovers_a_failed_transaction(shop: Settings) -> None:
+    async def write_after_a_failure() -> int | None:
+        async with await psycopg.AsyncConnection.connect(shop.database_url) as conn:
+            with pytest.raises(psycopg.errors.DivisionByZero):
+                await conn.execute("SELECT 1 / 0")  # leaves the transaction unusable
+            return await ledger.record(conn, lambda: ROW)
+
+    answer = asyncio.run(write_after_a_failure())
+
+    assert answer is not None
+    with psycopg.connect(shop.database_url) as conn:
+        assert conn.execute("SELECT question FROM answers WHERE id = %s", (answer,)).fetchone() == (
+            ROW["question"],
+        )
 
 
 def test_cancelled_run_writes_no_row(shop: Settings, fake_embedder: Embedder) -> None:

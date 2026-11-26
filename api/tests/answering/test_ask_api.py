@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
+import psycopg
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
@@ -76,6 +77,12 @@ def events_of(text: str) -> list[tuple[str, dict[str, Any]]]:
         if name is not None and data is not None:
             events.append((name, data))
     return events
+
+
+def ledger_rows(settings: Settings) -> int:
+    with psycopg.connect(settings.database_url) as conn:
+        (count,) = conn.execute("SELECT count(*) FROM answers").fetchone() or (0,)
+        return int(count)
 
 
 def open_auth() -> Reply:
@@ -232,6 +239,7 @@ def _free_port() -> int:
 def test_disconnect_cancels_run(indexed: Settings, fake_embedder: Embedder) -> None:
     stub = ModelStub(Reply(text="Passwords are hashed", pause_after_text_s=10))
     app = create_app(keyed(indexed), embedder=fake_embedder, claude_factory=factory(stub))
+    before = ledger_rows(indexed)
     port = _free_port()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -256,3 +264,4 @@ def test_disconnect_cancels_run(indexed: Settings, fake_embedder: Embedder) -> N
 
     assert stub.cancelled == 1  # the model stream was cancelled, not left to run for 10 s
     assert len(stub.requests) == 1  # and no further call started
+    assert ledger_rows(indexed) == before  # a run whose client left writes no ledger row
