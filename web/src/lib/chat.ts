@@ -1,0 +1,130 @@
+import type { ServerEvent } from "./sse";
+
+// Shapes from the event contract in openspec/changes/m2-answers/design.md.
+
+export type Step =
+  | { kind: "rewrite"; question: string }
+  | { kind: "rewrite_skipped"; reason: string }
+  | { kind: "history_trimmed"; kept: number }
+  | { kind: "retrieve"; hits: number }
+  | { kind: "tool"; name: string; input: Record<string, unknown>; ok: boolean; handles: unknown[] }
+  | { kind: "retry"; attempt: number; reason: string }
+  | { kind: "repair"; errors: unknown }
+  | { kind: "final_pass"; reason: string };
+
+export type Citation = {
+  n: number;
+  path: string;
+  start_line: number;
+  end_line: number;
+  permalink: string | null;
+  /** The cited lines, one per line, escaped as in the source blocks. */
+  lines: string[];
+};
+
+export type Answer = {
+  mode: "agent" | "single_shot" | "search";
+  outcome: "answered" | "not_found" | "incomplete" | "refused" | "search_only";
+  stop_reason: "end_turn" | "tool_budget" | "time_budget" | "token_budget" | "max_tokens" | "refusal" | "no_key";
+  /** Markdown, in which each citation appears as `[n](#cite-n)`. */
+  text: string;
+  citations: Citation[];
+  dropped: { citation: string; reason: string }[];
+};
+
+export type Usage = {
+  models: Record<
+    string,
+    { input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number }
+  >;
+  cost_usd: number | null;
+  prices_as_of: string;
+  model_calls: number;
+  attempts: number;
+  latency_ms: number;
+  ttft_ms: number | null;
+  prompt_version: string;
+  graph_version: string;
+  trace_id: string;
+};
+
+export type RunError = { code: string; message: string };
+
+export type Turn = {
+  question: string;
+  steps: Step[];
+  /** Provisional answer text, void once `reset`, `answer` or `error` arrives. */
+  text: string;
+  answer: Answer | null;
+  usage: Usage | null;
+  error: RunError | null;
+  done: boolean;
+};
+
+export type ChatState = { turns: Turn[] };
+
+export type ChatAction =
+  | { type: "ask"; question: string }
+  | { type: "event"; event: ServerEvent }
+  /** The run ended without the stream's own end: an error before the stream, or a stream cut off. */
+  | { type: "fail"; message: string };
+
+export function chatReducer(state: ChatState, action: ChatAction): ChatState {
+  if (action.type === "ask") {
+    const turn: Turn = {
+      question: action.question,
+      steps: [],
+      text: "",
+      answer: null,
+      usage: null,
+      error: null,
+      done: false,
+    };
+    return { turns: [...state.turns, turn] };
+  }
+  const turn = state.turns.at(-1);
+  if (!turn || turn.done) return state;
+  const next =
+    action.type === "fail"
+      ? { ...turn, text: "", error: turn.error ?? { code: "client", message: action.message }, done: true }
+      : apply(turn, action.event);
+  return { turns: [...state.turns.slice(0, -1), next] };
+}
+
+function apply(turn: Turn, { event, data }: ServerEvent): Turn {
+  switch (event) {
+    case "step":
+      return { ...turn, steps: [...turn.steps, data as Step] };
+    case "token":
+      return { ...turn, text: turn.text + (typeof data.text === "string" ? data.text : "") };
+    case "reset":
+      return { ...turn, text: "" };
+    case "answer":
+      return { ...turn, text: "", answer: data as Answer };
+    case "usage":
+      return { ...turn, usage: data as Usage };
+    case "error":
+      return { ...turn, text: "", error: data as RunError };
+    case "done":
+      return { ...turn, done: true };
+    default:
+      return turn;
+  }
+}
+
+/** A run is in progress, so the chat takes no new question yet. */
+export function busy(state: ChatState): boolean {
+  return state.turns.at(-1)?.done === false;
+}
+
+// The request limits of POST /ask: up to 20 earlier turns, each answer up to 20,000 characters.
+const HISTORY_TURNS = 20;
+const ANSWER_CHARS = 20_000;
+
+/** The earlier turns that have an answer, newest last, cut to what /ask accepts. */
+export function history(state: ChatState): { question: string; answer: string }[] {
+  return state.turns
+    .filter((turn) => turn.answer !== null)
+    .slice(-HISTORY_TURNS)
+    .map((turn) => ({ question: turn.question, answer: turn.answer!.text.slice(0, ANSWER_CHARS) }));
+}
