@@ -3,7 +3,7 @@
 ## Context
 
 `m1-ingest` gives RepoLens an index:
-- every file of the repository stored whole;
+- every kept file of the repository, stored whole;
 - chunks cut along syntax, each with a header, flags and exact lines;
 - dense, full-text and hybrid search with no API key;
 - permalinks to exact lines for GitHub sources;
@@ -17,11 +17,11 @@ exists: a path, a line range, the text of those lines, and a permalink.
 **Goals:**
 
 - No citation reaches the user unless the server has checked that it names lines the model was shown.
-- Repository text stays data from retrieval to the browser: fenced for the model, escaped for the reader, and
-  never loaded as remote content.
-- Every run ends, within budgets that bound its cost, in an answer with a typed stop reason.
-- The request and response code is tested through the real SDK, offline, and against responses the API really
-  sent.
+- Repository text stays data from retrieval to the browser: fenced and escaped for the model, escaped for the
+  reader, and never loaded as remote content.
+- Every run ends within budgets that bound its cost, with a typed outcome and stop reason.
+- Request building and response parsing are tested through the real SDK, offline, and against responses the API
+  really sent.
 
 **Non-Goals:**
 
@@ -35,31 +35,46 @@ exists: a path, a line range, the text of those lines, and a permalink.
 | `ANTHROPIC_API_KEY` | unset | answers; unset means search-only answers |
 | `REPOLENS_ANSWER_MODEL` | `claude-sonnet-5-5` | the agent and single-shot calls |
 | `REPOLENS_REWRITE_MODEL` | `claude-haiku-5-5` | the follow-up rewrite |
+| `REPOLENS_ALLOWED_HOSTS` | `localhost,127.0.0.1,api` | the API's host check (decision 18); `api` is the compose service name |
 | `VOYAGE_API_KEY` | unset | voyage-code-3, when `REPOLENS_EMBEDDER` selects it |
 
 The budgets and limits are design parameters (proposal.md, Assumptions), held in one frozen dataclass in the
-code. They are not settings. Tests pass smaller ones, and the graph version (decision 14) changes when they do.
+code. They are not settings. Tests pass smaller ones, including budgets of a fraction of a second, and the graph
+version (decision 14) changes when they do.
 
 ## The event contract
 
-`POST /ask` takes `{"question": 1 to 2,000 characters, "history": up to 20 turns of {"question", "answer"},
-"mode": "agent" | "single_shot"}`, with `agent` as the default mode. It answers with `text/event-stream`. Each
-event is `event: <name>`, then `data: <one JSON object>`, then a blank line.
+**The request:** `POST /ask` with a JSON body:
+- `question`: 1 to 2,000 characters;
+- `history`: up to 20 earlier turns, each `{"question": up to 2,000 characters, "answer": up to 20,000
+  characters}`;
+- `mode`: `agent` (the default) or `single_shot`.
+
+**The response:** `text/event-stream`. Each event is `event: <name>`, then `data: <one JSON object>`, then a
+blank line.
 
 | Event | Data | When |
 |---|---|---|
 | `step` | `kind` plus fields: `rewrite` {`question`}, `rewrite_skipped` {`reason`}, `history_trimmed` {`kept`}, `retrieve` {`hits`}, `tool` {`name`, `input`, `ok`, `handles`}, `retry` {`attempt`, `reason`}, `repair` {`errors`}, `final_pass` {`reason`} | as the run progresses |
 | `token` | `text` | provisional answer text, as it streams |
 | `reset` | `{}` | the provisional text so far is void: a retry or a repair follows, or the turn ended in a tool call |
-| `answer` | `mode` (`agent`, `single_shot`, `search`), `outcome`, `stop_reason`, `text`, `citations` [{`n`, `path`, `start_line`, `end_line`, `permalink`, `lines`}], `dropped` [{`citation`, `reason`}] | once, after validation |
-| `usage` | `models` {id: {`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`}}, `cost_usd`, `prices_as_of`, `model_calls`, `attempts`, `latency_ms`, `ttft_ms`, `prompt_version`, `graph_version`, `trace_id` | once, after `answer` |
+| `answer` | `mode` (`agent`, `single_shot`, `search`), `outcome`, `stop_reason`, `text`, `citations` [{`n`, `path`, `start_line`, `end_line`, `permalink` (string or null), `lines` (list of strings, one per line)}], `dropped` [{`citation`, `reason`}] | once, after validation, unless the run failed |
+| `usage` | `models` {id: {`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`}}, `cost_usd` (number or null), `prices_as_of`, `model_calls`, `attempts`, `latency_ms`, `ttft_ms` (number or null), `prompt_version`, `graph_version`, `trace_id` | once, after `answer`, or after `error` when any model call was made |
 | `error` | `code` (`upstream`, `auth`, `spend_limit`, `internal`), `message` | when the run fails |
 | `done` | `{}` | always, last |
 
-- `outcome` is one of `answered`, `not_found`, `refused`, `failed` or `search_only`.
-- `stop_reason` is one of `end_turn`, `tool_budget`, `time_budget`, `token_budget`, `max_tokens`, `refusal`,
-  `error` or `no_key`.
-- The answer `text` is Markdown. Each citation appears in it as `[n](#cite-n)`, and `n` indexes `citations`.
+- A run that succeeds sends `answer`, `usage`, `done`. A run that fails sends `error`, then `usage` when any
+  model call was made, then `done`, and no `answer`.
+- `outcome` is one of:
+  - `answered`: at least one valid citation;
+  - `not_found`: the run ended normally (`end_turn`) and no valid citation remains;
+  - `incomplete`: a budget or `max_tokens` stopped the run and no valid citation remains;
+  - `refused`: the model declined;
+  - `search_only`: no API key.
+- `stop_reason` is one of `end_turn`, `tool_budget`, `time_budget`, `token_budget`, `max_tokens`, `refusal` or
+  `no_key`.
+- The answer `text` is Markdown. Each citation appears in it as `[n](#cite-n)`, where `n` indexes `citations`.
+  `lines` holds the cited lines escaped as in the source blocks (decision 5).
 - Errors found before the stream starts get the JSON errors that `/search` returns: 422 for invalid input, 404
   with no ready index, 409 on an embedder mismatch, and 503 when the embedder cannot load.
 
@@ -69,12 +84,15 @@ The web change (task group 3) builds against this table, so a change to it needs
 
 ### 1. LangGraph runs the loop, and the official SDK makes every call (ADR-0004)
 
-The graph has the nodes `rewrite`, `retrieve`, `model`, `tools`, `validate` and `finish`. Conditional edges
-carry every stop condition (decision 8).
+The graph has the nodes `rewrite`, `retrieve`, `model`, `tools`, `validate`, `repair` and `finish`. Conditional
+edges carry every stop condition (decision 8).
 - The nodes are async functions over a typed state.
 - There is no checkpointer: each question is one run.
-- Nodes emit events through LangGraph's custom stream, and the endpoint forwards them.
+- Nodes emit events with LangGraph's stream writer, and the endpoint reads them with
+  `astream(stream_mode="custom")`. This works in async nodes on Python 3.11 and later.
 - LangGraph's recursion limit, 30 steps, is a second fence behind the budgets.
+- LangSmith tracing, which `langchain-core` can switch on from environment variables, is disabled in code
+  around every run, so a stray variable cannot send content anywhere.
 
 Inside the nodes, every model call goes through RepoLens's client module (decision 2), which uses the
 `anthropic` SDK directly.
@@ -100,23 +118,25 @@ with a per-file exception. The module builds an `AsyncAnthropic` client:
 - with the SDK's OpenTelemetry option set (decision 15).
 
 Every call streams (`messages.stream`), forwards text deltas, and returns a typed outcome: `Completed`,
-`Refused`, `Truncated` (the `max_tokens` stop reason) or `Failed` with a kind. Each outcome carries the usage of
-every attempt.
+`Refused`, `Truncated` (the `max_tokens` stop reason) or `Failed` with a kind. Each outcome carries the usage
+that each attempt reported. A stream cancelled or failed part-way counts the usage it reported before it ended.
 
-**Retried:** connection errors and timeouts, 408, 429, 500, 502, 503, 504, 529, and an `overloaded_error` or
-`api_error` event in the middle of a stream.
+**Retried:** connection errors and timeouts, 408, 429, every status of 500 or above (529 included), and an
+`overloaded_error` or `api_error` event in the middle of a stream.
 
 **Not retried:**
 - every other 4xx;
 - a spend-limit 429, which has no `retry-after` and carries `error.details.error_code`
   `enforced_spend_limit_reached`;
+- a `retry-after` longer than 10 s, which fails with `upstream` and says how long the API asked to wait;
 - a refusal.
 
 **Timing:**
 - at most 3 attempts;
-- 1 s and then 2 s apart, plus up to 0.5 s of jitter, or the `retry-after` value up to 10 s;
+- 1 s and then 2 s apart, plus up to 0.5 s of jitter, or exactly the `retry-after` value;
 - no attempt starts after the hard stop;
-- a retry after text was forwarded emits `reset` first.
+- a retry after text was forwarded emits `reset` first;
+- the sleep function and the jitter are injected, so tests check the requested delays without waiting.
 
 - Rejected: the SDK's built-in retries. They cannot see the question's time budget, they do not retry a stream
   that fails part-way, and their attempts never reach the usage count.
@@ -129,9 +149,10 @@ every attempt.
 - Thinking text is not displayed: `display` keeps its default, which omits it.
 - Thinking blocks go back to the model unchanged within a run.
 
-**History within a run is append-only.** The system prompt, the tools and the earlier messages never change, so
-the model's history-editing check always passes and the cache stays warm. A tool result is cut to size before
-it is appended, never after.
+**History within a run is append-only.** Every request in a run sends the same system prompt and the same tool
+definitions, and repeats the earlier messages unchanged, thinking blocks included. The model's history-editing
+check then always passes, and the cache stays warm. A tool result is cut to size before it is appended, never
+after.
 
 **Rewrites:** `claude-haiku-5-5`, with `thinking: {"type": "disabled"}`, effort `low` and `max_tokens` 300.
 
@@ -141,7 +162,8 @@ Claude Sonnet 5.5 rejects forced tool choice (`any` or `tool`), so RepoLens send
   it costs in quality. The next change's evals can compare effort levels.
 - Rejected: effort `high`, the model's default. It spends more thinking tokens, billed as output, on every
   step of a loop that already reasons through its tool calls.
-- Rejected: Claude Opus 5.5 for answers. It costs twice as much; the evals can compare it later.
+- Rejected: Claude Opus 5.5 for answers. At list prices it costs twice as much ($4 and $20 per million input
+  and output tokens, against $2 and $10). The evals can compare it later.
 
 ### 4. Prompt caching
 
@@ -154,15 +176,15 @@ There are two cache breakpoints:
 Everything that varies per question comes after the system prompt: the fence tag, the sources, the history and
 the question.
 
-The final pass sets `tool_choice: none`. That change makes the next call miss the message cache, while the
-tools and the system prompt stay cached. One uncached read of the conversation is accepted, for the guarantee
-that the final pass calls no tool.
+The final pass and the repair set `tool_choice: none`. That change makes the call miss the message cache, while
+the tools and the system prompt stay cached. One uncached read of the conversation is accepted, for the
+guarantee that those calls use no tool.
 
 - Rejected: no caching. Every call in the loop would pay full price for the whole conversation again.
 - Rejected: moving explicit breakpoints forward by hand. The automatic breakpoint does the same, with no
   bookkeeping.
 
-### 5. Source blocks
+### 5. Source blocks and other repository text
 
 ```text
 <source-{tag} id="S3" path="app/auth.py" lines="10-42" flags="instruction_like">
@@ -172,8 +194,13 @@ that the final pass calls no tool.
 ```
 
 - **The tag:** `{tag}` is 16 hexadecimal characters from `secrets.token_hex(8)`, drawn for each question and
-  declared once at the top of the first user message. If any text bound for the prompt contains
-  `source-{tag}` or `history-{tag}`, a new tag is drawn.
+  declared once at the top of the first user message. If any text bound for the prompt contains the tag, a new
+  tag is drawn.
+- **All repository text is fenced:** file content in `source` blocks, a directory listing in a `listing` block,
+  and suggested paths in a `paths` block, each tagged the same way. A tool result holds only these blocks and
+  RepoLens's own fixed sentences. The path the model asked for is never echoed back.
+- **Paths are JSON strings:** attribute values and listing lines are written with JSON string escaping, so a
+  file name with a quote, an angle bracket or a newline cannot break out of its attribute or its line.
 - **Hidden characters:** the classes the guardrails flag are shown escaped, as `<U+202E>`, both to the model and
   in the UI. The model and the reader then see what a human reviewer would miss.
 - **Long lines:** a line over 500 characters is cut, with a marker that gives its full length.
@@ -198,16 +225,26 @@ non-blank line of the block, trimmed, must appear, trimmed, among the cited line
 - a line-number prefix copied from a source block is ignored;
 - a line that is only an ellipsis (`...` or `…`, optionally after `#` or `//`) is skipped.
 
-**Repair:** when any citation is invalid, one extra call without tools receives the validator's errors. Each
-error names the citation and the reason, and the block that does cover the range, when one does. That answer
-is validated again. Any citation still invalid is removed from the text and listed in `dropped`.
+**Repair:** when any citation is invalid, one extra call receives the validator's errors. Each error names the
+citation and the reason, and the block that does cover the range, when one does. In agent mode the repair keeps
+the same tool definitions and sets `tool_choice: none`, because the history holds tool calls and thinking blocks
+that a request without tools would reject. Single-shot runs have no tools at all. The repair answer is validated
+again, and any citation still invalid is removed from the text and listed in `dropped`. No repair runs after the
+hard stop.
 
-**Not found:** an answer with no valid citation left becomes exactly "Not found in this codebase." An answer
-that already is exactly that sentence needs no repair.
+**Outcomes:** an answer with at least one valid citation is `answered`. With none left:
+- after a normal end, the text becomes exactly "Not found in this codebase." and the outcome is `not_found`; an
+  answer that already is exactly that sentence needs no repair;
+- after a budget or `max_tokens` stop, the text says the run stopped at that limit before it could cite the code,
+  and the outcome is `incomplete`. RepoLens does not claim the code lacks an answer it never finished looking
+  for.
 
-**Rendering:** each distinct valid (block, start, end) gets a number, in order of first use, and the text
-carries `[n](#cite-n)`. The `citations` list holds the path, the lines, the permalink and the cited text,
-escaped as in the block.
+**Rendering:**
+- Model-written links whose target starts with `#cite-` are first replaced by their link text, so the model
+  cannot forge a reference.
+- Each distinct valid (block, start, end) then gets a number, in order of first use, and the text carries
+  `[n](#cite-n)`.
+- The `citations` list holds the path, the lines, the permalink and the cited text, escaped as in the block.
 
 - Rejected: citations as structured JSON output. The reader sees prose with references in it, and a separate
   list drifts away from the text.
@@ -221,17 +258,19 @@ escaped as in the block.
 **The tools:**
 
 - `search_code` {`query`: 1 to 500 characters; `mode`: hybrid, dense or fts, default hybrid; `k`: 1 to 10,
-  default 6}. Runs the same search as `/search` and returns blocks.
+  default 6}. Runs the same search as `/search`, for the question's repository, and returns blocks.
 - `open_file` {`path`; `start_line` of 1 or more, default 1; `end_line` not before `start_line`}. Returns
   stored lines, clamped to the file, at most 200 per call, with a marker naming the next start line.
-  - An unknown path returns an error with up to 3 of the closest indexed paths.
+  - An unknown path returns an error, with up to 3 of the closest indexed paths in a `paths` block.
   - A file skipped at ingest returns its skip reason, never its content.
-- `list_directory` {`path`, default the root}. Returns the direct children among indexed paths, with a line
-  count for each file and a file count for each folder, at most 200 entries.
+- `list_directory` {`path`, default the root}. Returns the direct children among indexed paths, in a `listing`
+  block, with a line count for each file and a file count for each folder, at most 200 entries.
 
-**Paths** are relative and normalised. An absolute path, or one containing `..`, is an error. The tools read
+**Paths** are relative and normalised. An absolute path, or one with a `..` segment, is an error. The tools read
 the repository whose id was fixed when the question started. If an ingest replaces the index mid-answer, the
-tools then return an error instead of mixing two indexes.
+tools then return an error instead of mixing two indexes. Both `/search` and the tools use one search function,
+which takes that repository id, and one lookup that returns chunk rows (text, header, lines, flags, permalink)
+by id.
 
 **The dispatcher:**
 - An unknown tool gets an error result.
@@ -239,8 +278,9 @@ tools then return an error instead of mixing two indexes.
 - Each call has a 5 s timeout.
 - Any exception becomes "the tool failed", with only the exception type logged.
 - A result over 12,000 characters is cut at a line, with a marker.
-- Every `tool_use` gets a `tool_result`, including calls refused for the budget.
-- Tools run one at a time, in the order the model asked for them.
+- Every `tool_use` gets a `tool_result`, including calls refused for a budget.
+- Tools run one at a time, in the order the model asked for them. No tool call starts after 60 s; later calls
+  get the time-budget error.
 
 `eager_input_streaming` stays off. The inputs are a few dozen bytes, and buffered inputs keep the API's own
 validation, which RepoLens repeats.
@@ -264,8 +304,9 @@ validation, which RepoLens repeats.
 - a projected prompt under 60,000 tokens. The projection is the previous call's input, cache reads and writes
   included, plus an estimate of what was appended since.
 
-When a check fails, the next call is the final pass. It keeps the same tools, sets `tool_choice: none`, and
-adds a short user message saying the tools are finished, so the model answers from what it has read.
+When a check fails, the next call is the final pass. It keeps the same tools, sets `tool_choice: none`, and adds
+a short note saying the tools are finished, so the model answers from what it has read. The note is a text block
+after the tool results, in the same user message.
 
 **When the model asks for more tools than remain,** the extra calls get an error result ("tool budget used
 up").
@@ -273,8 +314,8 @@ up").
 **A turn that stops at `max_tokens` with a `tool_use` block** runs none of its tools, because their inputs may
 be cut off. Each gets an error result, and then the final pass runs.
 
-**At 90 s,** the call in flight is cancelled, the text received so far is validated as the answer, and the stop
-reason is `time_budget`.
+**At 90 s,** the call in flight is cancelled, and the text received so far is validated as the answer, with no
+repair. The stop reason is `time_budget`.
 
 - Rejected: a dollar budget per question. The budgets above already bound the worst case (about $1.84, see
   proposal.md). A dollar check must assume the full `max_tokens` for the next call, so it would end most loops
@@ -284,8 +325,10 @@ reason is `time_budget`.
 
 ### 9. Follow-ups and history
 
-The request carries up to 20 earlier turns. They are trimmed, oldest turn first, to 6,000 estimated tokens:
-characters divided by 3, a deliberate over-estimate for code.
+The request carries up to 20 earlier turns. They are kept whole, newest first, while they fit 6,000 estimated
+tokens: characters divided by 3, a deliberate over-estimate for code. The first turn that does not fit, and every
+older one, is dropped. When even the newest turn does not fit, no history is sent, and the step reports 0 turns
+kept.
 
 **With history,** Claude Haiku 5.5 rewrites the latest question into a standalone one, which drives the
 prefetch. The rewrite must be non-empty and at most 500 characters. Otherwise, and on any failure, the original
@@ -308,10 +351,11 @@ The same graph, with tools off: rewrite, retrieve, one call without tools, valid
 
 ### 11. The `/ask` stream
 
-- The endpoint returns a Starlette `StreamingResponse` with `text/event-stream` and `cache-control: no-cache`.
-  The contract is in the table above.
+- The endpoint returns a Starlette `StreamingResponse` with `text/event-stream` and
+  `cache-control: no-cache, no-transform`. The contract is in the table above.
 - A client disconnect cancels the run, including the model stream in flight, so no tokens are spent on a
-  reader who has left.
+  reader who has left. Its test runs the app under uvicorn on 127.0.0.1, because an in-process test client
+  cannot drop a stream part-way.
 
 - Rejected: `sse-starlette`. A dependency for a few lines of framing.
 - Rejected: WebSockets. One-way streaming over plain HTTP is simpler to proxy.
@@ -325,8 +369,9 @@ each at that model's own price:
 - cache reads times the cache-read price;
 - output tokens times the output price.
 
-Usage sums every attempt and both models. A model missing from the table gives `cost_usd: null` and a warning
-log line; it never fails a request. Time to first token is measured to the first text delta of the answer.
+Usage sums the reported usage of every attempt, for both models. A model missing from the table gives
+`cost_usd: null` and a warning log line; it never fails a request. Time to first token is measured to the first
+text delta of the answer.
 
 - Rejected: the Usage and Cost API. It needs an admin key and is not per request.
 
@@ -343,11 +388,18 @@ profiles) is never used, because the key is always passed explicitly and no clie
 
 ### 14. Prompt and graph versions
 
-- `prompt_version`: the first 12 hexadecimal characters of a SHA-256 over the canonical JSON of the system
-  prompts and the tool definitions, exactly as sent.
+Every fixed instruction text lives in the prompt files:
+- the system prompts for answers and rewrites;
+- the preamble that declares the tag;
+- the final-pass note;
+- the repair message template.
+
+**The versions:**
+- `prompt_version`: the first 12 hexadecimal characters of a SHA-256 over the canonical JSON of those files and
+  the tool definitions, exactly as sent.
 - `graph_version`: the same hash over the compiled graph's nodes and edges and the budget parameters.
 
-Both appear in the `usage` event, on the `answer` span and in each recording.
+Both appear in the `usage` event, on the `answer` span and in each recording, next to the model ids.
 
 - Rejected: version numbers bumped by hand. They drift from what they describe.
 
@@ -359,12 +411,12 @@ Because the option is set in code, no environment variable can switch content on
 
 **RepoLens adds:**
 - an `answer` span: outcome, stop reason, versions, cost and counts;
-- one child span per graph node: `answer.rewrite`, `answer.retrieve`, `answer.model`, `answer.tools` and
-  `answer.validate`;
+- one child span per graph node: `answer.rewrite`, `answer.retrieve`, `answer.model`, `answer.tools`,
+  `answer.validate`, `answer.repair` and `answer.finish`;
 - an `answer.tool` span per call, with the tool name, duration, result size and error flag.
 
 No span or log line carries the question, the history, the answer, a prompt, a tool input or file text. The
-SDK's logger is held at WARNING.
+SDK's logger is held at WARNING, and LangSmith tracing is off (decision 1).
 
 - Rejected: hand-written GenAI spans for model calls. They would duplicate the SDK's, which already set the
   GenAI token attributes.
@@ -381,10 +433,15 @@ Messages API event streams of two kinds:
 The stub lives in `api/tests/`. `create_app` takes an optional model-client factory, just as it takes an
 embedder and a scanner, and production passes none.
 
-**Recordings:** four live runs on tiny-shop with bge-small. Each is stored as JSON: the prompt version, the
-models, each request body with the fence tag replaced by a placeholder, and each response stream. The replay
-test rebuilds the same run, and fails when a request differs from its recording, naming the first difference and
-`make record-answers`. The four runs:
+**Recordings:** four live runs on tiny-shop. Each is stored as JSON:
+- the prompt version and the models;
+- each request body, with the fence tag replaced by a placeholder;
+- each response stream;
+- the chunk ids that each search returned.
+
+The replay rebuilds the same run. Its searches return the recorded chunk ids, so differences in vector
+arithmetic between CPU architectures cannot reorder results. It fails when a request differs from its recording,
+naming the first difference and `make record-answers`. The four runs:
 - an agent answer: how passwords are hashed and checked;
 - a follow-up through the rewrite: where that function is called;
 - a single-shot answer: where the auth token is verified;
@@ -396,10 +453,12 @@ test rebuilds the same run, and fails when a request differs from its recording,
 ### 17. Web
 
 **Routing:** the browser talks only to the web server. Route handlers proxy `POST /api/ask` (streamed through
-unchanged), `POST /api/repos` and `GET /api/repos/current` to the API.
+unchanged), `POST /api/repos` and `GET /api/repos/current` to the API. Next.js's response compression is off,
+because gzip would buffer the stream; the app is served locally.
 
 **Streaming:** an SSE parser over `fetch` and `ReadableStream` (`EventSource` cannot POST), and a reducer from
-events to chat state. Both are unit-tested on recorded event text.
+events to chat state. Both are unit-tested on recorded event text. A JSON error returned before the stream starts
+is shown as the run's error.
 
 **Rendering answers:** `react-markdown`, with no raw HTML. An image renders as its alt text. A link renders as
 plain text, except `#cite-n`, which renders as a chip.
@@ -408,9 +467,18 @@ plain text, except `#cite-n`, which renders as a chip.
 shiki: its core build, the JavaScript regex engine, a fixed set of languages and one theme, loaded the first
 time a chip opens.
 
-**Content-Security-Policy on every page:** `default-src 'self'; img-src 'self' data:; connect-src 'self';
-frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. Inline scripts and styles are allowed,
-because Next.js and shiki need them.
+**Content-Security-Policy on every page, in the production build:**
+
+```text
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; frame-ancestors 'none';
+object-src 'none'; base-uri 'self'; form-action 'self'
+```
+
+Inline scripts are allowed because Next.js hydrates with them, and inline styles because shiki colours with
+them. Cross-site scripting is prevented at the source instead, since answers render with no raw HTML. The policy's
+job here is to stop an answer from loading anything remote. The development server adds `'unsafe-eval'`, which
+React's refresh needs.
 
 **The rest of the page:**
 - The session cost sums `usage.cost_usd`.
@@ -419,19 +487,30 @@ because Next.js and shiki need them.
 
 - Rejected: `EventSource`. It sends GET only, which would put the question in a URL.
 - Rejected: highlighting on the API. The browser already has the lines, and the API stays free of rendering.
-- Rejected: Prism. It is smaller, but its grammars miss TSX details that shiki's grammars, the same ones VS
-  Code uses, handle.
+- Rejected: Prism. It is smaller, but shiki uses the TextMate grammars that VS Code uses, so code looks as it
+  does in the reader's editor.
+- Rejected: a nonce-based policy. It forces every page to render dynamically, to guard against script injection
+  that the Markdown rendering already rules out.
 
-### 18. Keys in the stack
+### 18. Keys in the stack, and requests from other sites
 
-Compose gives the API the `env_file` `.env.local`, with `required: false`. Keys arrive when the file exists, and
-the keyless stack still starts. The smoke test runs keyless. It checks that:
-- `/health` reports `no_key`;
-- `/ask` returns a search-mode answer;
-- the web page sends the Content-Security-Policy.
+Compose already gives the API `.env.local` when the file exists (`env_file` with `required: false`), and the
+stack starts without it. This change adds tests, not configuration: the smoke test runs keyless and checks that
+`/health` reports `no_key`, that `/ask` returns a search-mode answer, and that the web page sends the policy.
+
+A page on another site, open in the user's browser, must not be able to spend the key or swap the index:
+- **The API** refuses any `Host` outside `REPOLENS_ALLOWED_HOSTS`, with Starlette's trusted-host middleware.
+  That stops DNS rebinding.
+- FastAPI refuses a JSON body sent without a JSON content type. Checked on 0.165.0, it answers 422 both to
+  `text/plain` and to no content type at all, and a test keeps that true. The API sends no CORS headers, so a
+  cross-site page cannot send it a JSON request either.
+- **The web proxy routes** refuse a body that is not JSON (415), an `Origin` from another site (403) and a
+  `Host` outside the local names (403).
 
 - Rejected: `ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}` from the shell. It puts the key in shell history and
   process listings.
+- Rejected: CSRF tokens. There are no sessions or forms; the origin, host and content-type checks close the
+  same hole with less code.
 
 ### 19. voyage-code-3
 
@@ -444,9 +523,10 @@ the keyless stack still starts. The smoke test runs keyless. It checks that:
 It speaks HTTP through `urllib.request`, with a 30 s timeout and the model client's transient-failure retries (3
 attempts).
 
-**Token counts** come from the model's tokenizer on the Hugging Face Hub, pinned to a revision and fetched like
-the local models. The image carries it, so switching embedders needs no download. The chunk cap stays at 1,024
-tokens, so chunks match the local models' chunks as closely as the tokenizers allow.
+**Token counts** come from the model's tokenizer on the Hugging Face Hub: `MongoDB/voyage-code-3`, where
+`voyageai/voyage-code-3` now redirects, pinned to revision `fc45be56eee91614eb32585585acf252197b53a1` and
+fetched like the local models. The image carries it, so switching embedders needs no download. The chunk cap
+stays at 1,024 tokens, so chunks match the local models' chunks as closely as the tokenizers allow.
 
 **Batches** stay under Voyage's per-request limits on inputs and tokens. The limits are read from Voyage's
 documentation when the embedder is built, and they are recorded in the code as parameters.
@@ -466,18 +546,22 @@ time.
 
 ## Risks / Trade-offs
 
+- [Answers send repository text to Anthropic, and voyage-code-3 sends every chunk to Voyage] → Both are opt-in by
+  key, the README says so, and keyless use sends nothing anywhere.
 - [The SDK's tracing is in beta, so span names and attributes can change] → The SDK version is pinned, and a test
   asserts the attributes RepoLens relies on, so an upgrade that changes them fails CI.
 - [The model ignores the citation format, or cites lines it was not shown] → The validator, the single repair
-  and the "not found" rule bound the damage. The next change measures how often it happens.
+  and the outcome rules bound the damage. The next change measures how often it happens.
 - [Prompt injection in repository text] → The fences, the escaping, the flags and the system prompt reduce the
   risk; they do not remove it. The tools cannot reach anything outside the index, and the UI loads nothing
   remote, which limits what a successful injection can do. The next change's injection suite measures the rest.
+- [Retries can multiply the worst case] → The $1.84 bound excludes retried failures; three attempts per call
+  could triple it in the worst case. The hard stop at 90 s caps how many attempts fit.
 - [Recordings tie CI to a paid re-recording whenever a prompt changes] → That is intended: a prompt change must
   be re-measured. A re-recording costs under $0.50, and the make target prints its estimate first.
 - [Cost figures come from list prices on one date] → The table is dated, every answer reports the date, and the
   UI labels the cost as an estimate.
 - [Voyage keys without a payment method get low rate limits] → The batching respects the limits, ingest reports
   progress, and the key setup is put to the maintainer as a choice before the first run.
-- [The character-based token estimate is coarse] → It is used only for trimming history and for the projection
-  of the next prompt. The bound that matters, `max_tokens`, is enforced by the API.
+- [The character-based token estimate is coarse] → It is used only to trim history and to project the next
+  prompt. The bound that matters, `max_tokens`, is enforced by the API.

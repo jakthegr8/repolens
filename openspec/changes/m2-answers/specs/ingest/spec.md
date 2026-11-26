@@ -5,9 +5,9 @@
 ### Requirement: voyage-code-3 is an opt-in hosted embedder
 
 With `REPOLENS_EMBEDDER` set to `voyage-code-3`, the system SHALL embed through Voyage's API with
-`VOYAGE_API_KEY`. It SHALL count tokens with the model's pinned tokenizer, and SHALL never let the API truncate
-an input. Without the key, ingest SHALL fail before fetching the source, and search SHALL return 503, each
-naming the variable.
+`VOYAGE_API_KEY`, which sends every chunk's text to Voyage. It SHALL count tokens with the model's pinned
+tokenizer, and SHALL never let the API truncate an input. Without the key, ingest SHALL fail before fetching the
+source, and search SHALL return 503, each naming the variable.
 
 #### Scenario: Request shape
 

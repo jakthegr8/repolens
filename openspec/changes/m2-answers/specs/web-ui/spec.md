@@ -68,6 +68,20 @@ dropped, and SHALL show the error message when a run fails.
 - **THEN** the chat shows the error message, and accepts a new question
 - **AND** `web/src/lib/chat.test.ts` ("ends on error") proves it
 
+#### Scenario: A JSON error before the stream (negative)
+
+- **GIVEN** `/api/ask` answers 409 or 404 with a JSON error instead of a stream
+- **WHEN** the chat sends a question
+- **THEN** it shows the API's message as the run's error, and accepts a new question
+- **AND** `web/src/lib/ask.test.ts` ("shows a JSON error before the stream") proves it
+
+#### Scenario: The proxy passes the stream through
+
+- **GIVEN** an API that streams events slowly
+- **WHEN** `POST /api/ask` is called
+- **THEN** each event reaches the caller as the API sends it, unchanged, with no compression
+- **AND** `web/src/app/api/ask/route.test.ts` ("streams the API's events through unchanged") proves it
+
 ### Requirement: Citation chips open the cited lines
 
 Each `#cite-n` reference SHALL render as a chip that names the path and lines. Opening it SHALL show the cited
@@ -146,5 +160,6 @@ connections and frames to the web app's own origin.
 #### Scenario: The policy is sent (negative)
 
 - **WHEN** the home page is served by the production build
-- **THEN** its `Content-Security-Policy` header limits `img-src`, `connect-src` and `frame-src` as designed
+- **THEN** its `Content-Security-Policy` header holds `img-src 'self' data:`, `connect-src 'self'`,
+  `frame-src 'none'`, `frame-ancestors 'none'`, `object-src 'none'` and `script-src 'self' 'unsafe-inline'`
 - **AND** `web/src/lib/security.test.ts` ("builds the policy") and `scripts/compose-smoke.sh` prove it
