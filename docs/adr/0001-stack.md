@@ -21,7 +21,8 @@ with evals. It also needs a browser UI that streams answers and shows highlighte
 - **Python with a Python UI** (Streamlit, Gradio). Rejected: quick to build, but a poor fit for a designed,
   streaming, citation-heavy interface.
 - **A dedicated vector database beside Postgres.** Rejected: one database keeps vectors, full-text search and
-  chunk metadata in the same SQL query, and runs as one container.
+  chunk metadata together, and runs as one container. (Amended 2026-11-26: dense and full-text search are two
+  queries, each joined to the chunk metadata, and fused in Python.)
 
 ## Consequences
 

@@ -17,7 +17,8 @@ The `m2-answers` design (decision 1) gives the details.
 ## Decision
 
 - The loop is a LangGraph `StateGraph` with the nodes `rewrite`, `retrieve`, `model`, `tools`, `validate`,
-  `repair` and `finish`. Conditional edges carry every stop condition.
+  `repair` and `finish`. Conditional edges route between them. (Amended 2026-11-26: the budgets are checked
+  inside the `model` node, and the hard stop inside each model call, rather than on edges.)
 - The nodes are async, and there is no checkpointer: each question is one run.
 - Nodes emit events with LangGraph's stream writer, and the endpoint reads them with
   `astream(stream_mode="custom")`.
@@ -27,7 +28,7 @@ The `m2-answers` design (decision 1) gives the details.
 ## Options considered
 
 - **A hand-written loop.** Rejected: less code today, but each stop condition would be a branch inside one
-  function. As graph edges, each is named, tested on its own and traced as its own span.
+  function. In a graph, each step is a node, tested on its own and traced as its own span.
 - **LangChain chat models (`langchain-anthropic`).** Rejected: the wrapper sits between RepoLens and the
   request fields the loop depends on: thinking blocks, cache markers, tool choice and stop reasons.
 - **The SDK's tool runner (beta).** Rejected: it runs simple loops well, but the final pass without tools, the
@@ -41,8 +42,7 @@ The `m2-answers` design (decision 1) gives the details.
 ## Consequences
 
 - `langgraph` and `langchain-core` become dependencies, although RepoLens uses no LangChain model wrapper.
-- Each stop condition is a named edge, tested by driving the graph with scripted model responses through the
-  real SDK.
+- Each stop condition is tested by driving the graph with scripted model responses through the real SDK.
 - The node functions take and return plain state, so another orchestrator can host them.
 
 ## Would change if

@@ -12,9 +12,10 @@ how AI tools were used, and what comes next.
 ## What it is
 
 RepoLens indexes one code repository at a time, a public GitHub repository or a local folder, and answers
-questions about it. Answers cite files and lines, and the server checks each citation against the index before
-the answer reaches you. An answer that no valid citation backs becomes "Not found in this codebase." Without an
-API key, RepoLens still searches, and cites every result.
+questions about it. Answers cite files and lines. The text streams in as the model writes it, and the final
+answer then replaces it, keeping only the citations that the server checked against the sources it showed the
+model. After a normal end, an answer that no valid citation backs becomes "Not found in this codebase." Without
+an API key, RepoLens still searches, and cites every result.
 
 ![An answer about the tiny-shop fixture, with one citation opened to its lines](docs/screenshots/web-keyed-chip.jpg)
 
@@ -25,8 +26,8 @@ ranks and scores, the tool steps, the tokens, cost and latency, and any dropped 
 
 ## Quickstart
 
-You need Docker with Compose. The stack binds 127.0.0.1:3000 for the web app and 127.0.0.1:8000 for the API,
-and `WEB_PORT` and `API_PORT` move them. No API key or `.env` file is required.
+You need Docker with Compose 2.24 or later. The stack binds 127.0.0.1:3000 for the web app and 127.0.0.1:8000 for
+the API, and `WEB_PORT` and `API_PORT` move them. No API key or `.env` file is required.
 
 ```bash
 docker compose up --build --wait
@@ -60,7 +61,8 @@ runs in the API container as `docker compose exec api repolens search "access to
 
 The sources root is this checkout, unless you start the stack with `REPOLENS_SOURCES` set to another folder,
 given as an absolute path. That folder is mounted read-only at `/sources`, and `{"source": "<folder name>"}`
-indexes one folder inside it. Set it on every `docker compose up`, since without it the root goes back to this
+indexes one folder inside it. The API runs as a non-root user, uid 10001, so the folder must be readable by
+others. Set it on every `docker compose up`, since without it the root goes back to this
 checkout. For example, to index the tiny-shop fixture, which needs no network:
 
 ```bash
@@ -132,11 +134,11 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
 |---|---|---|
 | API | Python 3.12 and FastAPI | The parsing bindings, local embedding runtimes, eval tooling and agent frameworks RepoLens uses are strongest in Python ([ADR-0001](docs/adr/0001-stack.md)). |
 | Web | Next.js 16, TypeScript and Tailwind | The interface streams answers and shows highlighted source for every citation, which Python UI kits fit poorly ([ADR-0001](docs/adr/0001-stack.md)). |
-| Storage | One Postgres 17 with pgvector | Vectors, full-text search and chunk metadata meet in one SQL query and one container ([ADR-0001](docs/adr/0001-stack.md), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
-| Chunking | tree-sitter, split then merge, sized by the embedder's own tokenizer | A chunk is a whole function, class or method with its context, and none is truncated ([ADR-0002](docs/adr/0002-ast-chunking.md)). |
-| Embeddings | bge-small, local; voyage-code-4 opt-in | It tied the other local candidates on quality, ingests fastest, and needs no key ([ADR-0005](docs/adr/0005-embeddings.md)). |
-| Retrieval | Exact cosine and full-text search, fused by reciprocal rank (k = 60) | An exact scan is cheap and has perfect recall at a few thousand vectors, and rank fusion needs no score calibration ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
-| Answer loop | LangGraph, with every model call made by the official `anthropic` SDK in `llm.py` | Every stop condition is an explicit edge, and one module makes, retries and costs each model call ([ADR-0004](docs/adr/0004-agent-framework.md)). |
+| Storage | One Postgres 17 with pgvector | Vectors, full-text search and chunk metadata live in one database and one container ([ADR-0001](docs/adr/0001-stack.md), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
+| Chunking | tree-sitter, split then merge, sized by the embedder's own tokenizer | Chunks follow function, class and method boundaries and carry their context, and none is truncated ([ADR-0002](docs/adr/0002-ast-chunking.md)). |
+| Embeddings | bge-small, local; voyage-code-4 opt-in | No local candidate was ahead in both search modes, so bge-small won on ingest time and size, and it needs no key ([ADR-0005](docs/adr/0005-embeddings.md)). |
+| Retrieval | Exact cosine and full-text search, fused by reciprocal rank (k = 60) | An exact scan has perfect recall, and is expected to stay cheap at one repository's scale; rank fusion needs no score calibration ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). |
+| Answer loop | LangGraph, with every model call made by the official `anthropic` SDK in `llm.py` | Each step is a graph node, traced as its own span, and one module makes, retries and costs each model call ([ADR-0004](docs/adr/0004-agent-framework.md)). |
 | Models | Claude Sonnet 5.5 answers; Claude Haiku 5.5 rewrites follow-ups and judges the evals | Haiku 5.5 lists at a twentieth of Sonnet 5.5's price in `llm.py`, so it takes the short calls. Agent mode is the default on the answer evals ([ADR-0006](docs/adr/0006-agent-default.md)). |
 | Observability | OpenTelemetry traces, JSON logs, and an append-only answer ledger | The request id is the trace id, so one id finds a request's log lines, spans and ledger row. |
 | Delivery | Docker Compose, and GitHub Actions running the gates of `make check` | One command runs the stack, and the same gates run locally and in CI. |
@@ -170,17 +172,20 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   the answer with its citations, its usage, and `done`. There are two modes
   ([test_agent.py](api/tests/answering/test_agent.py)):
   - agent, the default. Claude Sonnet 5.5 reads the top search results, and can call three tools that read only
-    the index: search the code, open a file's lines, and list a directory. A follow-up question is first
-    rewritten as a standalone one by Claude Haiku 5.5.
-  - single-shot: one call over the search results, the baseline for comparisons.
+    the index: search the code, open a file's lines, and list a directory.
+  - single-shot: one answering call over the search results, with no tools and at most one repair, the
+    baseline for comparisons.
+
+  In both modes, a follow-up question is first rewritten as a standalone one by Claude Haiku 5.5.
 
   Budgets, which are parameters: after 6 tool calls, 60 s, or a projected prompt of 60,000 tokens, the model
   must answer without tools, and the run stops at 90 s. A run cut short says which limit stopped it.
 - **Checked citations.** The model cites the source blocks it was shown, as `[S3:12-18]`. The server accepts
   only blocks it handed out for this question, with lines inside the block, and checks any quoted code against
-  those lines. Invalid citations get one repair, then are dropped and counted. An answer left with no valid
-  citation says that the codebase does not answer it
-  ([test_citations.py](api/tests/answering/test_citations.py)).
+  those lines. Invalid citations get one repair, then are dropped and counted. After a normal end, an answer
+  left with no valid citation says that the codebase does not answer it. A run that a budget stopped says which
+  limit stopped it, and a refusal says that the model declined
+  ([test_citations.py](api/tests/answering/test_citations.py), [test_agent.py](api/tests/answering/test_agent.py)).
 - **Answers without a key.** `/ask` returns the top search results as citations, and says that written answers
   need a key ([test_ask_api.py](api/tests/answering/test_ask_api.py)).
 - **Recorded answers in CI.** Live answers about the tiny-shop fixture are recorded, and CI replays them through
@@ -208,8 +213,8 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   property test checks that a file's chunks cover it exactly. Pointers: [ADR-0002](docs/adr/0002-ast-chunking.md),
   [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py). Say why syntax-tree chunks over line
   windows, and what the budget of 1,500 non-whitespace characters, a parameter, trades.]
-- [ARUN: Embeddings. bge-small runs locally with no key. Three local models were measured, and bge-small won
-  on speed and size with quality tied. voyage-code-4 is opt-in and unmeasured, because Voyage's limits for an
+- [ARUN: Embeddings. bge-small runs locally with no key. Three local models were measured, and no model was ahead
+  in both search modes, so bge-small won on speed and size. voyage-code-4 is opt-in and unmeasured, because Voyage's limits for an
   account without a payment method stopped the run. Pointers: [ADR-0005](docs/adr/0005-embeddings.md),
   [Results](#results). Say what would make you switch.]
 - [ARUN: Retrieval. Dense search is an exact cosine scan with no ANN index, and full-text search splits
@@ -325,19 +330,21 @@ Generated by `python -m repolens.evals report` from `answers.json`. Do not edit 
   call the attempt asks for. All five pass ([test_injection.py](api/tests/guardrails/test_injection.py)). In
   these runs the model called no tools at all, so the suite shows it ignoring the attempts, not the tool limits
   under pressure, and five phrasings are not every attack.
-- **Tools read only the index.** The three tools read indexed content from Postgres, with no filesystem or
-  network access ([test_tools.py](api/tests/answering/test_tools.py)).
+- **Tools read only the index.** The three tools read indexed content from Postgres, with no filesystem access.
+  Only with voyage-code-4 does `search_code` reach the network, to embed its query through Voyage's API
+  ([test_tools.py](api/tests/answering/test_tools.py)).
 - **Answers load nothing remote.** Images show as their alt text, links as plain text, and every page sends a
   Content-Security-Policy.
 - **Requests from elsewhere are refused.** The API refuses host names outside `REPOLENS_ALLOWED_HOSTS`, which
   stops DNS rebinding, and the web app refuses cross-site requests
   ([test_cross_site.py](api/tests/test_cross_site.py), [guard.test.ts](web/src/app/api/guard.test.ts)).
-- **Secrets stay out.** Gitleaks scans every file at ingest, environment files are never opened, and the keys
-  live only in `.env.local`, which compose passes to the API only.
-- **One id per request.** Every API response carries `X-Request-ID`, the request's OpenTelemetry trace id, and every
-  log line is JSON carrying the same id. Ingest phases are traced, and so is each answer: a span for the answer,
-  for each step and tool call, and for each model call. `OTEL_TRACES_EXPORTER` sends spans nowhere (the
-  default), to the console, or over OTLP.
+- **Secrets stay out.** Gitleaks scans every file at ingest, environment files included, and the walker skips
+  environment files without reading them, so none reaches the index. The keys live only in `.env.local`, which
+  compose passes to the API only.
+- **One id per request.** Every API response carries `X-Request-ID`, the request's OpenTelemetry trace id, which
+  the web app's `/api/` routes pass on. Every log line is JSON carrying the same id. Ingest phases are traced,
+  and so is each answer: a span for the answer, for each step and tool call, and for each model call.
+  `OTEL_TRACES_EXPORTER` sends spans nowhere (the default), to the console, or over OTLP.
 - **Nothing private in logs or spans.** They are built from ids, paths, counts, tokens and durations. Tests
   check that no file content, query, question or answer text reaches them
   ([test_answer_tracing.py](api/tests/answering/test_answer_tracing.py)).
@@ -424,8 +431,9 @@ Nothing here is deployed. The dashed part of the diagram is the plan.
 
 ## Development
 
-You need uv, Node 24 or later with npm, and Docker, which runs the test database and gitleaks. `make setup`
-installs the dependencies from their lockfiles.
+You need uv, Node 24 or later with npm, Docker with Compose 2.24 or later, which runs the test database and
+gitleaks, and jq, curl, shasum and python3, which the scripts use. `make setup` installs the dependencies from
+their lockfiles. The first `make check` needs the network, to fetch gitleaks and the models.
 
 ```bash
 make help

@@ -28,7 +28,7 @@ models: ## Fetch the test model and the voyage-code-4 tokenizer, pinned, into .t
 		{ uv run --locked python -m repolens.embeddings --offline $(TEST_MODEL) $(VOYAGE_MODEL) 2>/dev/null || \
 		  uv run --locked python -m repolens.embeddings $(TEST_MODEL) $(VOYAGE_MODEL); }
 
-check: spec secrets api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report ## Run every CI gate except the compose smoke
+check: spec secrets secrets-selftest api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report ## Run every CI gate except the compose smoke
 
 test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already runs)
 	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
@@ -46,7 +46,7 @@ api-types: ## Type-check the API in mypy strict mode
 api-test: test-db tools models ## Run the API tests against the test database, with no model downloads
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 uv run --locked pytest
 
-record-answers: test-db tools models ## Record the live answers CI replays (needs ANTHROPIC_API_KEY in .env.local; about $0.50)
+record-answers: test-db tools models ## Record the live answers CI replays (needs ANTHROPIC_API_KEY in .env.local; prints its estimate first)
 	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
 	[ -n "$$ANTHROPIC_API_KEY" ] || { echo "ANTHROPIC_API_KEY is not set: add it to .env.local" >&2; exit 1; }; \
 	cd api && RECORD_ANTHROPIC_API_KEY="$$ANTHROPIC_API_KEY" PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \

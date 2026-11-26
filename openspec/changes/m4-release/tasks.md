@@ -46,11 +46,11 @@ the README sections too.
 This group runs the release checks and fixes what they find, so it has no failing test of its own. A fix to code
 still gets its test first.
 
-- [ ] 4.1 Once group 3 is merged, run the clean clone of `main` (design decision 6): a fresh agent follows only
+- [x] 4.1 Once group 3 is merged, run the clean clone of `main` (design decision 6): a fresh agent follows only
   the README, keyless first, then one keyed question. Fix every step it reports as failing or unclear. verify: the
   Notes give the commit cloned, the agent's step log in short, and each finding with its fix, and `make smoke`
   passes on the clean clone.
-- [ ] 4.2 Run the cold read (design decision 7). Fix or remove every claim it finds unbacked. verify: the Notes
+- [x] 4.2 Run the cold read (design decision 7). Fix or remove every claim it finds unbacked. verify: the Notes
   list each finding and what changed, and `make check` passes.
 
 ## Notes
@@ -106,7 +106,7 @@ still gets its test first.
   them.
 - Each row comes from the code: the messages, the settings, the startup recovery that fails an interrupted
   ingest, and the migration runner, which applies only the files it has.
-- Found while building: compose tags no image, so the deploy rollback rebuilds the last good commit. Design
+- Found while building: compose keeps no earlier image, so the deploy rollback rebuilds the last good commit. Design
   decision 4 has the note.
 
 ### 2026-11-26: the README (task 3.3)
@@ -120,3 +120,74 @@ still gets its test first.
   README keeps its screenshots.
 - The reviewer agent found no blockers. Its two should-fix items, and the facts the rewrite had dropped, are
   fixed, as the pull request lists.
+
+### 2026-11-26: the clean-clone run (task 4.1)
+
+- **Cloned:** the head of #37, 14550e8, whose tree is identical to `main` at 0ed0137 after the merge. It was a
+  plain clone, with no `.env.local`, no `.tools` and no installed dependencies, and its images were built with
+  `--no-cache`.
+- **Two steps not from the README.** Every compose command ran as `COMPOSE_PROJECT_NAME=repolens-clean`,
+  because `docker-compose.yml` names its project `repolens`, and the maintainer's own stack and data use that
+  name. The keyed stack also took a compose override that points the API at the maintainer's key file, which
+  no agent read.
+- **Checked live:** a fresh agent followed only the README.
+  - Without a key: the stack came up healthy, tiny-shop indexed (10 files, 14 chunks), `/ask` returned 8 cited
+    search results, and the web app indexed, answered and opened its drawer.
+  - With a key: `/health` reported `enabled`, and the one question, "How are passwords hashed and checked?",
+    was answered in agent mode with 7 valid citations, for $0.0179.
+  - The step log ran 24 steps, from the isolation checks through `down -v`, each tied to the README section it
+    came from.
+- **Findings, each fixed:**
+  - `POST /search` had no example body, and its full-text mode is `fts`. The README now shows the body, the
+    three modes, what a hit holds, and how to run `repolens search`.
+  - Asking straight after `POST /repos` reaches the index before it is ready. The README now says to repeat
+    `GET /repos/current` until `index.status` is `ready`.
+  - The README used the sources root before defining it, never gave its default, and did not say to set
+    `REPOLENS_SOURCES` on every `up`. It now does all three, with the tiny-shop fixture as the example.
+  - `/health`'s `no_key`, and what `down` keeps, were not documented. Both are now.
+  - The API's first log line was not JSON. It came from ONNX Runtime's telemetry, which led to the
+    `local-stack` fix. Started from the fixed branch, the API wrote 9 log lines, all JSON.
+  - The RUNBOOK's 422 row said unknown fields fail everywhere. Only `POST /ask` refuses them.
+- `make smoke` passes on the clean clone.
+- M4's spend: $1.2269 in all, with this run's $0.0179.
+
+### 2026-11-26: the cold read (task 4.2)
+
+- A fresh agent read the README, RUNBOOK, AGENTS.md, CONTRIBUTING.md, the ADRs and the results in the clean
+  clone. It checked each claim against the code, the tests and the committed results. It found 15 wrong claims,
+  7 unbacked claims and 8 steps that would fail or were unclear. It found no broken relative link.
+- **Fixed in code:** the web app's `/api/` routes now pass on `X-Request-ID`, with a failing test first. `make
+  check` now runs `secrets-selftest`, as CI does.
+- **Fixed in the README:**
+  - The answer streams as a draft before the final answer replaces it.
+  - "Not found in this codebase." comes only after a normal end.
+  - Vectors and full-text search live in one database, not one query.
+  - Chunks follow syntax boundaries rather than being whole definitions.
+  - No local embedding model was ahead in both search modes.
+  - The exact scan's cost is an expectation, not a measurement.
+  - The loop's steps are nodes, not edges.
+  - Single-shot can make one repair, and the rewrite runs in both modes.
+  - With voyage-code-4, `search_code` reaches the network.
+  - Gitleaks reads environment files, and the walker skips them.
+  - The prerequisites are complete, and a local folder needs the non-root uid.
+- **Fixed in the RUNBOOK:**
+  - The `upstream` cause is in `model call failed` log lines.
+  - The API container must be recreated after the key file changes.
+  - Voyage's 503 cause applies to `/search` only.
+  - Compose names and replaces the images.
+  - The smoke needs the stack stopped.
+  - A local clone's revision is a content hash.
+- **Fixed elsewhere:**
+  - AGENTS.md and the Makefile: `eval-retrieval` needs the network on every run, and `record-answers` gives its
+    estimate and measured cost.
+  - CONTRIBUTING: each task ends with its verify step.
+  - The ADRs, with dated amendments:
+    - 0001: two queries, fused in Python.
+    - 0003: expectations, not measurements.
+    - 0004: the budgets sit inside the `model` node.
+    - 0005: cites c2995f5, gives the measured image size, notes that no later change took up ranking, and
+      says the answer question is still open.
+    - 0006: single-shot's repair, and the `git show` form of its link.
+- **Not changed:** the CI badge and ADR-0006's blob link point at a private repository today. Both resolve once
+  it is public, and ADR-0006 also gives the `git show` form.
+

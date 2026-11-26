@@ -8,7 +8,8 @@ Questions about code mix two kinds of query.
 - **Concepts:** "where is auth enforced?". These need semantic (dense) search.
 - **Identifiers:** `verify_token`, `ApiClient`. These need exact lexical matching.
 
-Neither method alone serves both. At this scale, one repository holds thousands of chunks, not millions.
+Neither method alone serves both. At this scale, one repository is expected to hold thousands of chunks, not
+millions. No committed measurement records the count yet.
 
 ## Decision
 
@@ -26,7 +27,8 @@ Postgres 17 with pgvector holds everything: files, chunks, vectors and full-text
 
 - **A dedicated vector database** (Qdrant, Weaviate). Rejected: a second store to run and keep in sync, and no
   SQL joins with chunk metadata.
-- **An HNSW index now.** Rejected: at a few thousand vectors an exact scan is cheap and has perfect recall. An
+- **An HNSW index now.** Rejected: an exact scan has perfect recall, and is expected to be cheap at a few
+  thousand vectors, though no committed measurement records its latency yet. An
   approximate index would make recall a tuning knob before scale needs one.
 - **AND-semantics queries** (`plainto_tsquery`, `websearch_to_tsquery`). Rejected: a whole question rarely
   shares every word with the chunk that answers it. Observed on 2026-11-26 with Postgres 17 (reproduce with the
@@ -47,7 +49,8 @@ Postgres 17 with pgvector holds everything: files, chunks, vectors and full-text
 ## Consequences
 
 - One container and one backup, and search, metadata and citations can share a single query.
-- Full-text ranking is weaker than BM25 on long documents. Chunks are short, which narrows the gap.
+- Full-text ranking is weaker than BM25 on long documents. Chunks are short, which may narrow the gap, though
+  nothing measures it yet.
 
 ## Would change if
 
