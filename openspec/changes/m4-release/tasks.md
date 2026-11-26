@@ -146,9 +146,11 @@ still gets its test first.
     `REPOLENS_SOURCES` on every `up`. It now does all three, with the tiny-shop fixture as the example.
   - `/health`'s `no_key`, and what `down` keeps, were not documented. Both are now.
   - The API's first log line was not JSON. It came from ONNX Runtime's telemetry, which led to the
-    `local-stack` fix. Started from the fixed branch, the API wrote 9 log lines, all JSON.
+    `local-stack` fix. Checked on this branch, not on the clean clone: the API, started from it, wrote 9 log
+    lines, all JSON.
   - The RUNBOOK's 422 row said unknown fields fail everywhere. Only `POST /ask` refuses them.
-- `make smoke` passes on the clean clone.
+- `make smoke` passed on the clean clone at 14550e8, before these fixes. CI's `compose-smoke` job runs it on this
+  branch.
 - M4's spend: $1.2269 in all, with this run's $0.0179.
 
 ### 2026-11-26: the cold read (task 4.2)
@@ -190,4 +192,6 @@ still gets its test first.
     - 0006: single-shot's repair, and the `git show` form of its link.
 - **Not changed:** the CI badge and ADR-0006's blob link point at a private repository today. Both resolve once
   it is public, and ADR-0006 also gives the `git show` form.
+- `make check` passes on 8ded139, the commit with every fix, and again at the head of this group's branch, after
+  the reviewer's wording fixes.
 
