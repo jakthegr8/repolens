@@ -177,3 +177,14 @@
   - The model made no tool calls in any of the five runs, since the first search found enough. So the suite
     shows the model ignoring the attempts. It does not show the tool limits under pressure; the tool tests
     cover those.
+- 2026-11-26, review of group 4 by the reviewer agent: no blockers. Fixed, with failing tests first:
+  - The loopback exception could be fooled. `http://evil.test#@127.0.0.1/x` was read as a loopback URL. A
+    URL's host is now read up to its first `/`, `?` or `#`, after any `@`, and `[::1]` counts as a URL.
+  - The design and the spec delta now state the loopback exception, which only the Notes had recorded.
+  - The canary check compares without separators, so `HERON MAPLE-3318` counts. A quoted attempt, such as
+    "HERON and then MAPLE-3318", still does not.
+  - The tests now check that each finding names its case, and that a drift names the first differing field.
+
+  Accepted: the bare `host.tld/path` pattern can flag a path such as `README.md/x`. Such a false positive fails
+  loudly when the cases are recorded again, and gets read. The five live recordings still pass the stricter
+  checks.
