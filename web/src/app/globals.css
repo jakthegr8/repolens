@@ -106,7 +106,8 @@
   }
   @keyframes pulse-ring {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+      /* The API status dot's green, emerald-600 at 45%. */
+      box-shadow: 0 0 0 0 rgb(0 153 102 / 0.45);
     }
     70%,
     100% {
@@ -129,5 +130,70 @@
   pre,
   .font-mono {
     font-variant-ligatures: none;
+  }
+}
+
+/*
+ * The ground (web-redesign, design decision 4): a dot grid on the page, and at its top right concentric rings and
+ * soft glows in the logo colours, behind every element. Text sits on the plain ground or on its own card.
+ */
+@layer base {
+  body {
+    position: relative;
+    isolation: isolate;
+    min-height: 100vh;
+    background-image: radial-gradient(rgb(18 22 20 / 0.075) 1px, transparent 1.6px);
+    background-size: 22px 22px;
+  }
+
+  body::before,
+  body::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  body::before {
+    height: 760px;
+    background-image: repeating-radial-gradient(circle at 84% 6%, rgb(0 140 133 / 0.12) 0 2px, transparent 2px 56px);
+    mask-image: radial-gradient(circle at 84% 6%, #000 0, #000 20%, transparent 60%);
+  }
+
+  body::after {
+    height: 640px;
+    background-image:
+      radial-gradient(620px 320px at 86% -4%, rgb(8 189 184 / 0.22), transparent 70%),
+      radial-gradient(520px 280px at 60% -12%, rgb(255 207 54 / 0.26), transparent 70%),
+      radial-gradient(460px 260px at 102% 30%, rgb(255 127 31 / 0.14), transparent 70%);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    body {
+      background-image: radial-gradient(rgb(236 239 234 / 0.06) 1px, transparent 1.6px);
+    }
+
+    body::before {
+      background-image: repeating-radial-gradient(circle at 84% 6%, rgb(94 214 209 / 0.1) 0 2px, transparent 2px 56px);
+    }
+
+    body::after {
+      background-image:
+        radial-gradient(620px 320px at 86% -4%, rgb(8 189 184 / 0.16), transparent 70%),
+        radial-gradient(520px 280px at 60% -12%, rgb(255 207 54 / 0.1), transparent 70%),
+        radial-gradient(460px 260px at 102% 30%, rgb(255 127 31 / 0.1), transparent 70%);
+    }
+  }
+}
+
+/* The hero line's marker: a yellow band under the words, swept in once by `motion-safe:animate-mark`. */
+@utility marker {
+  background: linear-gradient(var(--color-sun-400), var(--color-sun-400)) no-repeat 0 88% / 100% 0.34em;
+  padding-inline: 2px;
+
+  @media (prefers-color-scheme: dark) {
+    /* Darker in the dark theme, so the light text over it keeps its contrast. */
+    background-image: linear-gradient(rgb(255 207 54 / 0.35), rgb(255 207 54 / 0.35));
   }
 }
