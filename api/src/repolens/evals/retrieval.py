@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ValidationError, model_validator
 
 from repolens.config import Settings
-from repolens.embeddings import MODELS, Embedder, VoyageEmbedder, load_embedder
+from repolens.embeddings import MODELS, Embedder, EmbeddingFailed, VoyageEmbedder, load_embedder
 from repolens.evals.golden import GithubTarget, GoldenCase, github_target, golden_hash, load_golden
 from repolens.evals.metrics import Score, mean, score
 from repolens.ingest import pipeline
@@ -171,34 +171,51 @@ def full_run(
         runs = []
         measured_ids = []
         for embedder_id in embedder_ids:
-            if MODELS[embedder_id].onnx_file is None and settings.voyage_api_key is None:
+            hosted = MODELS[embedder_id].onnx_file is None
+            if hosted and settings.voyage_api_key is None:
                 print(f"{embedder_id} skipped: VOYAGE_API_KEY is not set")
                 continue
             embedder = load_embedder(embedder_id, api_key=settings.voyage_api_key)
-            measured_ids.append(embedder_id)
-            for target, cases in by_target.items():
-                measured = measure(settings, embedder, folders[target], cases, scanner or GitleaksScanner())
-                pinned = github_target(target)
-                revisions[target] = pinned.sha if pinned else measured.revision
-                for mode in MODES:
-                    hit, mrr = mean(list(measured.scores[mode].values()))
-                    print(f"{target} {embedder_id} {mode}: hit@5 {hit:.3f}, MRR@10 {mrr:.3f}")
-                    runs.append(
-                        {
-                            "target": target,
-                            "embedder": embedder_id,
-                            "mode": mode,
-                            "cases": len(cases),
-                            "hit_at_5": hit,
-                            "mrr_at_10": mrr,
-                            "ingest_seconds": round(measured.seconds, 1),
-                            "first_ranks": {
-                                case_id: item.first_rank for case_id, item in measured.scores[mode].items()
-                            },
-                        }
+            rows = []
+            try:
+                for target, cases in by_target.items():
+                    measured = measure(
+                        settings, embedder, folders[target], cases, scanner or GitleaksScanner()
                     )
-            if isinstance(embedder, VoyageEmbedder):
-                print(f"{embedder_id}: Voyage counted {embedder.tokens_used} tokens, documents and queries")
+                    pinned = github_target(target)
+                    revisions[target] = pinned.sha if pinned else measured.revision
+                    for mode in MODES:
+                        hit, mrr = mean(list(measured.scores[mode].values()))
+                        print(f"{target} {embedder_id} {mode}: hit@5 {hit:.3f}, MRR@10 {mrr:.3f}")
+                        rows.append(
+                            {
+                                "target": target,
+                                "embedder": embedder_id,
+                                "mode": mode,
+                                "cases": len(cases),
+                                "hit_at_5": hit,
+                                "mrr_at_10": mrr,
+                                "ingest_seconds": round(measured.seconds, 1),
+                                "first_ranks": {
+                                    case_id: item.first_rank
+                                    for case_id, item in measured.scores[mode].items()
+                                },
+                            }
+                        )
+            # A hosted model can fail for reasons outside the code, such as its account's rate limit. A local
+            # model's failure still stops the run.
+            except (EmbeddingFailed, EvalError) as failed:
+                if not hosted:
+                    raise
+                print(f"{embedder_id} failed, so it has no results: {failed}")
+                continue
+            finally:
+                if isinstance(embedder, VoyageEmbedder):
+                    print(
+                        f"{embedder_id}: Voyage counted {embedder.tokens_used} tokens, documents and queries"
+                    )
+            runs.extend(rows)
+            measured_ids.append(embedder_id)
 
     results = {
         "golden_hash": golden_hash(golden, fixtures),
