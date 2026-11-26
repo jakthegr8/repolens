@@ -165,6 +165,18 @@ describe("IngestPanel", () => {
     ]);
   });
 
+  it("shows an index that predates the revision, embedder and long-line count", async () => {
+    const { revision, embedder, long_lines, ...older } = INDEX;
+    expect([revision, embedder, long_lines]).toHaveLength(3);
+    api({ "GET /api/repos/current": [[200, { index: older, last_attempt: null }]] });
+    render(<IngestPanel pollMs={POLL_MS} />);
+
+    expect(await screen.findByRole("heading", { name: "/sources/tiny-shop" })).toBeInTheDocument();
+    expect(screen.queryByText("BAAI/bge-small-en-v1.5")).toBeNull();
+    expect(screen.queryByText("Long lines, full-text only")).toBeNull();
+    expect(tile("Files")).toBe("9");
+  });
+
   it("names an unknown flag kind as sent", async () => {
     api({ "GET /api/repos/current": [[200, { index: { ...INDEX, flags_by_kind: { zero_width: 2 } }, last_attempt: null }]] });
     render(<IngestPanel pollMs={POLL_MS} />);

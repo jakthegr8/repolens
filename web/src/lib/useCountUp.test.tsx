@@ -56,6 +56,16 @@ describe("useCountUp", () => {
     tick(2200);
     expect(result.current).toBe(806);
     expect(queue).toHaveLength(0);
+    unmount();
+  });
+
+  it("counts on from the number shown when the value changes", () => {
+    motion(false);
+    const { queue, tick, cancel } = frames();
+    const { result, rerender, unmount } = renderHook(({ value }) => useCountUp(value), { initialProps: { value: 806 } });
+    tick(1000);
+    tick(2200);
+    expect(result.current).toBe(806);
 
     // A new value counts on from the one shown, not from zero.
     rerender({ value: 1000 });

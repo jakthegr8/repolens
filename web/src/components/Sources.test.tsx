@@ -36,17 +36,18 @@ describe("Sources", () => {
       <Sources
         answers={[
           answer([cite(1, "app/auth.py", 18, 24), cite(2, "app/db.py", 12, 14), cite(3, "app/auth.py", 18, 24)]),
-          answer([cite(1, "app/auth.py", 11, 11)]),
+          answer([cite(1, "app/auth.py", 11, 11), cite(2, "app/auth.py", 18, 20)]),
         ]}
       />,
     );
 
     expect(screen.getByRole("heading", { name: "Sources in this thread" })).toBeInTheDocument();
     expect(listed(container)).toEqual([
-      ["app/auth.py", ["11", "18-24"]],
+      ["app/auth.py", ["11", "18-20", "18-24"]],
       ["app/db.py", ["12-14"]],
     ]);
-    expect(screen.getByText("4 checked")).toBeInTheDocument();
+    // Every citation counts, repeats included; files keep the order they were first cited in.
+    expect(screen.getByText("5 checked")).toBeInTheDocument();
   });
 
   it("shows nothing without citations", () => {
