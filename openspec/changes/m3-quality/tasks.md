@@ -70,10 +70,10 @@
 
 ## 6. The live run (PR `feat/answer-results`)
 
-- [ ] 6.1 After groups 1 to 4 merge, run `make eval-answers`: the estimate first, then the run. Commit
+- [x] 6.1 After groups 1 to 4 merge, run `make eval-answers`: the estimate first, then the run. Commit
   `answers.json` and the generated `answers.md`. verify: `make eval-report` passes, and the Notes give the
   spend, checked live.
-- [ ] 6.2 Update the README: the generated answer table, what the injection suite covers, the ledger and the
+- [x] 6.2 Update the README: the generated answer table, what the injection suite covers, the ledger and the
   drawer, and the limits (one judge, n). Write an ADR if the evidence settles a default, such as agent or
   single-shot. verify: every new claim points at a results file or a test.
 
@@ -205,3 +205,17 @@
     rewrite, and claude-sonnet-5-5, 6,744 cache-read and 4,083 cache-write tokens. The answer cost $0.015, in
     5.0 s, with the first token at 4.9 s.
   - The footer read "$0.033 for 2 answers".
+- 2026-11-26, task 6.1 checked live: `make eval-answers` asked the 30 golden questions in both modes, with
+  groups 1 to 3 merged and group 4's suite in review. It printed its estimate, $1.55, then spent $1.07, with no
+  failed run and no missing judgment. The groups touch no measured file, so the results hold on main. In
+  `answers.md`:
+  - Agent mode stated more key facts: 0.90 against 0.67, +0.23 with an interval of +0.08 to +0.39.
+  - It cited an expected file more often, 0.96 against 0.83.
+  - Faithfulness was the same, 4.67 against 4.62.
+  - Cost was $0.0188 against $0.0163 per answer, and latency was the same.
+- 2026-11-26, found in the answer evals: the refusal measure counts wording. On the unanswerable demo
+  questions, the agent's three `answered` outcomes (refresh tokens, login rate limiting, email confirmation)
+  each say in the ledger that the feature is absent, with citations. None of them opens with the exact
+  `NOT_FOUND` sentence, which is what sets `not_found`. Single-shot's one miss, on email confirmation, reads the
+  same. ADR-0006 and the README report this. A prompt that insists on the sentence would need recording again,
+  so it is left for the next change.
