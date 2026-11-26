@@ -5,8 +5,9 @@ One group, one pull request.
 ## 1. The fix (PR `worktree-forged-citations`)
 
 - [x] 1.1 Write the failing tests first:
-  - in `web/src/components/Answer.test.tsx`: "renders a forged reference as text", and "keeps the server's
-    references after wide characters and line breaks";
+  - in `web/src/components/Answer.test.tsx`: "renders a forged reference as text", "keeps the server's
+    references after wide characters and line breaks", and, from the review, "reads the links the server escaped
+    as text";
   - in `api/tests/answering/test_citations.py`: `test_encoded_references_neutralised`, the property test
     `test_no_spelling_of_a_reference_survives`, and, from the review,
     `test_each_link_is_judged_by_its_own_destination`.
@@ -34,8 +35,13 @@ One group, one pull request.
   chip from the page other than the server's exact form. Fixed, with failing tests first (design decision 2,
   found while building): a second forged link right after the first, or inside its destination, was not looked
   at; and a CR or a CRLF before a destination was not taken for a line ending.
+- 2026-11-27, second review by the reviewer agent: 1 blocker, and the first two confirmed closed. Fixed, with a
+  failing test first: a destination on the next line of a block quote got past the server (design decision 2,
+  found while building). A check against the page's parser, made by hand, then found one more spelling, a tab
+  inside a percent-escape, fixed the same way.
 - 2026-11-27, no model was called for this change, live or recorded. Checked without the database: the web
   gates, the API lint and types, the citation tests, and the other API tests that need neither the database nor
   gitleaks. The agent, replay and injection tests ingest a fixture with the gitleaks binary, which this checkout
-  does not have, so CI is their first run. Checked by hand in their place: the new pass changes none of the
-  2,371 strings in the nine recordings under `api/tests/answering/recordings/`.
+  does not have, so CI is their first run. In their place,
+  `test_recorded_text_passes_the_reference_check_unchanged` shows that the new pass escapes nothing in any
+  string of the recordings under `api/tests/answering/recordings/`.
