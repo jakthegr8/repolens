@@ -101,3 +101,6 @@ Two groups, one pull request each.
     with `expected null to deeply equal { statements: 97, branches: 93, …(2) }`. With the sentence, the 102 web
     tests pass. So do the four docs tests, the link check among them, and `make eval-report`.
   - From now on, a floor changed in `web/vitest.config.mts` must change in the README too, or the web tests fail.
+  - Review by the reviewer agent: no blockers. Made exact: the README says coverage is measured over the source
+    files under `web/src/`, and its table says what the gate's test checks. The test's failure now gives the
+    sentence it looks for.

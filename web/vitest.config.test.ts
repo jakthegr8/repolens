@@ -74,7 +74,8 @@ describe("the coverage gate", () => {
   it("states the same floors in the README", () => {
     // The floors stand in two places, so one raised without the other fails here.
     const readme = readFileSync(join(web, "..", "README.md"), "utf8");
-    expect(statedFloors(readme)).toEqual(configured);
+    const sentence = "README.md must say: fails below N% of statements, N% of branches, N% of functions and N% of lines";
+    expect(statedFloors(readme), sentence).toEqual(configured);
   });
 
   it("tells a README that states other floors, or none", () => {
