@@ -6,7 +6,8 @@
 
 `make eval-retrieval` SHALL compute hit@5 and MRR@10 for every answerable case, per retrieval mode and per
 embedder: local models always, voyage-code-4 when `VOYAGE_API_KEY` is set. A hosted embedder that fails SHALL
-be reported and left out, and the local models' results kept. It SHALL write them to
+be reported and left out, and the local models' results kept; a run that measures no model SHALL fail and
+write nothing. It SHALL write them to
 `evals/results/retrieval.json` with the golden-set hash, the embedder ids, the chunker version and the commit
 SHAs.
 
@@ -37,8 +38,16 @@ rank of the first chunk from an expected file within the top 10.
 
 #### Scenario: A hosted embedder fails (negative)
 
-- **GIVEN** `VOYAGE_API_KEY` is set, and Voyage refuses every request, as it does past an account's rate limit
+- **GIVEN** `VOYAGE_API_KEY` is set, and Voyage refuses every request, as it does past an account's rate limit,
+  or the model's tokenizer cannot be loaded
 - **WHEN** a full run measures a local model and voyage-code-4
 - **THEN** it says that voyage-code-4 failed and why, writes no voyage-code-4 rows, and writes the local model's
   results
 - **AND** `api/tests/evals/test_full_run.py::test_hosted_embedder_failure_keeps_local_results` proves it
+
+#### Scenario: A run that measures nothing (negative)
+
+- **GIVEN** a full run asked for voyage-code-4 alone, and `VOYAGE_API_KEY` is unset
+- **WHEN** it skips that model
+- **THEN** it fails, saying that no model was measured, and writes no results file, so the committed one stays
+- **AND** `api/tests/evals/test_full_run.py::test_run_that_measures_nothing_writes_nothing` proves it
