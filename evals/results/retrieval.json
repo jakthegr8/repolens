@@ -1,0 +1,377 @@
+{
+  "golden_hash": "aa699b60dd987ca94efc9aeb69c8b0246a77bb6cfd205e2d286adf4a8133fa52",
+  "chunker_version": "2",
+  "measured_on": "2026-11-26",
+  "targets": {
+    "tiny-shop": {
+      "revision": "655be43b02646f4f0525b9c7a1d9c6aa828720b6859c78ac24685c366af84719",
+      "cases": 8
+    },
+    "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93": {
+      "revision": "77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "cases": 10
+    }
+  },
+  "runs": [
+    {
+      "target": "tiny-shop",
+      "embedder": "BAAI/bge-small-en-v1.5",
+      "mode": "hybrid",
+      "cases": 8,
+      "hit_at_5": 0.875,
+      "mrr_at_10": 0.8303571428571429,
+      "ingest_seconds": 1.2,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 1,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 2,
+        "python-dependencies": 7,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "BAAI/bge-small-en-v1.5",
+      "mode": "dense",
+      "cases": 8,
+      "hit_at_5": 1.0,
+      "mrr_at_10": 0.9375,
+      "ingest_seconds": 1.2,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 2,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 1,
+        "python-dependencies": 1,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "BAAI/bge-small-en-v1.5",
+      "mode": "fts",
+      "cases": 8,
+      "hit_at_5": 0.875,
+      "mrr_at_10": 0.7291666666666666,
+      "ingest_seconds": 1.2,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 2,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 3,
+        "python-dependencies": null,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "BAAI/bge-small-en-v1.5",
+      "mode": "hybrid",
+      "cases": 10,
+      "hit_at_5": 0.7,
+      "mrr_at_10": 0.42000000000000004,
+      "ingest_seconds": 34.1,
+      "first_ranks": {
+        "demo-jwt-creation": 2,
+        "demo-password-hashing": 2,
+        "demo-current-user-dependency": null,
+        "demo-login-flow": 2,
+        "demo-password-recovery-flow": 3,
+        "demo-first-superuser": 5,
+        "demo-users-endpoints": 1,
+        "demo-frontend-token-attachment": 6,
+        "demo-settings-and-secrets": 1,
+        "demo-frontend-serving-deployment": null
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "BAAI/bge-small-en-v1.5",
+      "mode": "dense",
+      "cases": 10,
+      "hit_at_5": 0.7,
+      "mrr_at_10": 0.5458333333333333,
+      "ingest_seconds": 34.1,
+      "first_ranks": {
+        "demo-jwt-creation": 2,
+        "demo-password-hashing": 1,
+        "demo-current-user-dependency": 1,
+        "demo-login-flow": 1,
+        "demo-password-recovery-flow": 3,
+        "demo-first-superuser": null,
+        "demo-users-endpoints": 3,
+        "demo-frontend-token-attachment": 6,
+        "demo-settings-and-secrets": 1,
+        "demo-frontend-serving-deployment": 8
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "BAAI/bge-small-en-v1.5",
+      "mode": "fts",
+      "cases": 10,
+      "hit_at_5": 0.4,
+      "mrr_at_10": 0.17857142857142855,
+      "ingest_seconds": 34.1,
+      "first_ranks": {
+        "demo-jwt-creation": 7,
+        "demo-password-hashing": 3,
+        "demo-current-user-dependency": null,
+        "demo-login-flow": 7,
+        "demo-password-recovery-flow": null,
+        "demo-first-superuser": 3,
+        "demo-users-endpoints": 3,
+        "demo-frontend-token-attachment": null,
+        "demo-settings-and-secrets": 2,
+        "demo-frontend-serving-deployment": null
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "nomic-ai/nomic-embed-text-v1.5-Q",
+      "mode": "hybrid",
+      "cases": 8,
+      "hit_at_5": 0.875,
+      "mrr_at_10": 0.825,
+      "ingest_seconds": 2.1,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 2,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 1,
+        "python-dependencies": 10,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "nomic-ai/nomic-embed-text-v1.5-Q",
+      "mode": "dense",
+      "cases": 8,
+      "hit_at_5": 0.75,
+      "mrr_at_10": 0.7886904761904762,
+      "ingest_seconds": 2.1,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 6,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 1,
+        "python-dependencies": 7,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "nomic-ai/nomic-embed-text-v1.5-Q",
+      "mode": "fts",
+      "cases": 8,
+      "hit_at_5": 0.875,
+      "mrr_at_10": 0.7291666666666666,
+      "ingest_seconds": 2.1,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 2,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 3,
+        "python-dependencies": null,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "nomic-ai/nomic-embed-text-v1.5-Q",
+      "mode": "hybrid",
+      "cases": 10,
+      "hit_at_5": 0.7,
+      "mrr_at_10": 0.47833333333333333,
+      "ingest_seconds": 56.1,
+      "first_ranks": {
+        "demo-jwt-creation": 4,
+        "demo-password-hashing": 1,
+        "demo-current-user-dependency": 5,
+        "demo-login-flow": 1,
+        "demo-password-recovery-flow": 1,
+        "demo-first-superuser": null,
+        "demo-users-endpoints": 1,
+        "demo-frontend-token-attachment": null,
+        "demo-settings-and-secrets": 3,
+        "demo-frontend-serving-deployment": null
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "nomic-ai/nomic-embed-text-v1.5-Q",
+      "mode": "dense",
+      "cases": 10,
+      "hit_at_5": 0.7,
+      "mrr_at_10": 0.475,
+      "ingest_seconds": 56.1,
+      "first_ranks": {
+        "demo-jwt-creation": 2,
+        "demo-password-hashing": 1,
+        "demo-current-user-dependency": 1,
+        "demo-login-flow": 2,
+        "demo-password-recovery-flow": 1,
+        "demo-first-superuser": null,
+        "demo-users-endpoints": 4,
+        "demo-frontend-token-attachment": null,
+        "demo-settings-and-secrets": 2,
+        "demo-frontend-serving-deployment": null
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "nomic-ai/nomic-embed-text-v1.5-Q",
+      "mode": "fts",
+      "cases": 10,
+      "hit_at_5": 0.5,
+      "mrr_at_10": 0.2662301587301587,
+      "ingest_seconds": 56.1,
+      "first_ranks": {
+        "demo-jwt-creation": 9,
+        "demo-password-hashing": 4,
+        "demo-current-user-dependency": null,
+        "demo-login-flow": 7,
+        "demo-password-recovery-flow": 3,
+        "demo-first-superuser": 5,
+        "demo-users-endpoints": 2,
+        "demo-frontend-token-attachment": 8,
+        "demo-settings-and-secrets": 1,
+        "demo-frontend-serving-deployment": null
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "jinaai/jina-embeddings-v2-base-code",
+      "mode": "hybrid",
+      "cases": 8,
+      "hit_at_5": 0.875,
+      "mrr_at_10": 0.8333333333333334,
+      "ingest_seconds": 3.9,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 2,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 1,
+        "python-dependencies": 6,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "jinaai/jina-embeddings-v2-base-code",
+      "mode": "dense",
+      "cases": 8,
+      "hit_at_5": 1.0,
+      "mrr_at_10": 0.8541666666666666,
+      "ingest_seconds": 3.9,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 3,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 2,
+        "order-list-component": 1,
+        "python-dependencies": 1,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "tiny-shop",
+      "embedder": "jinaai/jina-embeddings-v2-base-code",
+      "mode": "fts",
+      "cases": 8,
+      "hit_at_5": 0.875,
+      "mrr_at_10": 0.7291666666666666,
+      "ingest_seconds": 3.9,
+      "first_ranks": {
+        "auth-token-verified": 1,
+        "http-endpoints": 2,
+        "order-total": 1,
+        "password-hashing": 1,
+        "client-on-401": 1,
+        "order-list-component": 3,
+        "python-dependencies": null,
+        "database-config": 1
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "jinaai/jina-embeddings-v2-base-code",
+      "mode": "hybrid",
+      "cases": 10,
+      "hit_at_5": 0.7,
+      "mrr_at_10": 0.5583333333333333,
+      "ingest_seconds": 119.4,
+      "first_ranks": {
+        "demo-jwt-creation": 3,
+        "demo-password-hashing": 4,
+        "demo-current-user-dependency": null,
+        "demo-login-flow": 1,
+        "demo-password-recovery-flow": 1,
+        "demo-first-superuser": 1,
+        "demo-users-endpoints": 1,
+        "demo-frontend-token-attachment": null,
+        "demo-settings-and-secrets": 1,
+        "demo-frontend-serving-deployment": null
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "jinaai/jina-embeddings-v2-base-code",
+      "mode": "dense",
+      "cases": 10,
+      "hit_at_5": 0.6,
+      "mrr_at_10": 0.4892857142857143,
+      "ingest_seconds": 119.4,
+      "first_ranks": {
+        "demo-jwt-creation": 1,
+        "demo-password-hashing": null,
+        "demo-current-user-dependency": null,
+        "demo-login-flow": 1,
+        "demo-password-recovery-flow": 1,
+        "demo-first-superuser": 2,
+        "demo-users-endpoints": 4,
+        "demo-frontend-token-attachment": null,
+        "demo-settings-and-secrets": 1,
+        "demo-frontend-serving-deployment": 7
+      }
+    },
+    {
+      "target": "github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93",
+      "embedder": "jinaai/jina-embeddings-v2-base-code",
+      "mode": "fts",
+      "cases": 10,
+      "hit_at_5": 0.5,
+      "mrr_at_10": 0.2662301587301587,
+      "ingest_seconds": 119.4,
+      "first_ranks": {
+        "demo-jwt-creation": 9,
+        "demo-password-hashing": 4,
+        "demo-current-user-dependency": null,
+        "demo-login-flow": 7,
+        "demo-password-recovery-flow": 3,
+        "demo-first-superuser": 5,
+        "demo-users-endpoints": 2,
+        "demo-frontend-token-attachment": 8,
+        "demo-settings-and-secrets": 1,
+        "demo-frontend-serving-deployment": null
+      }
+    }
+  ]
+}
