@@ -172,8 +172,8 @@ def test_offline_mode_reads_the_cache_alone(tmp_path: Path, monkeypatch: pytest.
     # Face cache keeps beside a model, so loading fell back to the network, and offline mode refused it.
     model = MODELS[TEST_MODEL]
     name = f"models--{model.repository.replace('/', '--')}"
-    shutil.copytree(Path(constants.HF_HUB_CACHE) / name, tmp_path / name, symlinks=True)
-    shutil.rmtree(tmp_path / name / "trees", ignore_errors=True)
+    # Only the snapshot, with its links resolved: no tree listing, no refs, no shared blob store.
+    shutil.copytree(Path(constants.HF_HUB_CACHE) / name / "snapshots", tmp_path / name / "snapshots")
     monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
 
     assert fetch(TEST_MODEL, cache_dir=tmp_path).name == model.revision
