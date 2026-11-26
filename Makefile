@@ -75,7 +75,7 @@ eval-smoke: test-db tools models ## Validate the golden set, then gate keyless r
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 \
 		uv run --locked python -m repolens.evals smoke
 
-eval-report: ## Fail if evals/results/retrieval.md no longer matches its results file
+eval-report: ## Fail if a results table or the README's results sections no longer match their results files
 	cd api && uv run --locked python -m repolens.evals report --check
 
 eval-retrieval: test-db tools ## Full run: every model and mode, demo repository included (network; voyage-code-4 needs VOYAGE_API_KEY)
