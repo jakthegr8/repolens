@@ -176,3 +176,67 @@ cases:
     target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
     question: Where is rate limiting or brute-force lockout applied to the login endpoint?
     answerable: false
+
+  - id: demo-item-ownership-checks
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "What stops a regular user from viewing, editing or deleting another user's items, and what can superusers do differently?"
+    answerable: true
+    expected_files: [backend/app/api/routes/items.py]
+    key_facts:
+      - "Reading, updating or deleting an item returns 403 'Not enough permissions' unless the user is a superuser or the item's owner_id is their own id."
+      - "The item list is filtered by owner_id for regular users, while superusers get every item."
+
+  - id: demo-migrations-url-and-metadata
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "When database migrations are generated or applied, where do they get the database URL and the table definitions to compare against?"
+    answerable: true
+    expected_files: [backend/app/alembic/env.py]
+    key_facts:
+      - "The URL comes from the app settings' DATABASE_URL and is injected as sqlalchemy.url, not read from alembic.ini."
+      - "The target metadata is SQLModel.metadata, imported through app.models, compared with compare_type=True."
+
+  - id: demo-email-template-pipeline
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "How are the HTML email templates authored, and how does the backend fill in values such as the project name when it sends them?"
+    answerable: true
+    expected_files: [packages/react-email/package.json, backend/app/utils.py]
+    key_facts:
+      - "The templates are React Email components that the `email export` script writes as HTML into backend/app/email-templates."
+      - "The backend renders that HTML as a Jinja2 template with a context built per email, such as project_name, username and link."
+
+  - id: demo-api-client-generation
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "How is the frontend's typed API client generated, and where do the names of its service classes and methods come from?"
+    answerable: true
+    expected_files: [scripts/generate-client.sh, frontend/openapi-ts.config.ts, backend/app/main.py]
+    key_facts:
+      - "A script dumps the FastAPI app's OpenAPI schema to frontend/openapi.json and runs openapi-ts, which writes the client into frontend/src/client."
+      - "Services are grouped by tag as {Name}Service classes, and method names are the backend's '{tag}-{route name}' operation IDs with the tag prefix stripped."
+
+  - id: demo-frontend-route-guards
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "How does the frontend keep logged-out visitors out of the dashboard pages and non-superusers out of the admin page?"
+    answerable: true
+    expected_files: [frontend/src/routes/_layout.tsx, frontend/src/routes/_layout/admin.tsx]
+    key_facts:
+      - "The parent _layout route's beforeLoad redirects to /login when isLoggedIn() is false."
+      - "The admin route's beforeLoad fetches the current user and redirects to / unless is_superuser is true."
+
+  - id: demo-ci-backend-tests
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "How does continuous integration run the backend test suite, and what test coverage does it require?"
+    answerable: true
+    expected_files: [.github/workflows/test-backend.yml, backend/scripts/test.sh]
+    key_facts:
+      - "It starts the db and mailpit services with Docker Compose and runs the prestart script before running pytest under coverage."
+      - "The job fails if coverage is below 90 percent (coverage report --fail-under=90)."
+
+  - id: demo-signup-email-confirmation
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "How does the app make a newly registered user confirm their email address before they can log in?"
+    answerable: false
+
+  - id: demo-item-file-attachments
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: "Where are the files or images that users attach to their items uploaded and stored?"
+    answerable: false
