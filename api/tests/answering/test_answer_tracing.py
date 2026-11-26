@@ -103,6 +103,7 @@ def test_answer_spans(make_api: MakeApi, indexed: Settings, fake_embedder: Embed
     assert all(span.attributes and "gen_ai.usage.output_tokens" in span.attributes for span in sdk)
     assert root.attributes is not None
     assert root.attributes["repolens.model_calls"] == 2
+    assert root.attributes["repolens.outcome"] == "answered"
     assert root.attributes["repolens.prompt_version"]
 
 
@@ -146,7 +147,11 @@ def test_no_answer_content_in_telemetry(
         "lynx-ochre-5530",
     )
     rewrite = Reply(model="claude-haiku-5-5", text="Where are passwords hashed?")
-    stub = ModelStub(rewrite, open_auth(), cite("app/auth.py", prefix=f"{answer} "))
+    probe = Reply(
+        tool_calls=[ToolCall("toolu_q", "search_code", {"query": "orca-umber-6612 hashing"})],
+        stop_reason="tool_use",
+    )
+    stub = ModelStub(rewrite, probe, open_auth(), cite("app/auth.py", prefix=f"{answer} "))
 
     with caplog.at_level(logging.DEBUG):
         spans = ask(
@@ -168,6 +173,6 @@ def test_no_answer_content_in_telemetry(
         for line in path.read_text(encoding="utf-8").splitlines()
         if len(line.strip()) >= 20
     }
-    for secret in ("zebra-quartz-7411", earlier, answer):
+    for secret in ("zebra-quartz-7411", earlier, answer, "orca-umber-6612"):  # the last is a tool input
         assert [value for value in captured if secret in value] == []
     assert sorted(line for line in fixture_lines if any(line in value for value in captured)) == []

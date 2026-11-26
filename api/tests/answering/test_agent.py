@@ -18,6 +18,7 @@ from repolens.answering import graph
 from repolens.answering.budgets import Budgets
 from repolens.answering.citations import NOT_FOUND
 from repolens.answering.graph import Turn, answer, graph_version, load_repository
+from repolens.answering.prompts import PROMPTS
 from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
@@ -137,6 +138,10 @@ def test_tool_budget_forces_final_pass(index: Index) -> None:
     assert result.answer["stop_reason"] == "tool_budget"
     assert result.answer["outcome"] == "answered"
 
+    note = {"type": "text", "text": PROMPTS["final_pass"]}
+    assert result.stub.requests[-1]["messages"][-1]["content"][-1] == note  # in the same user message
+    assert_each_request_extends_the_last(result)
+
 
 def test_excess_tool_calls_get_error_results(index: Index) -> None:
     three = Reply(
@@ -188,6 +193,10 @@ def test_truncated_tool_turn_runs_no_tool(index: Index) -> None:
     (only,) = tool_results(result.stub.requests[1])
     assert only["is_error"]
     assert result.stub.requests[1]["tool_choice"] == {"type": "none"}
+
+    note = {"type": "text", "text": PROMPTS["final_pass"]}
+    assert result.stub.requests[-1]["messages"][-1]["content"][-1] == note  # in the same user message
+    assert_each_request_extends_the_last(result)
 
 
 def test_refusal_is_typed(index: Index) -> None:
@@ -390,6 +399,67 @@ def test_usage_reported_after_the_answer(index: Index) -> None:
     assert usage["cost_usd"] is not None
     assert usage["prompt_version"]
     assert usage["graph_version"] == graph_version(Budgets())
+
+
+def test_hard_stop_during_repair_is_incomplete(index: Index) -> None:
+    budgets = replace(Budgets(), hard_stop_s=0.6)
+
+    slow = Reply(text="It uses", delay_s=5)  # the repair is cut off before any of its text arrives
+
+    result = run(index, Reply(text="It uses scrypt."), slow, budgets=budgets)
+
+    assert result.answer["stop_reason"] == "time_budget"
+    assert result.answer["outcome"] == "incomplete"
+
+
+def test_text_before_a_tool_call_is_reset(index: Index) -> None:
+    looking = replace(open_auth(), text="Let me read the auth module.")
+
+    result = run(index, looking, cite("app/auth.py"))
+
+    names = [name if name != "step" else f"step:{data['kind']}" for name, data in result.events]
+    first_reset = names.index("reset")
+    assert set(names[names.index("token") : first_reset]) == {"token"}  # the provisional text came first
+    assert names[first_reset + 1] == "step:tool"  # and was void once the turn ended in a tool call
+    assert names.count("reset") == 1
+
+
+def test_midstream_retry_resets_through_the_graph(index: Index) -> None:
+    result = run(index, Reply(text="It hashes", error_after_text="overloaded_error"), cite())
+
+    names = [name if name != "step" else f"step:{data['kind']}" for name, data in result.events]
+    assert names.index("token") < names.index("step:retry") < names.index("reset")
+    assert result.answer["outcome"] == "answered"
+
+
+def test_tool_call_in_the_final_pass_ends_the_run(index: Index) -> None:
+    stray = Reply(
+        tool_calls=[ToolCall("toolu_late", "search_code", {"query": "hash"})], stop_reason="tool_use"
+    )
+
+    result = run(index, search(), stray, budgets=replace(Budgets(), tool_calls=1))
+
+    assert len(result.stub.requests) == 2  # no repair would carry a tool call that has no result
+    assert result.answer["outcome"] == "incomplete"
+
+
+def test_internal_failure_is_logged(
+    index: Index, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def broken(state: Any, runtime: Any) -> Any:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(graph, "GRAPH", graph._build(retrieve=broken))
+    with caplog.at_level("WARNING", logger="repolens.answering.graph"):
+        result = run(index)
+
+    assert result.of("error") == [{"code": "internal", "message": "the answer failed"}]
+    assert any("RuntimeError" in str(getattr(record, "fields", "")) for record in caplog.records)
+
+
+def assert_each_request_extends_the_last(result: Run) -> None:
+    for before, after in zip(result.stub.requests, result.stub.requests[1:], strict=False):
+        assert after["messages"][: len(before["messages"]) - 1] == before["messages"][:-1]
 
 
 def test_graph_version_tracks_budgets() -> None:
