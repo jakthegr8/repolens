@@ -3,9 +3,8 @@
 from typing import Any
 
 from repolens.evals.answers import check, judged, summarize
-from repolens.evals.judge import Fact, Judgment
-
 from repolens.evals.golden import GoldenCase
+from repolens.evals.judge import Fact, Judgment
 
 ANSWERABLE = GoldenCase(
     id="auth-where",

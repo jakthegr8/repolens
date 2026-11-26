@@ -61,7 +61,8 @@ and the server validates each citation. The tree today holds:
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
 | `make web-test` | Runs vitest. |
 | `make eval-smoke` | Validates the golden set, then gates keyless retrieval on the fixtures against `evals/thresholds.yaml`. |
-| `make eval-report` | Fails if `evals/results/retrieval.md` no longer matches its results file. |
+| `make eval-report` | Fails if `evals/results/retrieval.md` or `answers.md` no longer matches its results file, or if a results file was measured against another golden set. |
 | `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network the first time. Measures voyage-code-4 only with `VOYAGE_API_KEY` in `.env.local`, which sends every chunk to Voyage. |
+| `make eval-answers` | Asks every golden case in agent and single-shot mode against the live model, has Claude Haiku 5.5 judge each answer, and writes `evals/results/answers.json`. Needs `ANTHROPIC_API_KEY`, prints its estimate first, and stops at a $2 cap unless run with `ARGS="--max-usd N"`. |
 | `make record-answers` | Records the live answers that CI replays. Needs `ANTHROPIC_API_KEY`, costs about $0.50, and prints its estimate first. |
 | `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |

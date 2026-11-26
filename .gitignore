@@ -35,3 +35,6 @@ next-env.d.ts
 
 # Hypothesis example database
 .hypothesis/
+
+# A stopped answer-eval run keeps its finished cases here, for inspection; only a complete run is committed.
+evals/results/answers.partial.json

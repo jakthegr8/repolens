@@ -9,13 +9,13 @@ from typing import Any
 
 import pytest
 from model_stub import ModelStub, Reply, ToolCall, texts
-from repolens.evals.answers import check, judged
-from repolens.evals.judge import Judgment, judge, judge_version
 
 from repolens.answering.prompts import PROMPTS, prompt_version
 from repolens.answering.tools import definitions
 from repolens.evals import judge as judging
+from repolens.evals.answers import check, judged
 from repolens.evals.golden import GoldenCase
+from repolens.evals.judge import Judgment, judge, judge_version
 from repolens.llm import Claude
 
 CASE = GoldenCase(

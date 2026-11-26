@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from repolens.evals.answers import run_answers
-from repolens.evals.judge import Fact, Judgment
 
 from repolens.evals import retrieval
 from repolens.evals.__main__ import main
+from repolens.evals.answers import run_answers
 from repolens.evals.golden import GoldenCase
+from repolens.evals.judge import Fact, Judgment
 from repolens.evals.retrieval import EvalError
 
 ANSWERABLE = GoldenCase(
@@ -52,7 +52,13 @@ def events(case: GoldenCase, cost: float | None = 0.02) -> list[tuple[str, dict[
         "citations": cited if case.answerable else [],
         "dropped": [],
     }
-    usage = {"models": {}, "cost_usd": cost, "latency_ms": 3000, "ttft_ms": 800, "model_calls": 1}
+    usage: dict[str, Any] = {
+        "models": {},
+        "cost_usd": cost,
+        "latency_ms": 3000,
+        "ttft_ms": 800,
+        "model_calls": 1,
+    }
     return [("answer", answer), ("usage", usage)]
 
 

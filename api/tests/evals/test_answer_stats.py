@@ -18,6 +18,7 @@ def test_bootstrap_is_seeded() -> None:
     assert (first.low, first.high) == (second.low, second.high)
     assert first.low is not None
     assert first.high is not None
+    assert first.difference is not None
     assert first.low < first.difference < first.high  # the differences vary, so the interval has width
 
 
