@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import itertools
 import json
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,6 +37,7 @@ class Reply:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     error_after_text: str | None = None  # an error event type sent after the text, e.g. "overloaded_error"
+    drop_after_text: bool = False  # the connection drops after the text, mid-body
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,8 @@ def stream_body(reply: Reply, message_id: str) -> bytes:
     if reply.error_after_text is not None:
         error = {"type": "error", "error": {"type": reply.error_after_text, "message": "scripted"}}
         return "".join([*events, _event("error", error)]).encode()
+    if reply.drop_after_text:
+        return "".join(events).encode()
     for call in reply.tool_calls:
         block(
             {"type": "tool_use", "id": call.id, "name": call.name, "input": {}},
@@ -127,6 +130,11 @@ def stream_body(reply: Reply, message_id: str) -> bytes:
     )
     events.append(_event("message_stop", {"type": "message_stop"}))
     return "".join(events).encode()
+
+
+async def _dropping(body: bytes) -> AsyncIterator[bytes]:
+    yield body
+    raise httpx2.ReadError("scripted: the connection dropped mid-body")
 
 
 class ModelStub:
@@ -151,6 +159,10 @@ class ModelStub:
             return self._error(step.status, step.error_type, step.error_code, step.headers, "scripted")
         assert isinstance(step, Reply)
         body = stream_body(step, f"msg_{next(self._ids)}")
+        if step.drop_after_text:
+            return httpx2.Response(
+                200, headers={"content-type": "text/event-stream"}, content=_dropping(body)
+            )
         return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=body)
 
     @staticmethod
