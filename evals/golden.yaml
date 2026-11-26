@@ -1,6 +1,7 @@
 # Golden questions RepoLens is measured against.
-# target: a fixture under evals/fixtures/. expected_files: files a correct answer must cite, relative to the
-# fixture. key_facts: what a correct answer must state. answerable: false means the right answer is "not found".
+# target: a fixture under evals/fixtures/, or github:<owner>/<repo>@<sha> pinned to a full commit SHA.
+# expected_files: files a correct answer must cite, relative to the fixture or repository root.
+# key_facts: what a correct answer must state. answerable: false means the right answer is "not found".
 cases:
   - id: auth-token-verified
     target: tiny-shop
@@ -79,4 +80,99 @@ cases:
   - id: payment-provider
     target: tiny-shop
     question: Which payment provider does checkout use?
+    answerable: false
+
+  # The demo repository, pinned to one commit. Written from that repository's own code, by an agent that had
+  # not read RepoLens's retrieval code.
+  - id: demo-jwt-creation
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: Where are JWT access tokens created, and which algorithm and secret sign them?
+    answerable: true
+    expected_files: [backend/app/core/security.py]
+    key_facts:
+      - create_access_token signs a payload containing exp and sub with settings.SECRET_KEY
+      - the algorithm is HS256 (ALGORITHM constant)
+  - id: demo-password-hashing
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How are user passwords hashed and verified?
+    answerable: true
+    expected_files: [backend/app/core/security.py, backend/app/crud.py]
+    key_facts:
+      - security.py builds a pwdlib PasswordHash with Argon2Hasher and BcryptHasher
+      - verify_password uses verify_and_update, and crud.authenticate saves the upgraded hash when one is returned
+  - id: demo-current-user-dependency
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How does the API work out who the current user is, and how is the superuser requirement enforced?
+    answerable: true
+    expected_files: [backend/app/api/deps.py]
+    key_facts:
+      - get_current_user decodes the bearer JWT with SECRET_KEY, loads the User by sub, and rejects missing or inactive users
+      - get_current_active_superuser raises 403 when the user is not is_superuser
+  - id: demo-login-flow
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: What happens on the backend when a user logs in with email and password?
+    answerable: true
+    expected_files: [backend/app/api/routes/login.py, backend/app/crud.py]
+    key_facts:
+      - POST /login/access-token calls crud.authenticate and returns 400 for bad credentials or an inactive user
+      - authenticate runs a dummy hash verification when the email is unknown, to resist timing attacks
+      - the token lifetime comes from ACCESS_TOKEN_EXPIRE_MINUTES
+  - id: demo-password-recovery-flow
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How does the password recovery and reset flow work end to end?
+    answerable: true
+    expected_files: [backend/app/api/routes/login.py, backend/app/utils.py]
+    key_facts:
+      - POST /password-recovery/{email} emails a reset link built from FRONTEND_HOST and always returns the same message, to avoid email enumeration
+      - the reset token is a JWT whose sub is the email, valid for EMAIL_RESET_TOKEN_EXPIRE_HOURS
+      - POST /reset-password/ verifies the token and updates the password through crud.update_user
+  - id: demo-first-superuser
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How is the first superuser created when the app starts?
+    answerable: true
+    expected_files: [backend/app/core/db.py, backend/app/initial_data.py, backend/scripts/prestart.sh]
+    key_facts:
+      - init_db creates a superuser from FIRST_SUPERUSER and FIRST_SUPERUSER_PASSWORD only if no user with that email exists
+      - prestart.sh runs alembic upgrade head and then app/initial_data.py, which calls init_db
+  - id: demo-users-endpoints
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: What user-management endpoints exist and which of them need superuser rights?
+    answerable: true
+    expected_files: [backend/app/api/routes/users.py]
+    key_facts:
+      - listing users, creating a user, updating a user by id and deleting a user by id require get_current_active_superuser
+      - /users/signup lets anyone register, and /users/me supports get, patch and delete for the current user
+      - /users/me/password changes the caller's own password
+  - id: demo-frontend-token-attachment
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How does the frontend store the access token and attach it to API requests?
+    answerable: true
+    expected_files: [frontend/src/main.tsx, frontend/src/hooks/useAuth.ts]
+    key_facts:
+      - login saves the access_token in localStorage after calling LoginService.loginAccessToken
+      - client.setConfig in main.tsx supplies the token from localStorage through its auth option
+      - on a 401 or 403 response the token is removed and the browser is sent to /login
+  - id: demo-settings-and-secrets
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: What backend settings exist for the database, SMTP email and secrets, and what happens if a secret is left as "changethis"?
+    answerable: true
+    expected_files: [backend/app/core/config.py]
+    key_facts:
+      - Settings is a pydantic BaseSettings class that defines SECRET_KEY, DATABASE_URL, SMTP_* and FIRST_SUPERUSER settings
+      - a "changethis" SECRET_KEY, database password or FIRST_SUPERUSER_PASSWORD only warns when FASTAPI_ENV is development and otherwise raises ValueError
+  - id: demo-frontend-serving-deployment
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How is the frontend built and served in the Docker deployment?
+    answerable: true
+    expected_files: [backend/Dockerfile, backend/app/main.py]
+    key_facts:
+      - the Dockerfile builds the frontend with bun in a first stage and copies the output into backend/app/frontend
+      - main.py serves that directory from the FastAPI app with app.frontend("/", directory=FRONTEND_DIR)
+  - id: demo-refresh-tokens
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: How does the backend refresh or rotate an expired access token?
+    answerable: false
+  - id: demo-login-rate-limiting
+    target: github:fastapi/full-stack-fastapi-template@77e550a73bb49dd2967622c5ed11bf7a49603c93
+    question: Where is rate limiting or brute-force lockout applied to the login endpoint?
     answerable: false
