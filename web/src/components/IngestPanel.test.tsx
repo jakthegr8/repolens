@@ -315,18 +315,16 @@ describe("IngestPanel", () => {
   });
 
   it("stops asking once it is removed", async () => {
-    // Removed while an ingest runs: the next poll never happens.
-    const fake = api({
-      "GET /api/repos/current": [
-        [200, { index: null, last_attempt: running("embed") }],
-        [200, { index: null, last_attempt: running("store") }],
-      ],
-    });
+    // Removed while an ingest runs: no poll starts after that. Every report says the ingest still runs, so only the
+    // removal can end the polling. A loaded machine can poll again before the removal, so the count is read then.
+    const reports = vi.fn(async () => Response.json({ index: null, last_attempt: running("embed") }));
+    vi.stubGlobal("fetch", reports);
     const polling = render(<IngestPanel pollMs={POLL_MS} />);
     await screen.findByText("Indexing /sources/tiny-shop: embed");
     polling.unmount();
+    const asked = reports.mock.calls.length;
     await settle();
-    expect(fake.gets()).toBe(1);
+    expect(reports).toHaveBeenCalledTimes(asked);
 
     // Removed while a report is on its way: the late report starts no polling either.
     let arrive!: (response: Response) => void;
