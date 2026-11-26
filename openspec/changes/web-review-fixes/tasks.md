@@ -1,0 +1,42 @@
+# Tasks: web-review-fixes
+
+One group, one pull request.
+
+## 1. The fixes (PR `fix/why-this-answer-review`)
+
+- [x] 1.1 Write the failing tests first:
+  - in `web/src/components/WhyThisAnswer.test.tsx`: "names the drawer it controls only while the drawer is open",
+    and "says when the row takes too long, and tries again when opened again";
+  - in `web/src/lib/contrast.test.ts`: "refuses a pair that puts a dark-theme text class on a light-theme
+    background", "reads class strings past apostrophes and comments", and "finds the components whichever way
+    their paths are separated".
+
+  verify: they fail before 1.2.
+- [x] 1.2 Make the fixes:
+  - give the drawer's load its limit, and tell a load past the limit by the signal;
+  - set `aria-controls` only while the drawer is open;
+  - fail a pair that mixes the themes;
+  - read string literals with TypeScript's parser;
+  - accept either path separator in the file filter.
+
+  verify: `make web-lint web-types web-test`.
+
+## Workflow follow-up
+
+- Archive this change once it is merged. verify: `openspec list` no longer shows `web-review-fixes`, and
+  `make spec` passes.
+
+## Notes
+
+- 2026-11-27, written after the code. The five faults came from a review of the merged drawer and contrast test,
+  and the fixes were built test first. The reviewer agent then asked for this change, because the time limit and
+  the rule on mixed themes are behaviour the web-ui spec did not state.
+- 2026-11-27, review by the reviewer agent: no blockers. Fixed, with a failing test first: the drawer told a load
+  past the limit by the error's name, so an engine that reports `AbortError` would have shown an unreachable
+  server. It now looks at the signal.
+- 2026-11-27, the limit was checked with a test double, not live. The tests hand the drawer a signal that has
+  already expired and a `fetch` that rejects. No test waits 10 s, and no browser was driven against a server that
+  stalls.
+- 2026-11-27, checked by hand, with a throwaway test that is not committed: on today's ten component files,
+  against an empty list of pairs, the old scan and the new one report the same 58 classes in the same order.
+  After `npm run build`, `createSourceFile` appears nowhere under `web/.next/static` or `web/.next/server`.
