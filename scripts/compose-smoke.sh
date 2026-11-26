@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # End-to-end check of the local stack (spec: local-stack). Builds and starts db, api and web, then checks:
-# health and the home page; loopback-only ports with no database port; no root process; an ingest of a mounted
-# folder whose planted secret is skipped, although the folder tries to hide it from the scanner; a read-only
-# /sources; an image that needs no network for its model, grammars, scanner or git; and the degraded path with
-# the database stopped. The stack is always torn down, volumes included.
+# health and the home page, with its Content-Security-Policy; loopback-only ports with no database port; no root
+# process; an ingest of a mounted folder whose planted secret is skipped, although the folder tries to hide it
+# from the scanner; a keyless /ask that streams to `done`; a read-only /sources; an image that needs no network
+# for its model, the voyage-code-4 tokenizer, grammars, scanner or git; and the degraded path with the database
+# stopped. The stack is always torn down, volumes included.
 set -euo pipefail
 
-compose=(docker compose -p repolens-smoke)
+root="$(cd "$(dirname "$0")/.." && pwd)"
+# The smoke runs keyless, even where a developer's .env.local holds keys: an empty value means no key.
+keyless="$(mktemp)"
+printf 'services:\n  api:\n    environment:\n      ANTHROPIC_API_KEY: ""\n      VOYAGE_API_KEY: ""\n' >"$keyless"
+compose=(docker compose -p repolens-smoke -f "$root/docker-compose.yml" -f "$keyless")
 api="http://127.0.0.1:${API_PORT:-8000}"
 web="http://127.0.0.1:${WEB_PORT:-3000}"
-root="$(cd "$(dirname "$0")/.." && pwd)"
 
 # The folder the API may index: tiny-shop, plus a token generated at run time that the folder tries to hide
 # from the scanner twice, with an in-tree .gitleaks.toml that allow-lists every path and a gitleaks:allow
@@ -24,7 +28,7 @@ export REPOLENS_SOURCES="$sources"
 
 cleanup() {
   "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
-  rm -rf "$sources"
+  rm -rf "$sources" "$keyless"
 }
 trap cleanup EXIT
 
@@ -48,9 +52,13 @@ grep -qx "0001_index.sql" <<<"$applied" || fail "the migrate service did not app
 
 health="$(fetch "$api/health")" || fail "API health did not answer"
 grep -q '"status":"ok"' <<<"$health" || fail "API health is not ok: $health"
+grep -q '"answers":"no_key"' <<<"$health" || fail "API health does not report answers as no_key: $health"
 home="$(fetch "$web/")" || fail "the web home page did not load"
 grep -q "RepoLens" <<<"$home" || fail "the home page does not mention RepoLens"
 grep -q "API ok" <<<"$home" || fail "the home page does not show API ok"
+headers="$(curl -fsS --max-time 15 -o /dev/null -D - "$web/")" || fail "the web home page did not load"
+grep -qi "^content-security-policy: default-src 'self'" <<<"$headers" \
+  || fail "the home page does not send the Content-Security-Policy"
 
 services="$("${compose[@]}" ps --format json | jq -s .)"
 jq -e '[.[] | select(.Service == "db") | (.Publishers // [])[] | select(.PublishedPort != 0)] | length == 0' \
@@ -90,22 +98,29 @@ stored="$(psql "SELECT (SELECT count(*) FROM files WHERE content LIKE '%${token}
 results="$(curl -fsS --max-time 60 -X POST "$api/search" -H 'content-type: application/json' \
   -d '{"q": "how are passwords hashed"}')" || fail "search did not answer"
 jq -e '.hits | length > 0' <<<"$results" >/dev/null || fail "search returned no hits"
+# Without a key, /ask answers with cited search results, and the stream still ends with `done`.
+stream="$(curl -fsS -N --max-time 60 -X POST "$api/ask" -H 'content-type: application/json' \
+  -d '{"question": "How are passwords hashed?"}')" || fail "/ask did not answer"
+grep -q '"outcome": *"search_only"' <<<"$stream" || fail "the keyless /ask gave no search_only answer: $stream"
+[[ "$(grep '^event: ' <<<"$stream" | tail -1)" == "event: done" ]] || fail "the /ask stream did not end with done"
 
 if refused="$("${compose[@]}" exec -T api sh -c 'touch /sources/written-by-the-api' 2>&1)"; then
   fail "the API container could write to /sources"
 fi
 grep -q "Read-only file system" <<<"$refused" || fail "the write to /sources failed for another reason: $refused"
 
-# With no network at all, the image still loads its model and the four grammars, and runs gitleaks and git.
+# With no network at all, the image still loads its model, the voyage-code-4 tokenizer and the four grammars,
+# and runs gitleaks and git.
 image="repolens-smoke-api"
 docker image inspect "$image" >/dev/null 2>&1 || fail "no image named $image: compose named the API image differently"
 docker run --rm --network none --entrypoint python "$image" -c '
 from repolens.config import Settings
-from repolens.embeddings import load_embedder
+from repolens.embeddings import counting_tokenizer, fetch, load_embedder
 from repolens.ingest.chunker import chunk_file
 embedder = load_embedder(Settings().embedder)
 assert all(chunk_file(path, "x = 1\n", embedder) for path in ("a.py", "a.ts", "a.tsx", "a.js"))
-' >/dev/null || fail "the image needs the network for its model or its grammars"
+assert counting_tokenizer(fetch("voyage-code-4")).encode("def add(a, b):").ids
+' >/dev/null || fail "the image needs the network for its model, the voyage-code-4 tokenizer or its grammars"
 docker run --rm --network none --entrypoint gitleaks "$image" version >/dev/null || fail "gitleaks does not run offline"
 docker run --rm --network none --entrypoint git "$image" --version >/dev/null || fail "git is missing from the image"
 
