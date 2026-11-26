@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getApiHealth } from "./api";
+import { errorMessage, getApiHealth } from "./api";
 
 const API = "http://api.test";
 
@@ -52,5 +52,49 @@ describe("getApiHealth", () => {
 
     expect(called?.url).toBe(`${API}/health`);
     expect(called?.init?.cache).toBe("no-store");
+  });
+
+  it("maps a report it does not expect as unavailable", async () => {
+    // A status the page has no words for.
+    expect((await getApiHealth(API, respond(200, report("starting", "ok")))).status).toBe("unavailable");
+    // "ok" in the body does not outweigh a failing HTTP status.
+    expect((await getApiHealth(API, respond(500, report("ok", "ok")))).status).toBe("unavailable");
+    // JSON, but not a report.
+    for (const body of ["null", "[]", '"ok"', '{"status": 200}']) {
+      expect(await getApiHealth(API, respond(200, body)), body).toEqual({ status: "unavailable", answers: "unknown" });
+    }
+  });
+});
+
+describe("errorMessage", () => {
+  const error = (body: string, status = 502) => new Response(body, { status });
+
+  it("gives the detail of an API error", async () => {
+    expect(await errorMessage(error('{"detail": "no repository is indexed"}', 404))).toBe("no repository is indexed");
+  });
+
+  it("joins the messages of a validation error", async () => {
+    const detail = [
+      { loc: ["body", "question"], msg: "String should have at least 1 character" },
+      { loc: ["body", "mode"], msg: "Input should be 'agent' or 'single_shot'" },
+    ];
+    expect(await errorMessage(error(JSON.stringify({ detail }), 422))).toBe(
+      "String should have at least 1 character; Input should be 'agent' or 'single_shot'",
+    );
+  });
+
+  it("falls back to the status when the body gives no message", async () => {
+    for (const body of [
+      "<html>bad gateway</html>",
+      "",
+      "null",
+      '"down"',
+      "{}",
+      '{"detail": 7}',
+      '{"detail": []}',
+      '{"detail": [null, {"loc": ["body"]}, {"msg": 3}]}',
+    ]) {
+      expect(await errorMessage(error(body)), body).toBe("The web server answered 502.");
+    }
   });
 });

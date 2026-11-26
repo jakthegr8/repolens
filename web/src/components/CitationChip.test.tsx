@@ -101,4 +101,19 @@ describe("CitationChip", () => {
     await waitFor(() => expect(reopened).toHaveAttribute("data-language", "python"), { timeout: 5000 });
     expect(within(reopened).queryByText(/could not load/)).toBeNull();
   });
+
+  it("labels a one-line citation with its line alone", () => {
+    render(
+      <CitationChip
+        citation={{ n: 3, path: "app/main.py", start_line: 44, end_line: 44, permalink: null, lines: ["    return order.summary()"] }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "app/main.py:44" }));
+
+    const group = screen.getByRole("group", { name: "app/main.py:44" });
+    expect(rows(group).map((row) => row.getAttribute("data-line"))).toEqual(["44"]);
+    // A local source has no permalink, so none is shown.
+    expect(within(group).queryByText(/github\.com/)).toBeNull();
+  });
 });

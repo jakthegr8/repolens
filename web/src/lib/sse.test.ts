@@ -49,4 +49,41 @@ describe("readEvents", () => {
     const events = await collect(streamOf([sse("done", {}).slice(0, -1)]));
     expect(events).toEqual([]);
   });
+
+  it("reads the event name and its data, and nothing else", async () => {
+    const stream = [
+      // Fields the page has no use for, and data that runs over two lines.
+      'id: 7\nretry: 100\nevent: step\ndata: {"kind": "retrieve",\ndata: "hits": 2}\n\n',
+      // No event line: the name defaults to "message".
+      'data: {"plain": true}\n\n',
+      // No space after the colons.
+      'event:token\ndata:{"text":"tight"}\n\n',
+      // An event with no data, and one whose data line has no colon and so no value.
+      "event: ping\n\n",
+      "event: token\ndata\n\n",
+      // JSON that is not an object.
+      "event: token\ndata: [1, 2]\n\n",
+      "event: token\ndata: null\n\n",
+      "event: token\ndata: 7\n\n",
+      'event: done\ndata: {"answer_id": null}\n\n',
+    ];
+
+    expect(await collect(streamOf(stream))).toEqual([
+      { event: "step", data: { kind: "retrieve", hits: 2 } },
+      { event: "message", data: { plain: true } },
+      { event: "token", data: { text: "tight" } },
+      { event: "done", data: { answer_id: null } },
+    ]);
+  });
+
+  it("frees the stream when its reader stops early", async () => {
+    const stream = streamOf(ANSWER_EVENTS);
+    for await (const event of readEvents(stream)) {
+      expect(event.event).toBe("step");
+      break;
+    }
+    // The lock is released, so the caller can cancel the rest.
+    expect(stream.locked).toBe(false);
+    await stream.cancel();
+  });
 });

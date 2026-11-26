@@ -161,4 +161,63 @@ describe("WhyThisAnswer", () => {
     expect(within(drawer).getByText(`search_code ${JSON.stringify(row.tools[0].input)}`)).toBeInTheDocument();
     expect(drawer.querySelector("a, b, img, script")).toBeNull();
   });
+
+  it("shows a row from a run that called no model", async () => {
+    // A keyless answer, or a run that failed before its first call: nothing retrieved is kept, and usage is null.
+    const row = {
+      ...LEDGER_ROW,
+      rewritten: null,
+      mode: "search",
+      outcome: "search_only",
+      stop_reason: "no_key",
+      retrieved: [],
+      tools: [],
+      dropped: [],
+      usage: null,
+    };
+    stubFetch({ "GET /api/answers/12": () => Response.json(row) });
+    render(<WhyThisAnswer answerId={12} />);
+
+    const drawer = openDrawer();
+
+    expect(await within(drawer).findByText("The question was not rewritten.")).toBeInTheDocument();
+    for (const line of [
+      "No chunks were retrieved.",
+      "No tools were called.",
+      "No model was called.",
+      "None.",
+      "No model was called, so no versions were recorded.",
+    ]) {
+      expect(within(drawer).getByText(line)).toBeInTheDocument();
+    }
+    expect(within(drawer).queryByRole("table")).toBeNull();
+    expect(within(drawer).queryByRole("alert")).toBeNull();
+  });
+
+  it("marks what a row leaves out", async () => {
+    const row = {
+      ...LEDGER_ROW,
+      // A hit with no ranks from either list and no score.
+      retrieved: [{ handle: "S1", path: "README.md", start_line: 1, end_line: 5, rank: 1 }],
+      // A model missing from the price table, with no text streamed and two counts not reported.
+      usage: {
+        ...LEDGER_ROW.usage,
+        models: { "claude-sonnet-5-5": { input_tokens: 4, output_tokens: 373 } },
+        cost_usd: null,
+        ttft_ms: null,
+      },
+    };
+    stubFetch({ "GET /api/answers/12": () => Response.json(row) });
+    render(<WhyThisAnswer answerId={12} />);
+
+    const drawer = openDrawer();
+
+    const cells = Array.from((await within(drawer).findByRole("table")).querySelectorAll("td"), (cell) => cell.textContent);
+    expect(cells).toEqual(["README.md:1-5", "1", "—", "—", "—"]);
+    expect(drawer).toHaveTextContent(
+      "claude-sonnet-5-5: 4 input, 373 output, unknown cache read and unknown cache write tokens",
+    );
+    expect(drawer).toHaveTextContent("Cost: unknown");
+    expect(drawer).toHaveTextContent("First token: none");
+  });
 });
