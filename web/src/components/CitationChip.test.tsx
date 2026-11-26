@@ -92,5 +92,13 @@ describe("CitationChip", () => {
     expect(await within(group).findByText("Highlighting could not load, so the lines are plain text.")).toBeInTheDocument();
     expect(group).toHaveAttribute("data-language", "text");
     expect(rows(group).map((row) => row.textContent)).toEqual(["14" + LINES[2], "15" + LINES[3]]);
+
+    // Opened again, the chip tries again.
+    const chip = screen.getByRole("button", { name: "app/auth.py:14-15" });
+    fireEvent.click(chip);
+    fireEvent.click(chip);
+    const reopened = screen.getByRole("group", { name: "app/auth.py:14-15" });
+    await waitFor(() => expect(reopened).toHaveAttribute("data-language", "python"), { timeout: 5000 });
+    expect(within(reopened).queryByText(/could not load/)).toBeNull();
   });
 });
