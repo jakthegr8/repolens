@@ -188,7 +188,9 @@ def _spellings(character: str) -> st.SearchStrategy[str]:
     gap=st.sampled_from(["", " ", "\n  ", "\r\n", "\r"]),
     glue=st.sampled_from(["", " ", "\n"]),
 )
-def test_no_spelling_of_a_reference_survives(spelled: str, label: str, angled: bool, gap: str, glue: str) -> None:
+def test_no_spelling_of_a_reference_survives(
+    spelled: str, label: str, angled: bool, gap: str, glue: str
+) -> None:
     link = f"[{label}]({gap}<{spelled}1>)" if angled else f"[{label}]({gap}{spelled}1)"
 
     # Twice over, with or without anything between: neither copy may stay a link.
