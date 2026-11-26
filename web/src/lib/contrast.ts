@@ -3,6 +3,8 @@
 // The pairs compare flat colours. Text over the page's background pattern was measured in the browser instead
 // (web-redesign's tasks.md, the Notes of task 1.11).
 
+import ts from "typescript";
+
 /**
  * A text colour class as a component writes it, and the background it sits on. A background with `dark:` is in
  * the dark theme. A text class without `dark:` and with no `dark:` twin on its element shows in both themes, so it
@@ -139,10 +141,17 @@ function luminance(value: string): number | null {
   return channels && 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
 }
 
-/** Each pair that cannot be resolved or falls below 4.5:1, named with its ratio. */
+/**
+ * Each pair that mixes the themes, cannot be resolved or falls below 4.5:1, named with its ratio. A `dark:` text
+ * class never shows on a light-theme background, so such a pair would vouch for nothing.
+ */
 export function check(pairs: Pair[], colours: Map<string, string>): string[] {
   const problems: string[] = [];
   for (const { text, on, where } of pairs) {
+    if (theme(text) === "dark" && theme(on) === "light") {
+      problems.push(`${text} on ${on} (${where}): a dark-theme text class on a light-theme background`);
+      continue;
+    }
     const fore = resolve(text, "text", colours);
     const back = resolve(on, "bg", colours);
     const y1 = fore === null ? null : luminance(fore);
@@ -161,6 +170,31 @@ export function check(pairs: Pair[], colours: Map<string, string>): string[] {
 const TEXT_COLOUR = /^text-(white|black|transparent|current|inherit|[a-z]+-\d{2,3}|\[.*\])(\/\S*)?$/;
 const NAMED_TEXT_COLOUR = /^text-(white|black|[a-z]+-\d{2,3})$/;
 
+/** The component files among paths under src/, tests left out, with "/" whichever separator the platform used. */
+export function componentPaths(paths: string[]): string[] {
+  return paths
+    .map((path) => path.replaceAll("\\", "/"))
+    .filter((path) => /^(components|app)\//.test(path) && path.endsWith(".tsx") && !path.endsWith(".test.tsx"));
+}
+
+/**
+ * The text of each string literal in a TSX source, in order, with the pieces of a template joined into one. It
+ * reads them with TypeScript's parser: a quote in a comment or in an element's text is not a string, and matching
+ * quotes by pattern would let one hide the class string beside it.
+ */
+function literals(source: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteralLike(node)) found.push(node.text);
+    if (ts.isTemplateExpression(node)) {
+      found.push([node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(" "));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX));
+  return found;
+}
+
 /**
  * Each text colour class in the components that the pairs do not cover, and each class that cannot be resolved:
  * an opacity suffix or utility, an arbitrary value, or an unknown variant. The classes of one string literal are
@@ -173,8 +207,8 @@ export function scan(files: Record<string, string>, pairs: Pair[]): string[] {
   const role = (token: string) => variants(token).filter((variant) => variant !== "dark").join(":");
   const problems: string[] = [];
   for (const [file, source] of Object.entries(files)) {
-    for (const literal of source.match(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/g) ?? []) {
-      const tokens = literal.slice(1, -1).split(/\s+/);
+    for (const literal of literals(source)) {
+      const tokens = literal.split(/\s+/);
       const texts = tokens.filter((token) => TEXT_COLOUR.test(utility(token)));
       for (const token of tokens) {
         if (utility(token).startsWith("opacity-") && token !== `disabled:${utility(token)}`) {
