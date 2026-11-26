@@ -1,0 +1,213 @@
+"""Citations by source handle, checked against what the model was shown (design decision 6).
+
+The model cites `[S3:12-18]`, `[S3:12]`, or several citations in one bracket. A citation is valid only when
+its handle was given out in this question and its lines lie inside that block, or inside another block of the
+same file, to which it is then re-pointed. Code quoted in a fenced block after a citing line must match the
+cited lines. Errors name handles and line numbers only, never repository text, because they go back to the
+model.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from repolens.answering.prompts import fill
+from repolens.answering.sources import Source, Sources
+
+NOT_FOUND = "Not found in this codebase."
+
+_DASH = r"\s*[-" + chr(0x2013) + chr(0x2014) + r"]\s*"  # hyphen, en dash or em dash
+_ITEM = rf"S(\d{{1,4}})\s*:\s*(\d{{1,6}})(?:{_DASH}(\d{{1,6}}))?"
+_BRACKET = re.compile(rf"\[\s*({_ITEM}(?:\s*,\s*{_ITEM})*)\s*\]")
+_ITEMS = re.compile(_ITEM)
+_LOOSE = re.compile(r"\[\s*S\d{1,4}\b[^\]\n]{0,60}\]")  # handle-like brackets the grammar does not accept
+_FORGED = re.compile(r"\[([^\]\n]*)\]\(\s*#cite-[^)\s]*\s*\)")  # references written by the model itself
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_LINE_NUMBER = re.compile(r"^\s*\d+\s*\|\s?")
+_ELLIPSIS = re.compile(r"^(?:#|//)?\s*(?:\.\.\.|" + chr(0x2026) + r")\s*$")
+_ENDS_IN_CITATIONS = re.compile(r"(?:\[[^\]\n]*\]\s*)+$")
+
+
+@dataclass(frozen=True)
+class Citation:
+    source: Source
+    start_line: int
+    end_line: int
+
+
+@dataclass(frozen=True)
+class Problem:
+    citation: str
+    reason: str
+
+
+@dataclass
+class _Item:
+    span: tuple[int, int]  # of the bracket that holds it
+    label: str
+    citation: Citation | None = None
+    problem: Problem | None = None
+
+
+@dataclass(frozen=True)
+class Checked:
+    valid: list[Citation]
+    problems: list[Problem]
+
+
+@dataclass(frozen=True)
+class Rendered:
+    text: str
+    citations: list[dict[str, Any]]
+    dropped: list[dict[str, str]]
+
+
+def _resolve(label: str, handle: str, start: int, end: int, sources: Sources) -> Citation | Problem:
+    source = sources.get(handle)
+    if source is None:
+        return Problem(label, f"no source {handle} was given in this conversation")
+    if start > end:
+        return Problem(label, f"the start line {start} is after the end line {end}")
+    if source.covers(start, end):
+        return Citation(source, start, end)
+    covering = next((other for other in sources.in_file(source.path) if other.covers(start, end)), None)
+    if covering is not None:  # the model was shown these lines, in another block of the same file
+        return Citation(covering, start, end)
+    return Problem(
+        label,
+        f"{handle} shows lines {source.start_line}-{source.end_line}; no source in this conversation shows"
+        f" lines {start}-{end} of that file",
+    )
+
+
+def _items(text: str, sources: Sources) -> list[_Item]:
+    items: list[_Item] = []
+    strict_spans = []
+    for bracket in _BRACKET.finditer(text):
+        strict_spans.append(bracket.span())
+        for match in _ITEMS.finditer(bracket.group(1)):
+            number, start, end = match.group(1), int(match.group(2)), match.group(3)
+            label = f"S{number}:{start}" + (f"-{end}" if end is not None else "")
+            item = _Item(span=bracket.span(), label=label)
+            resolved = _resolve(label, f"S{number}", start, int(end) if end is not None else start, sources)
+            if isinstance(resolved, Citation):
+                item.citation = resolved
+            else:
+                item.problem = resolved
+            items.append(item)
+    for loose in _LOOSE.finditer(text):
+        if not any(start <= loose.start() < end for start, end in strict_spans):
+            label = loose.group()[:40]
+            reason = "a citation needs a source and its lines, as [S3:12-18]"
+            items.append(_Item(span=loose.span(), label=label, problem=Problem(label, reason)))
+    items.sort(key=lambda item: item.span)
+    _check_quotes(text, items)
+    return items
+
+
+def _check_quotes(text: str, items: list[_Item]) -> None:
+    """Fails each citation whose quoted code, in the fenced block after its line, differs from its lines."""
+    lines = text.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    index = 0
+    while index < len(lines):
+        fence = _FENCE.match(lines[index])
+        if fence is None:
+            index += 1
+            continue
+        closing = next(
+            (
+                later
+                for later in range(index + 1, len(lines))
+                if lines[later].strip().startswith(fence.group(1))
+            ),
+            len(lines),
+        )
+        quote = [line.strip() for line in lines[index + 1 : closing]]
+        if index > 0 and _ENDS_IN_CITATIONS.search(lines[index - 1].rstrip()):
+            line_start, line_end = offsets[index - 1], offsets[index]
+            citing = [
+                (item, item.citation)
+                for item in items
+                if line_start <= item.span[0] < line_end and item.citation is not None
+            ]
+            _match_quote(quote, citing)
+        index = closing + 1
+
+
+def _match_quote(quote: list[str], citing: list[tuple[_Item, Citation]]) -> None:
+    cited = {
+        line.strip()
+        for _, citation in citing
+        for line in citation.source.text_of(citation.start_line, citation.end_line)
+    }
+    for line in quote:
+        line = _LINE_NUMBER.sub("", line).strip()
+        if line and not _ELLIPSIS.match(line) and line not in cited:
+            for item, citation in citing:
+                lines = f"{citation.start_line}-{citation.end_line}"
+                reason = f"the quoted code does not match lines {lines} of {citation.source.handle}"
+                item.problem, item.citation = Problem(item.label, reason), None
+            return
+
+
+def check(text: str, sources: Sources) -> Checked:
+    items = _items(text, sources)
+    return Checked(
+        valid=[item.citation for item in items if item.citation is not None],
+        problems=[item.problem for item in items if item.problem is not None],
+    )
+
+
+def repair_message(problems: list[Problem]) -> str:
+    errors = "\n".join(f"- [{problem.citation}]: {problem.reason}" for problem in problems)
+    return fill("repair", errors=errors)
+
+
+def render(text: str, sources: Sources) -> Rendered:
+    """The answer with each valid citation as a numbered reference and every invalid one removed."""
+    text = _FORGED.sub(lambda match: match.group(1), text)
+    items = _items(text, sources)
+    numbers: dict[tuple[str, int, int], int] = {}
+    citations: list[dict[str, Any]] = []
+    dropped: list[dict[str, str]] = []
+    pieces: list[str] = []
+    cursor = 0
+    for span in sorted({item.span for item in items}):
+        references = []
+        for item in (item for item in items if item.span == span):
+            if item.problem is not None:
+                entry = {"citation": item.problem.citation, "reason": item.problem.reason}
+                if entry not in dropped:
+                    dropped.append(entry)
+            if item.citation is None:
+                continue
+            citation = item.citation
+            key = (citation.source.handle, citation.start_line, citation.end_line)
+            if key not in numbers:
+                numbers[key] = len(numbers) + 1
+                citations.append(_payload(numbers[key], citation, sources))
+            references.append(f"[{numbers[key]}](#cite-{numbers[key]})")
+        before = text[cursor : span[0]]
+        if not references and before.endswith(" "):
+            before = before[:-1]  # no reference is left where the bracket was, so drop its space too
+        pieces.extend([before, "".join(references)])
+        cursor = span[1]
+    pieces.append(text[cursor:])
+    return Rendered(text="".join(pieces), citations=citations, dropped=dropped)
+
+
+def _payload(number: int, citation: Citation, sources: Sources) -> dict[str, Any]:
+    source = citation.source
+    return {
+        "n": number,
+        "path": source.path,
+        "start_line": citation.start_line,
+        "end_line": citation.end_line,
+        "permalink": sources.permalink(source.path, citation.start_line, citation.end_line),
+        "lines": source.text_of(citation.start_line, citation.end_line),
+    }

@@ -25,6 +25,10 @@ _INVISIBLE_RANGES = [
 ]
 _HIDDEN = re.compile("[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in _INVISIBLE_RANGES) + "]")
 _BYTE_ORDER_MARK = chr(0xFEFF)
+# What `show_hidden` writes out: the invisible characters above, the byte-order mark, and control characters
+# other than tab, which a terminal or a browser would act on or drop.
+_SHOWN_RANGES = [*_INVISIBLE_RANGES, (0xFEFF, 0xFEFF), (0x00, 0x08), (0x0B, 0x1F), (0x7F, 0x9F)]
+_SHOWN = re.compile("[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in _SHOWN_RANGES) + "]")
 
 # Each expression targets one way of addressing an assistant rather than a human reader.
 _INSTRUCTION_PATTERNS = [
@@ -58,3 +62,8 @@ def flags_for(text: str, *, starts_file: bool = False) -> list[str]:
     if any(pattern.search(text) for pattern in _INSTRUCTION):
         found.append(INSTRUCTION_LIKE)
     return found
+
+
+def show_hidden(text: str) -> str:
+    """The text with every hidden or control character written as <U+XXXX>, so a reader sees what it holds."""
+    return _SHOWN.sub(lambda match: f"<U+{ord(match.group()):04X}>", text)

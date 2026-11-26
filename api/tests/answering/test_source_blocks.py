@@ -4,6 +4,7 @@ import json
 from collections.abc import Iterator
 
 import pytest
+
 from repolens.answering.sources import Sources, TagCollision
 
 TAG = "feedfacecafebeef"
@@ -43,7 +44,7 @@ def test_hostile_file_names_stay_escaped() -> None:
     paths = registry.paths([name])
 
     assert header == f'<source-{TAG} id="S1" path={json.dumps(name)} lines="1-1">'
-    assert header.count(" id=") == 1
+    assert header.count(' id="') == 1  # the name's own id=" is escaped inside its JSON string
     assert listing.splitlines()[1] == f"{json.dumps(name)} 1 line"
     assert paths.splitlines()[1] == json.dumps(name)
     for text in (listing, paths):

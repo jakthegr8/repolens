@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 from importlib import resources
 
 import pytest
+
 from repolens.answering import prompts
 from repolens.answering.budgets import Budgets
 from repolens.answering.prompts import PROMPTS, prompt_version, version_of
@@ -40,7 +41,8 @@ def test_tool_and_budget_edits_change_the_version() -> None:
 
 
 def test_every_fixed_text_is_versioned() -> None:
-    files = {item.name.removesuffix(".md") for item in resources.files(prompts).joinpath("prompts").iterdir()}
+    texts = resources.files("repolens.answering").joinpath("prompt_texts")
+    files = {item.name.removesuffix(".md") for item in texts.iterdir()}
 
     assert set(PROMPTS) == {"answer_system", "rewrite_system", "preamble", "final_pass", "repair"}
     assert files == set(PROMPTS)  # no prompt file escapes the version

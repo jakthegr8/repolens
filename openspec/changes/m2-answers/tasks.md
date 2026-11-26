@@ -22,7 +22,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   1.2 tests pass, and `make api-lint` passes.
 - [ ] 1.4 Write the failing tests first:
   - `test_prompts.py`: both versions, and every fixed instruction text inside the prompt version;
-  - `test_sources.py`: tags, collisions, hostile file names, escaping and handles;
+  - `test_source_blocks.py`: tags, collisions, hostile file names, escaping and handles;
   - `test_citations.py`: the grammar, validity with its Hypothesis property, re-pointing, quoted code,
     rendering, and references the model wrote.
 
@@ -151,3 +151,6 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - LangSmith tracing is turned off in code.
   - The voyage-code-3 tokenizer now lives at `MongoDB/voyage-code-3` on the Hugging Face Hub.
   - Token and image-size figures are labelled as guesses until measured.
+- 2026-11-26, found while building group 1: `api/tests/ingest/test_sources.py` already exists, and the test
+  directories have no `__init__.py`, so a second `test_sources.py` breaks mypy and pytest. The answering tests
+  for source blocks are `api/tests/answering/test_source_blocks.py`, and the guardrails delta names that file.
