@@ -114,3 +114,20 @@
     }
   }
 }
+
+/* The fonts, self-hosted from their npm packages (web-redesign, design decision 2). */
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  /* Code shows the characters it holds: JetBrains Mono would otherwise draw "->" as an arrow. */
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-mono {
+    font-variant-ligatures: none;
+  }
+}
