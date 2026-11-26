@@ -120,6 +120,20 @@ def test_batches_fit_the_token_budget() -> None:
     assert all(len(batch) * lengths[batch[-1]] <= 1200 for batch in batches if len(batch) > 1)
 
 
+def test_batches_return_vectors_in_input_order(
+    bge: FastEmbedEmbedder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("repolens.embeddings.TOKENS_PER_BATCH", 16)  # forces several batches
+    texts = ["a much longer document about orders, their totals and their discounts", *TEXTS, "x y"]
+
+    batched = bge.embed_documents(texts)
+
+    assert all(
+        same_direction(vector, bge.embed_documents([text])[0])
+        for vector, text in zip(batched, texts, strict=True)
+    )
+
+
 def test_input_is_capped_for_long_context_models(
     bge: FastEmbedEmbedder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
