@@ -12,6 +12,7 @@ import { POST } from "./route";
 
 const QUESTION = '{"question": "How are passwords hashed?"}';
 
+const REQUEST_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
 let seen: { method?: string; url?: string; headers: IncomingHttpHeaders; body: string } | undefined;
 let release: (() => void) | undefined;
 let closed: Promise<unknown> = Promise.resolve();
@@ -23,7 +24,11 @@ const api = createServer(async (req, res) => {
   for await (const chunk of req) body += chunk;
   seen = { method: req.method, url: req.url, headers: req.headers, body };
   closed = once(res, "close");
-  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform" });
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache, no-transform",
+    "x-request-id": REQUEST_ID,
+  });
   for (const event of ANSWER_EVENTS) {
     res.write(event);
     await new Promise<void>((resolve) => {
@@ -60,6 +65,7 @@ describe("POST /api/ask", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/event-stream");
     expect(response.headers.get("cache-control")).toBe("no-cache, no-transform");
+    expect(response.headers.get("x-request-id")).toBe(REQUEST_ID); // so an error seen on port 3000 can be looked up
     expect(response.headers.get("content-encoding")).toBeNull();
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
