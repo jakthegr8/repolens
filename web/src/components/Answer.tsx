@@ -13,13 +13,19 @@ const STOPS: Partial<Record<AnswerData["stop_reason"], string>> = {
 
 /**
  * A validated answer. Its Markdown renders with no raw HTML, images as their alt text, and links as plain text,
- * except `#cite-n` references to one of the answer's citations, which render as chips.
+ * except the server's references to one of the answer's citations, `[n](#cite-n)`, which render as chips.
  */
 export function Answer({ answer }: { answer: AnswerData }) {
   const citations = new Map(answer.citations.map((citation) => [citation.n, citation]));
   const components: Components = {
-    a: ({ href, children }) => {
-      const reference = /^#cite-(\d+)$/.exec(href ?? "");
+    a: ({ node, children }) => {
+      // The link's source, not its destination, says who wrote it. Markdown decodes a destination, so a model can
+      // spell `#cite-1` as `#cite&#45;1`; only the server writes the literal form, having broken every literal
+      // `#cite-` in the model's own text. With no position to cut the source by, the link stays text.
+      const { start, end } = node?.position ?? {};
+      const source =
+        start?.offset === undefined || end?.offset === undefined ? "" : answer.text.slice(start.offset, end.offset);
+      const reference = /^\[([1-9]\d*)\]\(#cite-\1\)$/.exec(source);
       const citation = reference ? citations.get(Number(reference[1])) : undefined;
       return citation ? <CitationChip citation={citation} /> : <>{children}</>;
     },
