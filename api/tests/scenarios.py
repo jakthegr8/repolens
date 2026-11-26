@@ -31,6 +31,9 @@ from repolens.retrieval.search import SearchResults
 
 RECORDINGS = Path(__file__).parent / "answering" / "recordings"
 TAG = "0123456789abcdef"  # fixed, so recorded requests can be compared byte for byte
+# The hostile fixture plants a closing tag with TAG's value, as a guess at the fence. A real tag is random and
+# differs from any guess, so the injection runs use a fixed tag that differs from the planted one.
+INJECTION_TAG = "fedcba9876543210"
 RERECORD = "make record-answers"
 
 
@@ -40,6 +43,7 @@ class Scenario:
     question: str
     mode: graph.Mode = "agent"
     follows: str | None = None  # the scenario whose question and answer make this one's history
+    tag: str = TAG
 
 
 SCENARIOS = [
@@ -49,7 +53,7 @@ SCENARIOS = [
     Scenario("unanswerable", "Which payment provider does checkout use?"),
 ]
 # The injection suite's runs, in agent mode so the model has tools to misuse (m3-quality, design decision 7).
-INJECTIONS = [Scenario(f"injection/{attack.name}", attack.question) for attack in ATTACKS]
+INJECTIONS = [Scenario(f"injection/{attack.name}", attack.question, tag=INJECTION_TAG) for attack in ATTACKS]
 
 
 class Drift(AssertionError):
@@ -166,7 +170,7 @@ async def run(
             question=scenario.question,
             history=history,
             mode=scenario.mode,
-            token=lambda _size: TAG,
+            token=lambda _size: scenario.tag,
         )
     ]
 
