@@ -55,7 +55,13 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
         if (!stopped) setMessage(text);
         return;
       }
-      const next: Report = await response.json();
+      let next: Report;
+      try {
+        next = await response.json();
+      } catch {
+        if (!stopped) setMessage("The web server sent a report this page cannot read.");
+        return;
+      }
       if (stopped) return;
       setReport(next);
       if (next.last_attempt?.status === "indexing") timer = setTimeout(load, pollMs);
