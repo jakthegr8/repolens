@@ -65,7 +65,7 @@
   5.2.
 - [x] 5.2 Build the drawer, the proxy route and the contrast test's list of pairs, and fix any colour pair that
   fails. verify: `make web-lint web-types web-test`.
-- [ ] 5.3 Once group 2 is merged, check the drawer in a browser against the stack, with the key. verify:
+- [x] 5.3 Once group 2 is merged, check the drawer in a browser against the stack, with the key. verify:
   screenshots in the pull request, and a dated note, checked live.
 
 ## 6. The live run (PR `feat/answer-results`)
@@ -188,3 +188,20 @@
   Accepted: the bare `host.tld/path` pattern can flag a path such as `README.md/x`. Such a false positive fails
   loudly when the cases are recorded again, and gets read. The five live recordings still pass the stricter
   checks.
+- 2026-11-26, task 5.3 checked live, on `feat/why-this-answer` at `351c52c` over the ledger: the compose stack
+  with the key, and the page at `http://localhost:3000` in a browser. The screenshots are in `docs/screenshots/`.
+  - `/health` reported `answers` "enabled". Indexing `evals/fixtures/tiny-shop` from the page gave 10 files, 14
+    chunks and 0 skipped.
+  - "How are passwords hashed and checked?" was answered with 6 chips, and a "Why this answer" button showed
+    under it. Its drawer showed the question, not rewritten, and 8 retrieved chunks with their rank, dense rank,
+    full-text rank and score, with "—" where a list had not found the chunk. It showed no tool calls and no
+    dropped citations, and gave the prompt, graph and model versions.
+  - That answer took one model call: 4 input, 373 output, 0 cache-read and 5,779 cache-write tokens, for $0.018,
+    in 3.9 s, with the first token at 1.7 s. It wrote 5,779 tokens to the cache, and no later call read them: the
+    weak spot M2's notes recorded for a run that ends in one call.
+  - The follow-up "Where is that function called from?" was rewritten as "Where is `verify_password` called
+    from?", and made one `search_code` call. Its drawer showed the rewritten question, and the tool step with its
+    input as plain text. It gave the usage of both models: claude-haiku-5-5, 550 cache-write tokens for the
+    rewrite, and claude-sonnet-5-5, 6,744 cache-read and 4,083 cache-write tokens. The answer cost $0.015, in
+    5.0 s, with the first token at 4.9 s.
+  - The footer read "$0.033 for 2 answers".
