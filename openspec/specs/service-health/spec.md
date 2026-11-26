@@ -8,23 +8,38 @@ whether its database is reachable.
 
 ### Requirement: Health endpoint reports database reachability
 
-The API SHALL expose `GET /health`. When a database round trip succeeds within the check timeout it SHALL
-return HTTP 200 with JSON `{"status": "ok", "db": "ok", "version": <string>}`. When the round trip fails or
-times out it SHALL return HTTP 503 with `{"status": "degraded", "db": "unavailable", "version": <string>}`.
+`GET /health` SHALL return 200 with `{"status": "ok", "db": "ok", "answers", "version"}` when a database round
+trip succeeds within the check timeout. When it fails or times out, it SHALL return 503 with `{"status":
+"degraded", "db": "unavailable", "answers", "version"}`. `answers` SHALL be "enabled" when an Anthropic API key
+is set, and "no_key" otherwise.
 
 #### Scenario: Database reachable
 
 - **WHEN** a client calls `GET /health` and the database answers within the timeout
-- **THEN** the response is 200 with `status` "ok", `db` "ok" and the package version
+- **THEN** the response is 200 with `status` "ok", `db` "ok", `answers`, and the package version
 - **AND** the test `api/tests/test_health.py::test_health_ok` proves it
 
 #### Scenario: Database unreachable (negative)
 
 - **GIVEN** the configured database does not accept connections
 - **WHEN** a client calls `GET /health`
-- **THEN** the response is 503 with `status` "degraded" and `db` "unavailable", returned within the check
-  timeout rather than hanging
+- **THEN** the response is 503 with `status` "degraded", `db` "unavailable", `answers` and the package version,
+  returned within the check timeout rather than hanging
 - **AND** the test `api/tests/test_health.py::test_health_db_unavailable` proves it
+
+#### Scenario: No API key (negative)
+
+- **GIVEN** no Anthropic API key is set, and the database is reachable
+- **WHEN** a client calls `GET /health`
+- **THEN** the response is 200 with `answers` "no_key"
+- **AND** the test `api/tests/test_health.py::test_health_reports_no_key` proves it
+
+#### Scenario: API key set
+
+- **GIVEN** an Anthropic API key is set
+- **WHEN** a client calls `GET /health`
+- **THEN** `answers` is "enabled", and no request is made to the model's API
+- **AND** the test `api/tests/test_health.py::test_health_reports_answers_enabled` proves it
 
 ### Requirement: API starts without its database
 

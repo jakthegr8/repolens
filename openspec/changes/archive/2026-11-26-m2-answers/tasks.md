@@ -122,7 +122,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
 ## Workflow follow-up
 
-- Archive this change once every group is merged and the milestone review is done. At the archive, rewrite the
+- [x] Archive this change once every group is merged and the milestone review is done. At the archive, rewrite the
   web-ui Purpose line, which still describes only the health badge. verify: `openspec list` no longer shows
   `m2-answers`, and `make spec` passes.
 
@@ -276,3 +276,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
     ingest records Voyage's refusal and the measurement raises it as an `EvalError`.
   - Notes: Voyage's own reason is kept in errors, cut to 200 characters, and the error class now says so. Error
     bodies are closed. The constants that are parameters are labelled.
+- 2026-11-26, found at the archive: once merged into `openspec/specs/evals/spec.md`, the requirement "Retrieval
+  runs write results" went over the 500-character limit that strict validation enforces. The hosted-embedder
+  rule became a requirement of its own, "A failing hosted embedder costs no local results", with its two
+  scenarios.
