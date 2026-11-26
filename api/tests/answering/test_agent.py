@@ -246,6 +246,18 @@ def test_not_found_needs_no_repair(index: Index) -> None:
     assert result.answer["text"] == NOT_FOUND
 
 
+def test_not_found_with_evidence_keeps_it(index: Index) -> None:
+    def evidence(request: dict[str, Any]) -> Reply:
+        cited = cite()(request).text.removeprefix("It is here ")
+        return Reply(text=f"{NOT_FOUND} Nothing in the code sends email; the closest is this {cited}")
+
+    result = run(index, evidence, question="How are emails sent?")
+
+    assert result.answer["outcome"] == "not_found"  # it says the code does not answer, and shows why
+    assert result.answer["text"].startswith(NOT_FOUND)
+    assert result.answer["citations"]
+
+
 def test_uncited_answer_becomes_not_found(index: Index) -> None:
     uncited = Reply(text="It hashes passwords with scrypt.")
 
