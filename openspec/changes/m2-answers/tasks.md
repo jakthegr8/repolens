@@ -79,14 +79,14 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
 ## 3. Web chat (PR `feat/web-chat`, built in a parallel session)
 
-- [ ] 3.1 Write the failing tests first, on event text taken from the contract in design.md:
+- [x] 3.1 Write the failing tests first, on event text taken from the contract in design.md:
   - `sse.test.ts`, `chat.test.ts`, `ask.test.ts` and `security.test.ts` in `web/src/lib/`;
   - `Answer.test.tsx`, `CitationChip.test.tsx`, `IngestPanel.test.tsx`, `SearchModeBanner.test.tsx` and
     `CostFooter.test.tsx` in `web/src/components/`;
   - `guard.test.ts` and `ask/route.test.ts` in `web/src/app/api/`.
 
   verify: they fail before 3.2.
-- [ ] 3.2 Add `react-markdown` and `shiki`. Build:
+- [x] 3.2 Add `react-markdown` and `shiki`. Build:
   - the proxy routes and their cross-site guard, with compression off;
   - the ingest panel and the chat;
   - the chips;
