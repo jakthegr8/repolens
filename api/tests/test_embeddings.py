@@ -194,6 +194,13 @@ def test_partly_fetched_model_reported_missing(tmp_path: Path) -> None:
         load_embedder(TEST_MODEL, cache_dir=tmp_path, offline=True)
 
 
+def test_missing_model_names_offline_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+
+    with pytest.raises(ModelMissing, match="HF_HUB_OFFLINE is set, so nothing can be downloaded"):
+        fetch(TEST_MODEL, cache_dir=tmp_path)
+
+
 def test_unknown_model_rejected() -> None:
     with pytest.raises(ValueError, match="unknown embedding model"):
         load_embedder("acme/embedder")
