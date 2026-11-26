@@ -33,6 +33,7 @@ class Reply:
     body: dict[str, Any] | None = None
     headers: dict[str, str] = field(default_factory=dict)
     dim: int = 1024
+    raw: bytes | None = None  # sent as it is, instead of any JSON
 
     def payload(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.body is not None:
@@ -63,7 +64,7 @@ def stub_voyage(*replies: Reply) -> Iterator[Stub]:
             key = self.headers["Authorization"]
             stub.requests.append({"path": self.path, "authorization": key, "body": body})
             reply = stub.replies[min(len(stub.requests), len(stub.replies)) - 1]
-            payload = json.dumps(reply.payload(body)).encode()
+            payload = reply.raw if reply.raw is not None else json.dumps(reply.payload(body)).encode()
             self.send_response(reply.status)
             for name, value in {**reply.headers, "Content-Type": "application/json"}.items():
                 self.send_header(name, value)
@@ -181,3 +182,12 @@ def test_voyage_permanent_failures_stop_at_once() -> None:
     ):
         voyage(stub.url).embed_query("total")
     assert (len(stub.requests), target.requests) == (1, [])  # the key never went to the redirect's target
+
+    # A 200 whose body is not JSON, or lacks a vector, fails as Voyage's, not as an internal error.
+    for unusable in (Reply(raw=b"<html>busy</html>"), Reply(body={"data": [{"index": 0}]})):
+        with (
+            stub_voyage(unusable) as stub,
+            pytest.raises(EmbeddingFailed, match="Voyage sent an unusable reply"),
+        ):
+            voyage(stub.url).embed_query("total")
+        assert len(stub.requests) == 1

@@ -6,12 +6,12 @@ The remote is a local bare repository, so these tests need no network.
 import json
 import os
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
-from repolens.embeddings import MODELS, EmbeddingFailed, FastEmbedEmbedder
+from repolens.embeddings import MODELS, Embedder, EmbeddingFailed, FastEmbedEmbedder, ModelMissing
 from repolens.evals.retrieval import EvalError, fetch_pinned, full_run
 
 FIXTURES = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
@@ -150,17 +150,23 @@ class RateLimited:
         raise EmbeddingFailed("Voyage answered 429: reduced rate limits")
 
 
+def tokenizer_missing() -> Embedder:
+    raise ModelMissing("embedding model voyage-code-4 at ac780b4 is not cached")
+
+
+@pytest.mark.parametrize("hosted", [RateLimited, tokenizer_missing], ids=["refused", "tokenizer-missing"])
 def test_hosted_embedder_failure_keeps_local_results(
     tmp_path: Path,
     database_url: str,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     bge: FastEmbedEmbedder,
+    hosted: Callable[[], Embedder],
 ) -> None:
     monkeypatch.setenv("VOYAGE_API_KEY", "voyage-test-key")
     monkeypatch.setattr(
         "repolens.evals.retrieval.load_embedder",
-        lambda model_id, **_: RateLimited() if model_id == "voyage-code-4" else bge,
+        lambda model_id, **_: hosted() if model_id == "voyage-code-4" else bge,
     )
     bare, sha = bare_repository(tmp_path)
     out = tmp_path / "results" / "retrieval.json"
@@ -178,3 +184,20 @@ def test_hosted_embedder_failure_keeps_local_results(
     assert "voyage-code-4 failed, so it has no results: " in capsys.readouterr().out
     assert list(results["models"]) == ["BAAI/bge-small-en-v1.5"]
     assert {run["embedder"] for run in results["runs"]} == {"BAAI/bge-small-en-v1.5"}
+
+
+def test_run_that_measures_nothing_writes_nothing(tmp_path: Path, database_url: str) -> None:
+    bare, sha = bare_repository(tmp_path)
+    out = tmp_path / "results" / "retrieval.json"
+
+    with pytest.raises(EvalError, match="no embedding model was measured"):
+        full_run(
+            one_case_golden(tmp_path, sha),
+            FIXTURES,
+            database_url=database_url,
+            embedder_ids=["voyage-code-4"],  # and no key, so it is skipped
+            out=out,
+            remote=lambda target: str(bare),
+        )
+
+    assert not out.exists()  # a committed results file would have been left as it was
