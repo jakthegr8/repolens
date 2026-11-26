@@ -6,10 +6,10 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 
 ## 1. Answer core (PR `feat/answer-core`)
 
-- [ ] 1.1 Write ADR-0004 (the agent framework): LangGraph with the SDK inside its nodes, the alternatives, and
+- [x] 1.1 Write ADR-0004 (the agent framework): LangGraph with the SDK inside its nodes, the alternatives, and
   what would switch it to Microsoft Agent Framework. verify: the ADR lists the options, the choice, the reasons
   and what would change it.
-- [ ] 1.2 Write the failing tests first:
+- [x] 1.2 Write the failing tests first:
   - `api/tests/answering/model_stub.py`: the stub transport and the scripted-stream builder;
   - `api/tests/answering/test_llm.py`: the retry table, `retry-after` (honoured, and too long to wait), the
     spend limit, the rejected key, the overload mid-stream with its `reset`, usage summed over attempts, the
@@ -17,19 +17,19 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - `api/tests/tooling/test_banned_imports.py`.
 
   verify: they fail before 1.3.
-- [ ] 1.3 Add `anthropic`, pinned, and write `repolens/llm.py`, the settings for the key and the two models, and
+- [x] 1.3 Add `anthropic`, pinned, and write `repolens/llm.py`, the settings for the key and the two models, and
   the ruff TID251 rule. Check the price table against the pricing page on the day it is written. verify: the
   1.2 tests pass, and `make api-lint` passes.
-- [ ] 1.4 Write the failing tests first:
+- [x] 1.4 Write the failing tests first:
   - `test_prompts.py`: both versions, and every fixed instruction text inside the prompt version;
   - `test_source_blocks.py`: tags, collisions, hostile file names, escaping and handles;
   - `test_citations.py`: the grammar, validity with its Hypothesis property, re-pointing, quoted code,
     rendering, and references the model wrote.
 
   verify: they fail before 1.5.
-- [ ] 1.5 Write the prompt files and the prompt version, the source registry and its blocks, and the citation
+- [x] 1.5 Write the prompt files and the prompt version, the source registry and its blocks, and the citation
   parser, validator and renderer. verify: the 1.4 tests pass.
-- [ ] 1.6 Write the failing tests first in `test_tools.py`:
+- [x] 1.6 Write the failing tests first in `test_tools.py`:
   - clamped ranges;
   - unknown paths, and paths outside the repository, with file opens watched;
   - invalid input, a tool that hangs and a tool that raises;
@@ -38,7 +38,7 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
   - the repository id pinned for the question.
 
   verify: they fail before 1.7.
-- [ ] 1.7 Give `search()` the question's repository id, add the lookup of chunk rows by id, and write the three
+- [x] 1.7 Give `search()` the question's repository id, add the lookup of chunk rows by id, and write the three
   tools and the dispatcher on top of them. verify: the 1.6 tests and the existing retrieval tests pass, and
   `make check` passes.
 
@@ -154,3 +154,10 @@ Group 3 is built in a parallel session, in a separate clone, from the event cont
 - 2026-11-26, found while building group 1: `api/tests/ingest/test_sources.py` already exists, and the test
   directories have no `__init__.py`, so a second `test_sources.py` breaks mypy and pytest. The answering tests
   for source blocks are `api/tests/answering/test_source_blocks.py`, and the guardrails delta names that file.
+- 2026-11-26, group 1 built. Checked with a fake or recorded model only: the stub transport served scripted
+  streams through the real SDK, and no live call was made. Found while building:
+  - The SDK (2.14.0) sends the key as `authorization: Bearer`, not `x-api-key`; the client test checks the header
+    the SDK really sends.
+  - A stream error after a 200 reaches the client as a plain `APIStatusError` whose `type` is `overloaded_error`
+    or `api_error`; the retry rules match on that.
+  - FastAPI's test client and the SDK both use `httpx2`, so the stub needs no new dependency.
