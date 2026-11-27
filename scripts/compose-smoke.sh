@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # End-to-end check of the local stack (spec: local-stack). Builds and starts db, api and web, then checks:
-# health and the home page, with its Content-Security-Policy; loopback-only ports with no database port; no root
-# process; an ingest of a mounted folder whose planted secret is skipped, although the folder tries to hide it
-# from the scanner; a keyless /ask that streams to `done`; a read-only /sources; an image that needs no network
-# for its model, the voyage-code-4 tokenizer, grammars, scanner or git; and the degraded path with the database
-# stopped. The stack is always torn down, volumes included.
+# health and the home page, with its Content-Security-Policy and its demo video; loopback-only ports with no
+# database port; no root process; an ingest of a mounted folder whose planted secret is skipped, although the
+# folder tries to hide it from the scanner; a keyless /ask that streams to `done`; a read-only /sources; an
+# image that needs no network for its model, the voyage-code-4 tokenizer, grammars, scanner or git; and the
+# degraded path with the database stopped. The stack is always torn down, volumes included.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -59,6 +59,10 @@ grep -q "API ok" <<<"$home" || fail "the home page does not show API ok"
 headers="$(curl -fsS --max-time 15 -o /dev/null -D - "$web/")" || fail "the web home page did not load"
 grep -qi "^content-security-policy: default-src 'self'" <<<"$headers" \
   || fail "the home page does not send the Content-Security-Policy"
+# The app serves the demo video itself, and answers a range request, so a player can seek.
+demo="$(curl -fsS --max-time 15 -o /dev/null -r 0-1023 -w '%{http_code} %{content_type}' "$web/demo/repolens-demo.mp4")" \
+  || fail "the web app did not serve the demo video"
+[ "$demo" = "206 video/mp4" ] || fail "the demo video answered '$demo', not '206 video/mp4'"
 
 services="$("${compose[@]}" ps --format json | jq -s .)"
 jq -e '[.[] | select(.Service == "db") | (.Publishers // [])[] | select(.PublishedPort != 0)] | length == 0' \

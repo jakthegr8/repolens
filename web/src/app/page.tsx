@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { DemoVideo } from "@/components/DemoVideo";
 import { HealthBadge } from "@/components/HealthBadge";
 import { Logo } from "@/components/Logo";
 import { Spinner } from "@/components/Spinner";
@@ -68,6 +69,7 @@ export default function Home() {
             RepoLens indexes one repository, from a public GitHub URL or a local folder, and answers questions about
             it. The server checks each citation against the indexed code and keeps only the ones that hold.
           </p>
+          <DemoVideo />
         </section>
         <Suspense fallback={null}>
           <Ready health={health} />
