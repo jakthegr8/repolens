@@ -63,20 +63,24 @@ The demo runs this stack on one Azure VM, behind Caddy, which serves it over HTT
 lowers the ingest caps, and lets the web app serve the demo's host name. `make demo-smoke` checks all of it on
 this machine.
 
-At list prices of 2026-11-27, a `Standard_B2als_v2` VM in `centralindia`, with a 64 GiB Standard SSD and a static
-IP, costs about $27 a month, plus Anthropic usage. These figures are parameters, not measurements.
+At list prices of 2026-11-27, a `Standard_D2als_v6` VM in `southindia`, with a 64 GiB Standard SSD and a static
+IP, costs about $91 a month, plus Anthropic usage. These figures are parameters, not measurements. A new
+subscription is not offered every size in every region: `az vm list-skus -l <region> --size <size> --all -o table`
+must show `None` under Restrictions.
 
 You need:
 - an Azure subscription, signed in with `az login`;
 - a key from an Anthropic workspace that has a monthly spend limit;
-- a DNS label for the VM, unused in the region. The host name becomes `<label>.centralindia.cloudapp.azure.com`.
+- a DNS label for the VM, unused in the region. The host name becomes `<label>.southindia.cloudapp.azure.com`.
 
 1. Create a key for SSH, then the VM. Run this from the repository's root, which holds `deploy/cloud-init.yaml`.
+   The size takes only Gen2 images and NVMe disks.
 
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/repolens_demo -C repolens-demo
-   az group create -n repolens-demo -l centralindia
-   test -f deploy/cloud-init.yaml && az vm create -g repolens-demo -n repolens-demo --image Ubuntu2404 --size Standard_B2als_v2 \
+   az group create -n repolens-demo -l southindia
+   test -f deploy/cloud-init.yaml && az vm create -g repolens-demo -n repolens-demo --image Canonical:ubuntu-24_04-lts:server:latest \
+     --size Standard_D2als_v6 --disk-controller-type NVMe \
      --admin-username azureuser --ssh-key-values ~/.ssh/repolens_demo.pub --custom-data deploy/cloud-init.yaml \
      --public-ip-sku Standard --public-ip-address-dns-name <label> --nsg-rule NONE \
      --os-disk-size-gb 64 --storage-sku StandardSSD_LRS
@@ -98,7 +102,7 @@ You need:
    only, which is fine, and with 1 when it failed.
 
    ```bash
-   vm=azureuser@<label>.centralindia.cloudapp.azure.com
+   vm=azureuser@<label>.southindia.cloudapp.azure.com
    export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/repolens_demo -o IdentitiesOnly=yes"
    on_vm() { ssh -i "$HOME/.ssh/repolens_demo" -o IdentitiesOnly=yes "$vm" "$@"; }
    on_vm 'cloud-init status --wait || [ $? -eq 2 ] && git init -q --bare repolens.git && mkdir -p repolens'
@@ -114,7 +118,7 @@ You need:
    cd ~/repolens && umask 077
    openssl rand -base64 24 > ~/demo-password
    hash="$(docker run --rm -i caddy:2.11.9-alpine caddy hash-password < ~/demo-password)"
-   printf "REPOLENS_DOMAIN=%s\nREPOLENS_DEMO_HASH='%s'\n" <label>.centralindia.cloudapp.azure.com "$hash" > deploy/demo.conf
+   printf "REPOLENS_DOMAIN=%s\nREPOLENS_DEMO_HASH='%s'\n" <label>.southindia.cloudapp.azure.com "$hash" > deploy/demo.conf
    ```
 
 5. Still in `~/repolens` on the VM, store the Anthropic key without echoing it or keeping it in the shell's
@@ -132,7 +136,7 @@ You need:
    Then ingest the demo repository, from the page or with the last command.
 
    ```bash
-   host=<label>.centralindia.cloudapp.azure.com
+   host=<label>.southindia.cloudapp.azure.com
    curl -sI http://$host/ | head -1
    curl -sI https://$host/ | head -1
    curl -su demo https://$host/api/repos/current

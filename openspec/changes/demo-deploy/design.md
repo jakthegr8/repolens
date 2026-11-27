@@ -96,6 +96,13 @@ driver, which rotates container logs, and adds a 4 GiB swap file, because the im
 - Rejected: the default 30 GiB disk. Images and the build cache grow with every update, and 64 GiB costs $2.64
   more a month.
 
+Found while building (2026-11-27): a new subscription was not offered `Standard_B2als_v2` in `centralindia`;
+`az vm list-skus` named the restriction `NotAvailableForSubscription`. No India region offered it a B-series
+size, and `southindia` offered D-series and F-series sizes. The demo runs on `Standard_D2als_v6` (2 vCPU, 4 GiB,
+not burstable) in `southindia`, at $0.113 an hour ($82.49 for 730 hours). The disk there costs $4.80 a month
+and the IP $3.65, so about $91 a month in all, at list prices of 2026-11-27. The size takes only Gen2 images
+and NVMe disks.
+
 ### 8. The certificate
 
 Caddy asks Let's Encrypt for a certificate for the Azure name. `cloudapp.azure.com` is not on the Public Suffix
