@@ -29,7 +29,7 @@ plain-text ones from the framework: "Invalid host header" and "Internal Server E
 | HTTP 400 from `POST /repos` | The `detail` says why the source was refused. The check runs before any network call. | Give `https://github.com/<owner>/<repo>`, or the name of a folder inside the sources root: `REPOLENS_SOURCES` on the host, mounted at `/sources`. |
 | HTTP 400 "Invalid host header", from any API route | The request's host name is not in `REPOLENS_ALLOWED_HOSTS`, which defaults to `localhost,127.0.0.1,api`. | Call the API as `localhost` or `127.0.0.1`, or add the name to `REPOLENS_ALLOWED_HOSTS` in `.env.local` and recreate the API container: `docker compose up --wait --force-recreate api`. |
 | HTTP 400 "an answer id is digits only", from the web app's `/api/answers/{id}` | The id in the path. | Use the `answer_id` that the answer's stream gave. |
-| HTTP 403 "this host name is not served", from the web app | The address in the browser. The web app's routes serve only `localhost`, `127.0.0.1` and `[::1]`. | Open http://localhost:3000. |
+| HTTP 403 "this host name is not served", from the web app | The address in the browser. The web app's routes serve `localhost`, `127.0.0.1` and `[::1]`, and the names in `WEB_ALLOWED_HOSTS`, a comma-separated list. The demo sets it to its own host name. | Open http://localhost:3000. On the demo, check that `REPOLENS_DOMAIN` in `deploy/demo.conf` is the host name in the browser, then rebuild as "Deploying the demo" shows for an update. |
 | HTTP 403 "requests from other sites are refused", from the web app | The request's `Origin`: another site sent it. | Use the app's own pages. This refusal is deliberate. |
 | HTTP 404 "no repository has been ingested" or "no repository is indexed" | `GET /repos/current`. | Ingest a repository with `POST /repos` or the ingest panel, and wait until it is `ready`. |
 | HTTP 404 "no answer has the id …" | The id, and whether the database volume was removed. `docker compose down -v` removes it. | Use an id from this database. |
@@ -54,6 +54,110 @@ plain-text ones from the framework: "Invalid host header" and "Internal Server E
 | `make eval-report` fails with "was measured against golden set …" | The golden set or a fixture changed after the run. | Measure again with `make eval-retrieval`, or with `make eval-answers`, which spends money and prints its estimate first. |
 | `make eval-report` fails, naming a README marker | `README.md`: a `<!-- results:… -->` marker is missing, appears twice, or has no `<!-- /results -->` after it. | Restore the marker pair, then run the report. |
 | `make smoke` prints `FAIL: …` | The FAIL line names the step, and the last 40 log lines of each service follow it. The smoke runs its own compose project, `repolens-smoke`, and removes it with its volumes. | Fix the step it names. "the stack did not become healthy" is often a port in use: stop the main stack with `docker compose down`, or run `API_PORT=8001 WEB_PORT=3001 make smoke`. |
+| `make demo-smoke` prints `FAIL: …` | The FAIL line names the step, and the last 40 log lines of each service follow it. The demo smoke runs its own compose project, `repolens-demo-smoke`, on ports 18080, 18443, 18000 and 13000, and removes it with its volumes. | Fix the step it names. If a port is in use, set `DEMO_HTTP_PORT`, `DEMO_HTTPS_PORT`, `API_PORT` or `WEB_PORT` to a free one. |
+
+## Deploying the demo
+
+The demo runs this stack on one Azure VM, behind Caddy, which serves it over HTTPS and asks for a password.
+`compose.demo.yml` adds Caddy to the stack, restarts the services after a reboot, mounts an empty `/sources`,
+lowers the ingest caps, and lets the web app serve the demo's host name. `make demo-smoke` checks all of it on
+this machine.
+
+At list prices of 2026-11-27, a `Standard_B2als_v2` VM in `centralindia`, with a 64 GiB Standard SSD and a static
+IP, costs about $27 a month, plus Anthropic usage. These figures are parameters, not measurements.
+
+You need:
+- an Azure subscription, signed in with `az login`;
+- a key from an Anthropic workspace that has a monthly spend limit;
+- a DNS label for the VM, unused in the region. The host name becomes `<label>.centralindia.cloudapp.azure.com`.
+
+1. Create a key for SSH, then the VM. Run this from the repository's root, which holds `deploy/cloud-init.yaml`.
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/repolens_demo -C repolens-demo
+   az group create -n repolens-demo -l centralindia
+   az vm create -g repolens-demo -n repolens-demo --image Ubuntu2404 --size Standard_B2als_v2 \
+     --admin-username azureuser --ssh-key-values ~/.ssh/repolens_demo.pub --custom-data deploy/cloud-init.yaml \
+     --public-ip-sku Standard --public-ip-address-dns-name <label> --nsg-rule NONE \
+     --os-disk-size-gb 64 --storage-sku StandardSSD_LRS
+   ```
+
+2. Open SSH to your own address only, and the web ports to everyone.
+
+   ```bash
+   rule() { az network nsg rule create -g repolens-demo --nsg-name repolens-demoNSG "$@" -o none; }
+   rule -n ssh --priority 100 --protocol Tcp --source-address-prefixes <your IP>/32 --destination-port-ranges 22
+   rule -n http --priority 110 --protocol Tcp --destination-port-ranges 80
+   rule -n https --priority 120 --protocol Tcp --destination-port-ranges 443
+   rule -n quic --priority 130 --protocol Udp --destination-port-ranges 443
+   ```
+
+3. Wait for the first boot to install Docker, then push the code. The VM keeps a bare repository and a work
+   tree. It holds no GitHub credentials, and a checkout removes the files that a commit deleted.
+
+   ```bash
+   vm=azureuser@<label>.centralindia.cloudapp.azure.com
+   export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/repolens_demo -o IdentitiesOnly=yes"
+   on_vm() { ssh -i "$HOME/.ssh/repolens_demo" -o IdentitiesOnly=yes "$vm" "$@"; }
+   on_vm 'cloud-init status --wait && git init -q --bare repolens.git && mkdir -p repolens'
+   git push "$vm:repolens.git" main
+   on_vm 'git --git-dir=repolens.git --work-tree=repolens checkout -f main'
+   ```
+
+4. On the VM, make the password and the settings file. `on_vm`, with no command, opens a shell there. The
+   password stays in `~/demo-password`, and Caddy gets only its bcrypt hash. The hash must stay in single quotes,
+   or Compose reads its `$` signs as variables.
+
+   ```bash
+   cd ~/repolens && umask 077
+   openssl rand -base64 24 > ~/demo-password
+   hash="$(docker run --rm caddy:2.11.9-alpine caddy hash-password --plaintext "$(cat ~/demo-password)")"
+   printf "REPOLENS_DOMAIN=%s\nREPOLENS_DEMO_HASH='%s'\n" <label>.centralindia.cloudapp.azure.com "$hash" > deploy/demo.conf
+   ```
+
+5. Still in `~/repolens` on the VM, store the Anthropic key without echoing it or keeping it in the shell's
+   history. Then start the stack. The first build takes several minutes.
+
+   ```bash
+   read -rs -p 'Anthropic key: ' key && printf 'ANTHROPIC_API_KEY=%s\n' "$key" > .env.local && unset key
+   docker compose --env-file deploy/demo.conf -f docker-compose.yml -f compose.demo.yml up --build --wait
+   ```
+
+6. From your own machine, check what a visitor sees, then ingest the demo repository, from the page or as below.
+   `curl -u demo` asks for the password.
+
+   ```bash
+   host=<label>.centralindia.cloudapp.azure.com
+   curl -sI http://$host/ | head -1               # 308, to https
+   curl -sI https://$host/ | head -1              # 401
+   curl -su demo https://$host/api/repos/current  # JSON from the API, not "this host name is not served"
+   curl -su demo -X POST https://$host/api/repos -H 'content-type: application/json' \
+     -d '{"source": "https://github.com/fastapi/full-stack-fastapi-template"}'
+   ```
+
+7. Send the address and the password separately. `on_vm cat demo-password` shows the password.
+
+To update the demo, push again and rebuild. To roll it back, check out the last good commit in place of `main`.
+
+```bash
+git push "$vm:repolens.git" main
+on_vm 'cd repolens && git --git-dir=../repolens.git --work-tree=. checkout -f main &&
+  docker compose --env-file deploy/demo.conf -f docker-compose.yml -f compose.demo.yml up --build --wait &&
+  docker image prune -f'
+```
+
+To take it down, delete the resource group, then revoke the key in the Anthropic console.
+
+```bash
+az group delete -n repolens-demo --yes
+```
+
+| Symptom | Where to look | Fix |
+|---|---|---|
+| The browser warns about the certificate, or Caddy logs "too many certificates" | `docker compose logs caddy` on the VM. `cloudapp.azure.com` is not on the Public Suffix List, so every Azure name shares one Let's Encrypt limit, for `azure.com`. | Leave Caddy to retry. If it keeps failing, point a domain you own at the VM with a CNAME, and set it as `REPOLENS_DOMAIN`. Or add a global `email` to `deploy/Caddyfile`, which lets Caddy fall back to ZeroSSL. |
+| 401 with the right password | `deploy/demo.conf`. Unquoted, the hash's `$` signs are read as variables. | Write the file again as step 4 shows, then rebuild as for an update. |
+| SSH times out | Your address changed, so the SSH rule no longer matches it. | `az network nsg rule update -g repolens-demo --nsg-name repolens-demoNSG -n ssh --source-address-prefixes <new IP>/32` |
+| An ingest of a large repository ends `failed`, or the API restarts during one | `docker compose logs api` on the VM. The demo caps a clone at 100 MB and 60 s, and at 5,000 files, and the API at 2 GiB of memory. | Index a smaller repository. The previous index stays in place. |
 
 ## Rolling back a bad deploy
 
