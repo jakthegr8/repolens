@@ -56,6 +56,20 @@ describe("Home", () => {
     expect(html).toContain("Ask a codebase. Every answer cites");
   });
 
+  it("shows the theme switch in the header", async () => {
+    api(async () => report({}));
+
+    const html = await render();
+    const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(html)?.[1] ?? "";
+    const group = /<div role="group" aria-label="Theme"[^>]*>([\s\S]*?)<\/div>/.exec(header)?.[1] ?? "";
+
+    expect(group.match(/<button/g)).toHaveLength(2);
+    expect(group).toContain("Light");
+    expect(group).toContain("Dark");
+    // The server sees neither the reader's storage nor the system's setting, so it marks neither as in use.
+    expect(group).not.toContain("aria-pressed");
+  });
+
   it("shows the search-only banner when the API has no key", async () => {
     api(async () => report({ answers: "no_key" }));
     const html = await render();
