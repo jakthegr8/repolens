@@ -81,7 +81,8 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   if (action.type === "restart") return { turns: [], draining: busy(state) };
   if (state.draining) {
     // The dropped run ends with its own `done`, or with the client's failure when its stream is cut off. Until
-    // then the chat stays busy, so none of its events can land on a later question's turn.
+    // then the chat stays busy, so none of its events can land on a later question's turn. The form sends no
+    // question while the chat is busy, which is what keeps a second run's `done` from ending this one's drain.
     const ended = action.type === "fail" || (action.type === "event" && action.event.event === "done");
     return ended ? { turns: state.turns } : state;
   }
