@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { openSync, readSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { prerender } from "react-dom/static";
@@ -122,14 +122,14 @@ describe("Home", () => {
 
   it("serves the video from the app itself", () => {
     const demo = fileURLToPath(new URL("../../public/demo/", import.meta.url));
-    const head = Buffer.alloc(12);
-    readSync(openSync(`${demo}repolens-demo.mp4`, "r"), head, 0, 12, 0);
+    const video = readFileSync(`${demo}repolens-demo.mp4`);
+    const still = readFileSync(`${demo}repolens-demo-poster.jpg`);
 
-    // An MP4 file opens with a box whose type is "ftyp".
-    expect(head.subarray(4, 8).toString("latin1")).toBe("ftyp");
+    // An MP4 file opens with a box whose type is "ftyp", and a JPEG with the bytes FF D8.
+    expect(video.subarray(4, 8).toString("latin1")).toBe("ftyp");
+    expect(still.subarray(0, 2).toString("hex")).toBe("ffd8");
     // A size limit keeps the image small.
     expect(statSync(`${demo}repolens-demo.mp4`).size).toBeLessThan(10_000_000);
-    expect(statSync(`${demo}repolens-demo-poster.jpg`).size).toBeGreaterThan(0);
   });
 
   it("asks the local API when API_URL is not set", async () => {

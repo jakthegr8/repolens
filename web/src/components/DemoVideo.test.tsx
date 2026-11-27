@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DemoVideo } from "./DemoVideo";
 
-// jsdom has no showModal() or close(). These stand in for the browser's: close() fires "close", as a browser does
-// whatever closed the dialog, Escape included.
+// jsdom has no showModal() or close(). These stand in for the browser's: close() on an open dialog fires "close",
+// as a browser does whatever closed it, Escape included, and does nothing on a closed one.
 const showModal = vi.fn(function (this: HTMLDialogElement) {
   this.setAttribute("open", "");
 });
 const close = vi.fn(function (this: HTMLDialogElement) {
+  if (!this.hasAttribute("open")) return;
   this.removeAttribute("open");
   this.dispatchEvent(new Event("close"));
 });
@@ -55,6 +56,17 @@ describe("DemoVideo", () => {
     expect(video).toHaveAttribute("controls");
   });
 
+  it("stays open with its controls when the browser refuses to play", async () => {
+    const { dialog, video, open } = setup();
+    vi.mocked(video.play).mockRejectedValueOnce(new DOMException("The user has not interacted", "NotAllowedError"));
+
+    open();
+    await Promise.resolve(); // let the refusal settle: it must not escape as an unhandled rejection
+
+    expect(dialog).toHaveAttribute("open");
+    expect(video).toHaveAttribute("controls");
+  });
+
   it("pauses the video when the dialog closes", () => {
     const { dialog, video, open } = setup();
 
@@ -72,7 +84,9 @@ describe("DemoVideo", () => {
 
     // A click inside the dialog leaves it open; a click on the backdrop lands on the dialog itself, and closes it.
     open();
-    fireEvent.click(screen.getByRole("heading", { name: "RepoLens demo" }));
+    const heading = screen.getByRole("heading", { name: "RepoLens demo" });
+    fireEvent.click(heading);
+    fireEvent.click(heading.closest("div")!.parentElement!); // the panel's padding
     fireEvent.click(video);
     expect(dialog).toHaveAttribute("open");
     fireEvent.click(dialog);
