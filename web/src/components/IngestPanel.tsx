@@ -304,8 +304,9 @@ export function IngestPanel({
   const running = attempt?.status === "indexing";
   const failed = attempt?.status === "failed";
   const index = report?.index;
-  // Undefined until the first report. Two indexes of the same source at the same revision hold the same code.
-  const shown = report ? (index ? `${index.source}@${index.revision ?? ""}` : null) : undefined;
+  // Undefined until the first report. Two indexes of the same source at the same revision hold the same code. The
+  // pair goes out as JSON, so no source and revision can join to the text of another pair.
+  const shown = report ? (index ? JSON.stringify([index.source, index.revision ?? null]) : null) : undefined;
 
   useEffect(() => {
     if (shown !== undefined) onIndex?.(shown);
