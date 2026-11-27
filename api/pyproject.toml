@@ -57,12 +57,26 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --allow-hosts=127.0.0.1,::1"
 
+[tool.coverage.run]
+# Naming the package counts a module that no test imports as unrun, instead of leaving it out.
+source_pkgs = ["repolens"]
+branch = true
+
+[tool.coverage.report]
+# The floor, as a parameter: what the suite covered on 2026-11-28 (95.05% of lines and branches together),
+# rounded down to a whole percentage, less two. Raise it freely. Lowering it needs a reason in the pull request.
+# The README's Development section states the same floor, and tests/tooling/test_coverage_gate.py fails if they
+# differ.
+fail_under = 93
+precision = 2
+
 [dependency-groups]
 dev = [
     "httpx2>=2.16.2",
     "hypothesis>=6.170.17",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "pytest-socket>=0.8.1",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
