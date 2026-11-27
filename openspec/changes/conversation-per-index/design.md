@@ -40,7 +40,8 @@ reports is not a change: a question asked before the first report was already ab
 
 - Rejected: giving the chat a `key` and letting React mount a new one. That also discards the question being
   typed, and an ingest takes long enough for someone to be typing when it ends.
-- Rejected: an effect that restarts after the render. The old turns would paint once more under the new index.
+- Rejected: an effect in the chat that restarts after the render. The old turns would paint a second time under
+  the new index, on top of the one frame the Risks name.
 
 ### 3. A run in flight is drained, not cut
 
@@ -61,6 +62,15 @@ Draining costs the rest of one answer, which the API finishes as it would any ru
 
 - [The form shows "Answering" over an empty thread while a dropped run drains] → It lasts for the rest of one
   answer, and only when an ingest ends during a run.
+- [The panel tells the page from an effect, so the new index and the old turns can paint together once] → One
+  frame. The chat restarts while rendering as soon as it is told, so there is no second.
+- [Up to one poll passes between the API serving a new index and the panel seeing it] → A question asked in
+  that time, at most `pollMs`, one second by default, still carries the old history. The panel's report is this
+  page's only signal.
+- [A question that started while a run drains would end the drain with its own `done`] → The form sends none
+  while the chat is busy, and a reducer test shows that a question then starts no turn.
+- [Two indexes could share a name] → The name is the source and the revision as a JSON pair, so no two pairs
+  read alike.
 - [Another tab replaces the index] → Out of scope, and named in the proposal. This page then keeps its thread
   until it is reloaded.
 - [A source re-indexed at the same revision keeps its thread] → Intended. For a local folder the revision is a

@@ -5,8 +5,8 @@
 ### Requirement: A conversation belongs to one index
 
 The chat SHALL hold one conversation for the index the ingest panel shows. When the panel shows another index,
-by source or revision, the chat SHALL start a new conversation: its earlier turns leave the page, and the next
-question SHALL be sent with no history. A question being typed SHALL stay.
+by source or revision, or goes between no index and one, the chat SHALL start a new conversation: its earlier
+turns leave the page, and the next question SHALL be sent with no history. A question being typed SHALL stay.
 
 #### Scenario: Another repository is indexed
 
@@ -22,6 +22,13 @@ question SHALL be sent with no history. A question being typed SHALL stay.
 - **WHEN** the panel reports the same source and revision, or reports for the first time
 - **THEN** the turn stays, and the next question carries it as history
 - **AND** `web/src/components/Chat.test.tsx` ("keeps the conversation while the index stays the same") proves it
+
+#### Scenario: An index appears or goes away
+
+- **GIVEN** a turn asked while the panel showed no index, or while it showed one
+- **WHEN** the panel then shows its first index, or none
+- **THEN** that turn is gone
+- **AND** `web/src/components/Chat.test.tsx` ("starts over when an index appears or goes away") proves it
 
 #### Scenario: A question being typed
 
