@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval eval-answers smoke record-answers
+.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval eval-answers smoke demo-smoke record-answers
 
 GITLEAKS_VERSION := 8.30.1
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
@@ -28,7 +28,7 @@ models: ## Fetch the test model and the voyage-code-4 tokenizer, pinned, into .t
 		{ uv run --locked python -m repolens.embeddings --offline $(TEST_MODEL) $(VOYAGE_MODEL) 2>/dev/null || \
 		  uv run --locked python -m repolens.embeddings $(TEST_MODEL) $(VOYAGE_MODEL); }
 
-check: spec secrets secrets-selftest api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report ## Run every CI gate except the compose smoke
+check: spec secrets secrets-selftest api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report ## Run every CI gate except the compose smokes
 
 test-db: ## Start the test Postgres on 127.0.0.1:5433 (no-op when it already runs)
 	@docker start $(TEST_DB) >/dev/null 2>&1 || docker run -d --name $(TEST_DB) -p 127.0.0.1:5433:5432 \
@@ -91,3 +91,6 @@ eval-answers: test-db tools models ## Answer evals: every case, agent and single
 
 smoke: ## Build and start the whole stack, check it end to end, then tear it down
 	scripts/compose-smoke.sh
+
+demo-smoke: ## Start the demo overlay under demo.localhost, check its proxy end to end, then tear it down
+	scripts/demo-smoke.sh

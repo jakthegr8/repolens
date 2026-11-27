@@ -120,6 +120,34 @@ describe("the proxy routes' guard", () => {
     expect(upstream.mock.calls[0][0]).toBe("http://localhost:8000/repos/current");
   });
 
+  it("serves the host names listed in WEB_ALLOWED_HOSTS", async () => {
+    const demo: Headers = { ...SAME_ORIGIN, host: "demo.example.org", origin: "https://demo.example.org" };
+    vi.stubEnv("WEB_ALLOWED_HOSTS", undefined);
+    expect((await postRepos(request("POST", demo))).status).toBe(403);
+
+    // Spaces, capitals and an empty entry, as an operator may write the list.
+    vi.stubEnv("WEB_ALLOWED_HOSTS", " Demo.Example.org, ,other.example ");
+    for (const host of ["demo.example.org", "other.example"]) {
+      upstream.mockClear();
+      const response = await postRepos(request("POST", { ...demo, host, origin: `https://${host}` }));
+      expect(response.status, host).toBe(202);
+      expect(upstream).toHaveBeenCalledOnce();
+    }
+    expect((await postRepos(request("POST", SAME_ORIGIN))).status).toBe(202);
+
+    upstream.mockClear();
+    const refused: Headers[] = [
+      { ...demo, host: "attacker.example", origin: "https://attacker.example" },
+      { ...demo, origin: "https://attacker.example" },
+      // A listed name inside a longer one is not that name.
+      { ...demo, host: "demo.example.org.attacker.example", origin: undefined },
+    ];
+    for (const headers of refused) {
+      expect((await postRepos(request("POST", headers))).status, JSON.stringify(headers)).toBe(403);
+    }
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
   it("passes on only the headers the page needs", async () => {
     upstream.mockResolvedValueOnce(
       new Response("{}", {
