@@ -99,7 +99,7 @@ Without an Anthropic API key, `/ask` SHALL answer in search mode.
 
 The API SHALL refuse requests whose `Host` is outside `REPOLENS_ALLOWED_HOSTS`, and JSON bodies sent without a
 JSON content type. The web app's proxy routes SHALL refuse a body that is not JSON, an `Origin` from another
-site, and a `Host` outside the local names.
+site, and a `Host` outside the local names and the names listed in `WEB_ALLOWED_HOSTS`.
 
 #### Scenario: A rebound host name reaches the API (negative)
 
@@ -119,6 +119,14 @@ site, and a `Host` outside the local names.
   or a `Host` outside the local names
 - **THEN** the route answers 403, 415 or 403, and forwards nothing to the API
 - **AND** `web/src/app/api/guard.test.ts` ("refuses cross-site requests") proves it
+
+#### Scenario: A host name the operator lists
+
+- **GIVEN** `WEB_ALLOWED_HOSTS` lists `demo.example.org`
+- **WHEN** a same-origin request arrives with `Host: demo.example.org`
+- **THEN** the route forwards it to the API, and still refuses a `Host` that the list does not name, and the same
+  host with an `Origin` from another site
+- **AND** `web/src/app/api/guard.test.ts` ("serves the host names listed in WEB_ALLOWED_HOSTS") proves it
 
 ### Requirement: The local model's runtime sends no telemetry
 
