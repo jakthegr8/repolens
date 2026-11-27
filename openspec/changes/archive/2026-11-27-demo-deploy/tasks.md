@@ -21,9 +21,9 @@ Group 1 lands as one pull request. Group 2 is the deploy itself. Its notes land 
 
 ## 2. The live demo (no pull request)
 
-- [ ] 2.1 Create the VM and deploy, once the maintainer has a subscription and has approved the cost. verify: the
+- [x] 2.1 Create the VM and deploy, once the maintainer has a subscription and has approved the cost. verify: the
   RUNBOOK's checks pass against the live host, and the Notes record them.
-- [ ] 2.2 Ingest the demo repository and ask one question through the live page. verify: the Notes record the
+- [x] 2.2 Ingest the demo repository and ask one question through the live page. verify: the Notes record the
   index's revision and the answer's outcome.
 
 ## Workflow follow-up
@@ -62,3 +62,25 @@ Group 1 lands as one pull request. Group 2 is the deploy itself. Its notes land 
   - Step 1 checks that `deploy/cloud-init.yaml` exists before creating the VM.
 - 2026-11-27, after the review fixes, Docker on the Mac stopped answering, so the demo smoke was not run again
   here. CI runs it on the pull request. `make spec` and the docs checks passed on the fixed files.
+- 2026-11-27, task 2.1, checked live. The VM is a `Standard_D2als_v6` in `southindia`, created as the RUNBOOK
+  shows, with `--disk-controller-type NVMe`. Its first boot finished with exit 0, with Docker 29.10.1 and Compose
+  5.8.1. On the way:
+  - The first image build failed at `uv sync`: PyPI's download of `tqdm` could not connect, 3 times. The second
+    build passed.
+  - Two `up` runs overlapped, and the later one stopped on the database container's name. The earlier one brought
+    every service up healthy. Run one `up` at a time.
+
+  From outside the VM:
+  - plain HTTP answered 308 to HTTPS;
+  - HTTPS answered 401, with HSTS, `nosniff` and `Referrer-Policy`;
+  - the certificate came from Let's Encrypt, issuer YE2, valid until 2027-02-25;
+  - ports 3000, 8000 and 5432 were closed.
+
+  Signed in, with curl on the VM through Caddy:
+  - the home page answered 200;
+  - `GET /api/repos/current` returned the API's own 404, not the guard's 403;
+  - a POST with a foreign `Origin` got 403.
+- 2026-11-27, task 2.2, checked live with the demo's credentials, with curl on the VM through Caddy, not in a
+  browser page. The ingest of `fastapi/full-stack-fastapi-template` at `f8c6c14` took 158 s: 223 files, 29
+  skipped, 806 chunks. "How are passwords hashed?" got agent mode, outcome `answered`, 10 citations with none
+  dropped, $0.0218 and 4,984 ms.
