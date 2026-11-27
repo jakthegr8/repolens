@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ANSWER_EVENTS, ERROR_EVENTS, eventStream, sse } from "@/lib/events.fixture";
+import { ANSWER_EVENTS, ANSWER_TEXT, ERROR_EVENTS, eventStream, sse } from "@/lib/events.fixture";
 
 import { Chat } from "./Chat";
 
@@ -249,5 +249,100 @@ describe("Chat", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("article")).toBeNull();
+  });
+});
+
+describe("Chat, when the index changes", () => {
+  const TINY_SHOP = "/sources/tiny-shop@5d41402abc4b2a76b9719d911017c592";
+  const OTHER = "https://github.com/acme/shop@77e550a73bb49dd2967622c5ed11bf7a49603c93";
+
+  /** What the nth request to /api/ask carried. */
+  const sent = (fetchMock: { mock: { calls: unknown[][] } }, n: number) =>
+    JSON.parse(String((fetchMock.mock.calls[n][1] as RequestInit).body));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("starts a new conversation when the index changes", async () => {
+    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<Chat answers="enabled" index={TINY_SHOP} />);
+    ask("How are passwords hashed?");
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+
+    rerender(<Chat answers="enabled" index={OTHER} />);
+
+    // The earlier turn, its chip and its sources are about code that is no longer served.
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByRole("button", { name: "app/auth.py:18-24" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Sources in this thread" })).toBeNull();
+
+    ask("Where is the router?");
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(sent(fetchMock, 1)).toEqual({ question: "Where is the router?", history: [] });
+  });
+
+  it("keeps the conversation while the index stays the same", async () => {
+    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    // Asked before the panel's first report: that report names the index the question was already about.
+    const { rerender } = render(<Chat answers="enabled" />);
+    ask("How are passwords hashed?");
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+
+    rerender(<Chat answers="enabled" index={TINY_SHOP} />);
+    rerender(<Chat answers="enabled" index={TINY_SHOP} />);
+
+    expect(screen.getByText("How are passwords hashed?")).toBeInTheDocument();
+    ask("Where is it called?");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(fetchMock, 1)).toEqual({
+      question: "Where is it called?",
+      history: [{ question: "How are passwords hashed?", answer: ANSWER_TEXT }],
+    });
+  });
+
+  it("keeps a typed question when the index changes", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const { rerender } = render(<Chat answers="enabled" index={TINY_SHOP} />);
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Where is the router?" } });
+
+    rerender(<Chat answers="enabled" index={OTHER} />);
+
+    expect(screen.getByLabelText("Question")).toHaveValue("Where is the router?");
+  });
+
+  it("drops an answer that was streaming when the index changed", async () => {
+    const stream = openStream();
+    const fetchMock = vi
+      .fn<(input: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(stream.response)
+      .mockImplementation(async () => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rerender } = render(<Chat answers="enabled" index={TINY_SHOP} />);
+    ask("How are passwords hashed?");
+    stream.send(ANSWER_EVENTS.slice(0, 3));
+    expect(await screen.findByText("Passwords are hashed with PBKDF2 —")).toBeInTheDocument();
+
+    rerender(<Chat answers="enabled" index={OTHER} />);
+
+    // The turn is gone, and the run it belonged to is still going, so no question can go out yet.
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByRole("button", { name: "Answering" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Where is the router?" } });
+    fireEvent.submit(form());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // The rest of that run, its answer included, shows nowhere. Its end opens the form again.
+    stream.send(ANSWER_EVENTS.slice(3));
+    stream.close();
+    expect(await screen.findByRole("button", { name: "Ask" })).toBeEnabled();
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByRole("button", { name: "app/auth.py:18-24" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(sent(fetchMock, 1)).toEqual({ question: "Where is the router?", history: [] });
   });
 });
