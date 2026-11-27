@@ -43,8 +43,8 @@ api-lint: ## Lint and format-check the API
 api-types: ## Type-check the API in mypy strict mode
 	cd api && uv run --locked mypy
 
-api-test: test-db tools models ## Run the API tests against the test database, with no model downloads
-	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 uv run --locked pytest
+api-test: test-db tools models ## Run the API tests with coverage, failing below the floor in api/pyproject.toml
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 uv run --locked pytest --cov
 
 record-answers: test-db tools models ## Record the live answers CI replays (needs ANTHROPIC_API_KEY in .env.local; prints its estimate first)
 	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
