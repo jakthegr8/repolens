@@ -38,6 +38,10 @@ video in a closed dialog, Chromium still fetches the still image with the page.
 - Rejected: creating the element when the dialog opens, with `autoplay`. The element would appear after the
   press's handler had returned, and Safari would block its sound.
 
+Found while building (2026-11-28): the first build set the still image on the video from the start. Checked in a
+production build, Chromium fetched it with the page, although the dialog was closed and the video had
+`preload="none"`. The image is now set on the first press, and the page tests require no still image before it.
+
 ### 3. The app serves the video itself
 
 The video and its still image live in `web/public/demo/`, and Next.js serves them at `/demo/`, with range requests
