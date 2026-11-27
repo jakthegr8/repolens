@@ -47,6 +47,7 @@ as `proxy.ts` reads `API_URL`. When the variable is unset, nothing changes. The 
   fails its ingest instead of taking the VM down.
 - Caddy, pinned to `caddy:2.11.9-alpine`, with its certificates in a named volume. Recreating the container
   therefore never requests a new certificate; Let's Encrypt allows 5 certificates for the same name a week.
+  Caddy gets half a CPU: each wrong password costs a bcrypt check, and a flood of them must not starve the stack.
 - the variables `DEMO_HTTP_PORT` and `DEMO_HTTPS_PORT`, 80 and 443 by default, so that the smoke can run beside
   another stack.
 

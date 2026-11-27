@@ -30,6 +30,8 @@ services:
   caddy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
+    # Each wrong password costs a bcrypt check. Half a CPU keeps a flood of them from starving the stack.
+    cpus: "0.5"
     environment:
       REPOLENS_DOMAIN: ${REPOLENS_DOMAIN:?set REPOLENS_DOMAIN to the demo's host name}
       REPOLENS_DEMO_HASH: ${REPOLENS_DEMO_HASH:?set REPOLENS_DEMO_HASH to the output of caddy hash-password}

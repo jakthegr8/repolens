@@ -45,7 +45,7 @@ command -v jq >/dev/null || fail "jq is required"
 command -v openssl >/dev/null || fail "openssl is required"
 
 password="$(openssl rand -base64 24)"
-REPOLENS_DEMO_HASH="$(docker run --rm "$caddy_image" caddy hash-password --plaintext "$password")" \
+REPOLENS_DEMO_HASH="$(docker run --rm -i "$caddy_image" caddy hash-password <<<"$password")" \
   || fail "caddy could not hash the password"
 export REPOLENS_DEMO_HASH
 printf 'machine %s login demo password %s\n' "$host" "$password" >"$netrc"

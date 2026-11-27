@@ -39,6 +39,8 @@ key, and every ingest replaces the index that all visitors see.
 - **A login inside the app, user accounts, or a spend cap inside the app.** On the demo, the proxy's password and
   the spend limit of the Anthropic workspace take their place.
 - **Rate limits.** Core Caddy has none. The password keeps strangers out, and the spend limit caps the cost.
+  Each wrong password costs a bcrypt check, so Caddy gets half a CPU, and a flood of guesses cannot starve the
+  stack.
 - **Infrastructure as code.** For one VM, the RUNBOOK gives the `az` commands instead.
 - **Backups.** The index can be rebuilt by ingesting again, and the ledger of a short-lived demo is not kept.
 
