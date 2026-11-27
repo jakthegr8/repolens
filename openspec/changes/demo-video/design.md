@@ -32,7 +32,8 @@ opening it again carries on from there.
 The `<video>` element stays in the closed dialog with `preload="none"`, so the page downloads nothing for it.
 The click that opens the dialog also calls `play()`. A browser allows sound when playback starts from a press, and
 Safari allows it only inside that press's handler, which is why the element exists before the press. If a browser
-still refuses, its controls stay for the reader to press play.
+still refuses, its controls stay for the reader to press play. The still image is set when the dialog opens: on a
+video in a closed dialog, Chromium still fetches the still image with the page.
 
 - Rejected: creating the element when the dialog opens, with `autoplay`. The element would appear after the
   press's handler had returned, and Safari would block its sound.

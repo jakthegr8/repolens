@@ -14,13 +14,13 @@ credit the video's music.
 
 - **WHEN** the home page renders
 - **THEN** it shows a "Watch the demo" button, and its only video sits in a closed dialog, with controls,
-  `preload="none"`, a still image under `/demo/` and a source `/demo/repolens-demo.mp4` of type `video/mp4`
+  `preload="none"`, no still image yet, and a source `/demo/repolens-demo.mp4` of type `video/mp4`
 - **AND** `web/src/app/page.test.tsx` ("offers the demo behind a button") proves it
 
 #### Scenario: The button opens the video
 
 - **WHEN** the reader presses "Watch the demo"
-- **THEN** the dialog opens as a modal, and the video starts playing
+- **THEN** the dialog opens as a modal, the video gets its still image under `/demo/`, and it starts playing
 - **AND** `web/src/components/DemoVideo.test.tsx` ("opens the video in a dialog and plays it") proves it
 
 #### Scenario: Closing the dialog pauses the video
