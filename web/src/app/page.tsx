@@ -1,11 +1,10 @@
 import { Suspense } from "react";
 
-import { Chat } from "@/components/Chat";
 import { HealthBadge } from "@/components/HealthBadge";
-import { IngestPanel } from "@/components/IngestPanel";
 import { Logo } from "@/components/Logo";
 import { Spinner } from "@/components/Spinner";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
+import { Workspace } from "@/components/Workspace";
 import { getApiHealth, type Health } from "@/lib/api";
 
 /** The API's status, and whether answers are on, once the health check settles. */
@@ -26,14 +25,10 @@ async function Status({ health }: { health: Promise<Health> }) {
   );
 }
 
-async function Workspace({ health }: { health: Promise<Health> }) {
+/** The ingest panel and the chat, once the health check says whether answers are on. */
+async function Ready({ health }: { health: Promise<Health> }) {
   const { answers } = await health;
-  return (
-    <>
-      <IngestPanel />
-      <Chat answers={answers} />
-    </>
-  );
+  return <Workspace answers={answers} />;
 }
 
 export default function Home() {
@@ -75,7 +70,7 @@ export default function Home() {
           </p>
         </section>
         <Suspense fallback={null}>
-          <Workspace health={health} />
+          <Ready health={health} />
         </Suspense>
       </main>
     </div>
