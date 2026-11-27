@@ -41,6 +41,7 @@ describe("DemoVideo", () => {
     const { dialog, video, open } = setup();
     expect(dialog).not.toHaveAttribute("open");
     expect(video).toHaveAttribute("preload", "none");
+    expect(video).not.toHaveAttribute("poster");
     expect(video.play).not.toHaveBeenCalled();
 
     open();
@@ -48,6 +49,7 @@ describe("DemoVideo", () => {
     expect(showModal).toHaveBeenCalledTimes(1);
     expect(dialog).toHaveAttribute("open");
     expect(video.play).toHaveBeenCalledTimes(1);
+    expect(video).toHaveAttribute("poster", "/demo/repolens-demo-poster.jpg");
     // The dialog is named by its heading, and its video keeps its controls.
     expect(screen.getByRole("dialog", { name: "RepoLens demo" })).toBe(dialog);
     expect(video).toHaveAttribute("controls");

@@ -112,7 +112,8 @@ describe("Home", () => {
     expect(/<dialog[^>]*>/.exec(dialog)?.[0]).not.toMatch(/\sopen/);
     expect(tag).toMatch(/\scontrols=""/);
     expect(tag).toMatch(/\spreload="none"/);
-    expect(tag).toMatch(/\sposter="\/demo\/repolens-demo-poster\.jpg"/);
+    // A still image would load with the page, so it waits for the dialog to open.
+    expect(tag).not.toMatch(/poster/);
     expect(tag).not.toMatch(/autoplay/i);
     expect(dialog).toContain('<source src="/demo/repolens-demo.mp4" type="video/mp4"/>');
     expect(dialog).toContain("Kevin MacLeod");
