@@ -36,3 +36,10 @@ One group, one pull request.
   "Required test coverage of 93% not reached", which is what the second test asserts.
 - 2026-11-28, task 1.3, checked on the same machine: the tooling tests pass, 24 of 24, with the link check and the
   README's floor check among them.
+- 2026-11-28, review by the reviewer agent: no blocker. Two points fixed in the gate's test:
+  - "omits nothing" was only half checked. The test now allows the two coverage tables and their four settings
+    and nothing else, so an `omit`, an exclusion or a path map fails it.
+  - The recipe check demanded that the line end with `pytest --cov`. It now asks for a bare `--cov` after
+    `pytest`, so a report flag may follow, and `--cov=<path>`, which would set the source itself, still fails.
+
+  The child run also no longer inherits `PYTEST_ADDOPTS`.
