@@ -63,6 +63,8 @@ So it is right in the first paint, before React runs. The server sees neither th
 setting, so it renders no `aria-pressed`. In the browser the component reads the theme with
 `useSyncExternalStore`, and follows later changes of the attribute and of the system's setting.
 
+Without JavaScript the buttons do nothing, and the page follows the system's setting, as it did before.
+
 The button in use is `sage-900` with white text in the light theme, and `sage-100` with `sage-950` text in the
 dark one. The other is `sage-600` on the switch's `sage-50` ground, or `sage-400` on `sage-950`. The contrast
 test's list gains the two pairs it lacks.
@@ -70,8 +72,8 @@ test's list gains the two pairs it lacks.
 ### 5. What the tests can and cannot show
 
 - `web/src/app/globals.test.ts` compiles the real stylesheet with the installed Tailwind. It checks that a
-  `dark:` class, the ground, `marker` and `skeleton` each apply in the two cases of decision 1, and that the
-  stylesheet names `prefers-color-scheme` once.
+  `dark:` class comes out as the two rules of decision 1, that each dark style of the ground, `marker` and
+  `skeleton` stands once in the block of each case, and that the stylesheet names `prefers-color-scheme` once.
 - `web/src/lib/theme.test.ts` runs the script's own text in jsdom: a stored theme, a value that is not one, and
   storage that refuses access.
 - `web/src/components/ThemeSwitch.test.tsx` covers the switch: the system's setting, a choice, a change of the
