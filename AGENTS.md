@@ -20,7 +20,7 @@ and the server validates each citation. The tree today holds:
 1. Work starts as an OpenSpec change in `openspec/changes/<name>/`, with a proposal, spec deltas, a design
    and tasks. Implement what its `tasks.md` lists, in order.
 2. Write the test first and commit it failing, then commit the code that makes it pass.
-3. Run `make check` before every push. It runs what CI runs, except the compose smoke.
+3. Run `make check` before every push. It runs what CI runs, except the two compose smokes.
 4. Open one pull request per task group in `tasks.md`, and fill in the PR template.
 5. Before opening a PR, run the `reviewer` agent on the diff. Put its findings, and what it could not
    verify, in the PR description.
@@ -46,7 +46,7 @@ and the server validates each citation. The tree today holds:
 | Command | Does |
 |---|---|
 | `make help` | Lists every target. |
-| `make check` | Runs every CI gate except the compose smoke. |
+| `make check` | Runs every CI gate except the two compose smokes. |
 | `make spec` | Validates OpenSpec changes and specs in strict mode. |
 | `make secrets` | Scans the full git history with gitleaks. |
 | `make secrets-selftest` | Proves the scan fails on a planted credential. |
@@ -66,3 +66,4 @@ and the server validates each citation. The tree today holds:
 | `make eval-answers` | Asks every golden case in agent and single-shot mode against the live model, has Claude Haiku 5.5 judge each answer, and writes `evals/results/answers.json`. Needs `ANTHROPIC_API_KEY` and prints its estimate first. It stops once its spend passes $2 (`ARGS="--max-usd N"` raises the cap), and the last question can pass the cap by one answer. |
 | `make record-answers` | Records the live answers that CI replays. Needs `ANTHROPIC_API_KEY`, and prints its estimate first, at most $0.75 for all 9 runs. Recording all 9 cost $0.12 on 2026-11-26 (m4-release Notes). |
 | `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |
+| `make demo-smoke` | Starts the stack with the demo overlay under `demo.localhost`, checks its HTTPS proxy end to end, then tears it down. |
