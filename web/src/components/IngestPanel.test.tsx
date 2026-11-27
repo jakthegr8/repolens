@@ -371,4 +371,39 @@ describe("IngestPanel", () => {
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("tells the page which index it shows", async () => {
+    const onIndex = vi.fn();
+    let report: Reply = NOTHING;
+    api({
+      "GET /api/repos/current": () => report,
+      "POST /api/repos": [[202, { id: 3, status: "indexing" }]],
+    });
+    render(<IngestPanel pollMs={POLL_MS} onIndex={onIndex} />);
+    await screen.findByText("No repository is indexed yet.");
+    // No index yet: the page is told so, once.
+    expect(onIndex.mock.calls).toEqual([[null]]);
+
+    // While the ingest runs, the index being served has not changed, so nothing more is said.
+    report = [200, { index: null, last_attempt: running("embed") }];
+    submit("tiny-shop");
+    await screen.findByText("Indexing /sources/tiny-shop: embed");
+    expect(onIndex.mock.calls).toEqual([[null]]);
+
+    // Ready: the index is named by its source and revision.
+    report = [200, { index: INDEX, last_attempt: null }];
+    await screen.findByText("Files", { selector: "dt" });
+    expect(onIndex.mock.calls).toEqual([[null], ["/sources/tiny-shop@5d41402abc4b2a76b9719d911017c592"]]);
+  });
+
+  it("names an index without a revision by its source", async () => {
+    const { revision, ...older } = INDEX;
+    expect(revision).toBeTruthy();
+    const onIndex = vi.fn();
+    api({ "GET /api/repos/current": [[200, { index: older, last_attempt: null }]] });
+    render(<IngestPanel pollMs={POLL_MS} onIndex={onIndex} />);
+
+    await screen.findByRole("heading", { name: "/sources/tiny-shop" });
+    expect(onIndex.mock.calls).toEqual([["/sources/tiny-shop@"]]);
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { busy, chatReducer, type ChatAction, type ChatState } from "./chat";
+import { busy, chatReducer, history, type ChatAction, type ChatState } from "./chat";
 import { ANSWER_EVENTS, ANSWER_TEXT, ERROR_EVENTS, sse, streamOf, USAGE } from "./events.fixture";
 import { readEvents } from "./sse";
 
@@ -158,5 +158,44 @@ describe("chatReducer", () => {
     state = chatReducer(state, { type: "fail", message: "The answer stream ended before the run finished." });
     expect(state.turns[0].error?.message).toBe("The model API is overloaded. Try again in a minute.");
     expect(busy(state)).toBe(false);
+  });
+
+  it("starts over on restart", async () => {
+    const answered = await feed(asked("How are passwords hashed?"), ANSWER_EVENTS);
+    expect(history(answered)).toHaveLength(1);
+
+    const restarted = chatReducer(answered, { type: "restart" });
+
+    expect(restarted.turns).toEqual([]);
+    expect(history(restarted)).toEqual([]);
+    expect(busy(restarted)).toBe(false);
+  });
+
+  it("drops a draining run's events until it ends", async () => {
+    // The index changed while this run was streaming. Its turn goes, and the chat stays busy until the run ends.
+    const streaming = await feed(asked("How are passwords hashed?"), ANSWER_EVENTS.slice(0, 3));
+    const draining = chatReducer(streaming, { type: "restart" });
+    expect(draining.turns).toEqual([]);
+    expect(busy(draining)).toBe(true);
+
+    // More text, the answer and its usage: none of it finds a turn, and the run is still going.
+    const later = await feed(draining, ANSWER_EVENTS.slice(3, 6));
+    expect(later.turns).toEqual([]);
+    expect(busy(later)).toBe(true);
+    // A second change of index meanwhile changes nothing.
+    expect(busy(chatReducer(later, { type: "restart" }))).toBe(true);
+
+    const ended = await feed(later, ANSWER_EVENTS.slice(6));
+    expect(ended.turns).toEqual([]);
+    expect(busy(ended)).toBe(false);
+    // A stream that is cut off ends a draining run as well.
+    const cut = chatReducer(draining, { type: "fail", message: "The answer stream ended before the run finished." });
+    expect(cut.turns).toEqual([]);
+    expect(busy(cut)).toBe(false);
+
+    // The next question gets a turn of its own, with nothing from the dropped run.
+    const next = await feed(chatReducer(ended, { type: "ask", question: "Where is it called?" }), ANSWER_EVENTS);
+    expect(next.turns.map((turn) => turn.question)).toEqual(["Where is it called?"]);
+    expect(history(next)).toHaveLength(1);
   });
 });
