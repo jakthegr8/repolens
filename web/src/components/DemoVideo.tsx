@@ -1,18 +1,21 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 /**
  * A button that plays the demo video in a modal dialog. The video waits in the closed dialog with preload="none", so
- * the page loads nothing for it until the button is pressed. The press starts playback, which a browser allows with
- * sound only from inside the press's own handler. Closing the dialog, by Escape, its close button or a click on the
- * backdrop, pauses the video.
+ * the page loads nothing for it until the button is pressed: not even its still image, which Chromium fetches for a
+ * video in a closed dialog, so the image is set on the first press. The press starts playback, which a browser
+ * allows with sound only from inside the press's own handler. Closing the dialog, by Escape, its close button or a
+ * click on the backdrop, pauses the video.
  */
 export function DemoVideo() {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const [opened, setOpened] = useState(false);
 
   function open() {
+    setOpened(true);
     dialog.current?.showModal();
     // A browser that still refuses to start it leaves the video's controls for the reader to press play.
     video.current?.play().catch(() => undefined);
@@ -66,7 +69,7 @@ export function DemoVideo() {
             controls
             preload="none"
             playsInline
-            poster="/demo/repolens-demo-poster.jpg"
+            poster={opened ? "/demo/repolens-demo-poster.jpg" : undefined}
             width={1280}
             height={720}
             className="aspect-video h-auto w-full rounded-2xl bg-sage-950"
