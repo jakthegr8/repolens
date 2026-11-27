@@ -76,7 +76,7 @@ You need:
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/repolens_demo -C repolens-demo
    az group create -n repolens-demo -l centralindia
-   az vm create -g repolens-demo -n repolens-demo --image Ubuntu2404 --size Standard_B2als_v2 \
+   test -f deploy/cloud-init.yaml && az vm create -g repolens-demo -n repolens-demo --image Ubuntu2404 --size Standard_B2als_v2 \
      --admin-username azureuser --ssh-key-values ~/.ssh/repolens_demo.pub --custom-data deploy/cloud-init.yaml \
      --public-ip-sku Standard --public-ip-address-dns-name <label> --nsg-rule NONE \
      --os-disk-size-gb 64 --storage-sku StandardSSD_LRS
@@ -93,14 +93,16 @@ You need:
    ```
 
 3. Wait for the first boot to install Docker, then push the code. The VM keeps a bare repository and a work
-   tree. It holds no GitHub credentials, and a checkout removes the files that a commit deleted.
+   tree. It holds no GitHub credentials, and a checkout removes the files that a commit deleted. The push sends
+   GitHub's `main`, not your local branch. `cloud-init status` exits with 2 when the boot finished with warnings
+   only, which is fine, and with 1 when it failed.
 
    ```bash
    vm=azureuser@<label>.centralindia.cloudapp.azure.com
    export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/repolens_demo -o IdentitiesOnly=yes"
    on_vm() { ssh -i "$HOME/.ssh/repolens_demo" -o IdentitiesOnly=yes "$vm" "$@"; }
-   on_vm 'cloud-init status --wait && git init -q --bare repolens.git && mkdir -p repolens'
-   git push "$vm:repolens.git" main
+   on_vm 'cloud-init status --wait || [ $? -eq 2 ] && git init -q --bare repolens.git && mkdir -p repolens'
+   git fetch origin && git push "${vm}:repolens.git" origin/main:refs/heads/main
    on_vm 'git --git-dir=repolens.git --work-tree=repolens checkout -f main'
    ```
 
@@ -111,42 +113,47 @@ You need:
    ```bash
    cd ~/repolens && umask 077
    openssl rand -base64 24 > ~/demo-password
-   hash="$(docker run --rm caddy:2.11.9-alpine caddy hash-password --plaintext "$(cat ~/demo-password)")"
+   hash="$(docker run --rm -i caddy:2.11.9-alpine caddy hash-password < ~/demo-password)"
    printf "REPOLENS_DOMAIN=%s\nREPOLENS_DEMO_HASH='%s'\n" <label>.centralindia.cloudapp.azure.com "$hash" > deploy/demo.conf
    ```
 
 5. Still in `~/repolens` on the VM, store the Anthropic key without echoing it or keeping it in the shell's
-   history. Then start the stack. The first build takes several minutes.
+   history. Then make every `docker compose` command on the VM use the overlay and the settings file, as the rest
+   of this runbook assumes, and start the stack. The first build takes several minutes.
 
    ```bash
    read -rs -p 'Anthropic key: ' key && printf 'ANTHROPIC_API_KEY=%s\n' "$key" > .env.local && unset key
-   docker compose --env-file deploy/demo.conf -f docker-compose.yml -f compose.demo.yml up --build --wait
+   echo 'export COMPOSE_FILE=docker-compose.yml:compose.demo.yml COMPOSE_ENV_FILES=deploy/demo.conf' >> ~/.profile
+   . ~/.profile && docker compose up --build --wait
    ```
 
-6. From your own machine, check what a visitor sees, then ingest the demo repository, from the page or as below.
-   `curl -u demo` asks for the password.
+6. From your own machine, check what a visitor sees. The first command should print a 308 to https, and the
+   second a 401. The third asks for the password, then prints the API's JSON, not "this host name is not served".
+   Then ingest the demo repository, from the page or with the last command.
 
    ```bash
    host=<label>.centralindia.cloudapp.azure.com
-   curl -sI http://$host/ | head -1               # 308, to https
-   curl -sI https://$host/ | head -1              # 401
-   curl -su demo https://$host/api/repos/current  # JSON from the API, not "this host name is not served"
+   curl -sI http://$host/ | head -1
+   curl -sI https://$host/ | head -1
+   curl -su demo https://$host/api/repos/current
    curl -su demo -X POST https://$host/api/repos -H 'content-type: application/json' \
      -d '{"source": "https://github.com/fastapi/full-stack-fastapi-template"}'
    ```
 
 7. Send the address and the password separately. `on_vm cat demo-password` shows the password.
 
-To update the demo, push again and rebuild. To roll it back, check out the last good commit in place of `main`.
+To update the demo, push again and rebuild, in a shell where step 3 set `vm`, `GIT_SSH_COMMAND` and `on_vm`.
+Restarting Caddy makes it read a changed `deploy/Caddyfile`; the certificate stays in its volume. To roll back,
+give the last good commit in place of `main` in the second command.
 
 ```bash
-git push "$vm:repolens.git" main
-on_vm 'cd repolens && git --git-dir=../repolens.git --work-tree=. checkout -f main &&
-  docker compose --env-file deploy/demo.conf -f docker-compose.yml -f compose.demo.yml up --build --wait &&
-  docker image prune -f'
+git fetch origin && git push "${vm}:repolens.git" origin/main:refs/heads/main
+on_vm 'cd repolens && . ~/.profile && git --git-dir=../repolens.git --work-tree=. checkout -f main &&
+  docker compose up --build --wait && docker compose restart caddy && docker image prune -f'
 ```
 
-To take it down, delete the resource group, then revoke the key in the Anthropic console.
+To take it down, first delete any CNAME you pointed at the VM: once the resource group is gone, anyone can claim
+the Azure name it points to. Then delete the resource group, and revoke the key in the Anthropic console.
 
 ```bash
 az group delete -n repolens-demo --yes
@@ -155,9 +162,9 @@ az group delete -n repolens-demo --yes
 | Symptom | Where to look | Fix |
 |---|---|---|
 | The browser warns about the certificate, or Caddy logs "too many certificates" | `docker compose logs caddy` on the VM. `cloudapp.azure.com` is not on the Public Suffix List, so every Azure name shares one Let's Encrypt limit, for `azure.com`. | Leave Caddy to retry. If it keeps failing, point a domain you own at the VM with a CNAME, and set it as `REPOLENS_DOMAIN`. Or add a global `email` to `deploy/Caddyfile`, which lets Caddy fall back to ZeroSSL. |
-| 401 with the right password | `deploy/demo.conf`. Unquoted, the hash's `$` signs are read as variables. | Write the file again as step 4 shows, then rebuild as for an update. |
+| 401 with the right password | `deploy/demo.conf`. Unquoted, the hash's `$` signs are read as variables. | Run the `hash=` and `printf` lines of step 4 again, which reuse `~/demo-password`, then rebuild as for an update. |
 | SSH times out | Your address changed, so the SSH rule no longer matches it. | `az network nsg rule update -g repolens-demo --nsg-name repolens-demoNSG -n ssh --source-address-prefixes <new IP>/32` |
-| An ingest of a large repository ends `failed`, or the API restarts during one | `docker compose logs api` on the VM. The demo caps a clone at 100 MB and 60 s, and at 5,000 files, and the API at 2 GiB of memory. | Index a smaller repository. The previous index stays in place. |
+| An ingest of a large repository ends `failed`, or the API restarts during one | `docker compose logs api` on the VM. The demo caps a clone at 100 MB and 60 s, and at 5,000 files, and the API at 2 GiB of memory. | Index a smaller repository. The previous index stays in place. The caps bound size, not time: to end a long ingest sooner, run `docker compose restart api`, which marks it `interrupted` and keeps the served index. |
 
 ## Rolling back a bad deploy
 
