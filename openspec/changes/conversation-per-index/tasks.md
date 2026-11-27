@@ -4,16 +4,18 @@ One group, one pull request.
 
 ## 1. A new conversation for a new index (PR `fix/conversation-per-index`)
 
-- [ ] 1.1 Write the failing tests first:
+- [x] 1.1 Write the failing tests first:
   - in `web/src/lib/chat.test.ts`: "starts over on restart", and "drops a draining run's events until it ends";
   - in `web/src/components/Chat.test.tsx`: "starts a new conversation when the index changes", "keeps the
     conversation while the index stays the same", "keeps a typed question when the index changes", and "drops an
     answer that was streaming when the index changed";
-  - in `web/src/components/IngestPanel.test.tsx`: "tells the page which index it shows";
-  - in `web/src/components/Workspace.test.tsx`: "starts a new conversation when another repository is indexed".
+  - in `web/src/components/IngestPanel.test.tsx`: "tells the page which index it shows", and "names an index
+    without a revision by its source";
+  - in `web/src/components/Workspace.test.tsx`: "starts a new conversation when another repository is indexed",
+    and "keeps the conversation when the same code is indexed again".
 
-  verify: they fail before 1.2.
-- [ ] 1.2 Make the change:
+  verify: they fail before 1.2, apart from the two that say what must stay as it is (see the Notes).
+- [x] 1.2 Make the change:
   - the reducer takes `restart`, and drains a run that was in flight;
   - the chat restarts when the index it is given changes;
   - the ingest panel reports the index it shows;
@@ -31,3 +33,19 @@ One group, one pull request.
 - 2026-11-28, drafted. The fault came from a review of the page: after another repository was indexed, a
   follow-up still carried the earlier repository's history. It was read in the code, not reproduced in a browser:
   `ask()` sends `history(state)`, and nothing empties the chat's state when the panel's report changes.
+- 2026-11-28, built. At the test commit, six tests failed and `Workspace.test.tsx` could not load, since its
+  component did not exist. Two passed on arrival, because they describe what must not change: "keeps the
+  conversation while the index stays the same" and "keeps a typed question when the index changes". With the
+  change, `make web-lint web-types web-test` passes: 157 tests in 31 files, at 99.53% of statements, 97.33% of
+  branches and 100% of functions and lines.
+- 2026-11-28, checked in a browser against a stand-in for the API, not against the API. The web app's dev
+  server ran on port 3100, pointed at a small local server that holds one index in memory, takes about two
+  seconds to "index" another folder, and answers every question with one canned answer. In the page:
+  - a question was asked and answered, then another folder was indexed from the same page. The turn and its
+    sources left the page, a question typed meanwhile stayed in the form, and that question, once asked, reached
+    the stand-in with no history;
+  - a further question on the same index reached it with one earlier turn;
+  - an answer was still streaming when the index changed again. The thread emptied, the button read
+    "Answering" and stayed off until that run ended, and its answer never showed.
+- 2026-11-28, not checked: the real API with a real ingest, and a change of index made from another tab, which
+  the proposal leaves out of scope. No model was called for this change, live or recorded.
