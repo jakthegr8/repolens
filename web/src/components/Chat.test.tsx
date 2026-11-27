@@ -304,6 +304,29 @@ describe("Chat, when the index changes", () => {
     });
   });
 
+  it("starts over when an index appears or goes away", async () => {
+    const fetchMock = vi.fn<Fetch>();
+    fetchMock.mockResolvedValueOnce(eventStream(ERROR_EVENTS));
+    fetchMock.mockImplementation(async () => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    // The panel has reported that no index is ready, and a question asked then fails.
+    const { rerender } = render(<Chat answers="enabled" index={null} />);
+    ask("How are passwords hashed?");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled());
+
+    // The first index is a change too: the failed turn was about no code at all.
+    rerender(<Chat answers="enabled" index={TINY_SHOP} />);
+    expect(screen.queryByRole("article")).toBeNull();
+
+    ask("How are passwords hashed?");
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+
+    // And so is losing the index.
+    rerender(<Chat answers="enabled" index={null} />);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
   it("keeps a typed question when the index changes", () => {
     vi.stubGlobal("fetch", vi.fn());
     const { rerender } = render(<Chat answers="enabled" index={TINY_SHOP} />);

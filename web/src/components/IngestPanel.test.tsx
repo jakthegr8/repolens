@@ -393,7 +393,10 @@ describe("IngestPanel", () => {
     // Ready: the index is named by its source and revision.
     report = [200, { index: INDEX, last_attempt: null }];
     await screen.findByText("Files", { selector: "dt" });
-    expect(onIndex.mock.calls).toEqual([[null], ["/sources/tiny-shop@5d41402abc4b2a76b9719d911017c592"]]);
+    expect(onIndex.mock.calls).toEqual([
+      [null],
+      [JSON.stringify(["/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"])],
+    ]);
   });
 
   it("names an index without a revision by its source", async () => {
@@ -404,6 +407,23 @@ describe("IngestPanel", () => {
     render(<IngestPanel pollMs={POLL_MS} onIndex={onIndex} />);
 
     await screen.findByRole("heading", { name: "/sources/tiny-shop" });
-    expect(onIndex.mock.calls).toEqual([["/sources/tiny-shop@"]]);
+    expect(onIndex.mock.calls).toEqual([[JSON.stringify(["/sources/tiny-shop", null])]]);
+  });
+
+  it("keeps apart two indexes whose source and revision join to the same text", async () => {
+    // Joined with "@", `a@b` at `c` and `a` at `b@c` would read alike.
+    const named: string[] = [];
+    for (const [source, revision] of [
+      ["a@b", "c"],
+      ["a", "b@c"],
+    ]) {
+      const onIndex = vi.fn();
+      api({ "GET /api/repos/current": [[200, { index: { ...INDEX, source, revision }, last_attempt: null }]] });
+      const { unmount } = render(<IngestPanel pollMs={POLL_MS} onIndex={onIndex} />);
+      await vi.waitFor(() => expect(onIndex).toHaveBeenCalledTimes(1));
+      named.push(onIndex.mock.calls[0][0]);
+      unmount();
+    }
+    expect(new Set(named).size).toBe(2);
   });
 });

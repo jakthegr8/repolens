@@ -5,14 +5,14 @@ import { ANSWER_EVENTS, eventStream } from "@/lib/events.fixture";
 
 import { Workspace } from "./Workspace";
 
-const ready = (source: string, revision: string) => ({
+const ready = (id: number, source: string, revision: string, embedder = "BAAI/bge-small-en-v1.5") => ({
   index: {
-    id: 2,
+    id,
     source,
     provider: "local",
     revision,
     status: "ready",
-    embedder: "BAAI/bge-small-en-v1.5",
+    embedder,
     chunker_version: "3",
     files: 9,
     skipped: 0,
@@ -58,13 +58,13 @@ describe("Workspace", () => {
   }
 
   it("starts a new conversation when another repository is indexed", async () => {
-    const { served, asked } = api(ready("/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"));
+    const { served, asked } = api(ready(2, "/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"));
     render(<Workspace answers="enabled" />);
     await screen.findByRole("heading", { name: "/sources/tiny-shop" });
     ask("How are passwords hashed?");
     expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
 
-    served.report = ready("/sources/other-shop", "77e550a73bb49dd2967622c5ed11bf7a49603c93");
+    served.report = ready(3, "/sources/other-shop", "77e550a73bb49dd2967622c5ed11bf7a49603c93");
     index("other-shop");
     await screen.findByRole("heading", { name: "/sources/other-shop" });
 
@@ -79,19 +79,29 @@ describe("Workspace", () => {
   });
 
   it("keeps the conversation when the same code is indexed again", async () => {
-    const { asked } = api(ready("/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"));
+    const { served, asked } = api(ready(2, "/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"));
     render(<Workspace answers="enabled" />);
     await screen.findByRole("heading", { name: "/sources/tiny-shop" });
     ask("How are passwords hashed?");
     expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
 
-    // The same source at the same revision: the report that comes back names the same index.
+    // A new index, with its own id and another embedder, of the same source at the same revision: the same code.
+    // The embedder's name on the page shows that the new report has arrived.
+    served.report = ready(
+      3,
+      "/sources/tiny-shop",
+      "5d41402abc4b2a76b9719d911017c592",
+      "jinaai/jina-embeddings-v2-base-code",
+    );
     index("tiny-shop");
-    await waitFor(() => expect(screen.getByLabelText("GitHub URL or folder name")).toBeInTheDocument());
+    await screen.findByText("jinaai/jina-embeddings-v2-base-code");
 
+    expect(screen.getAllByRole("article")).toHaveLength(1);
     ask("Where is it called?");
     await waitFor(() => expect(asked).toHaveLength(2));
-    expect(screen.getAllByRole("article")).toHaveLength(2);
-    expect(asked[1]).toMatchObject({ question: "Where is it called?", history: [{ question: "How are passwords hashed?" }] });
+    expect(asked[1]).toMatchObject({
+      question: "Where is it called?",
+      history: [{ question: "How are passwords hashed?" }],
+    });
   });
 });

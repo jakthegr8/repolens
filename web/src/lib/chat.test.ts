@@ -182,8 +182,10 @@ describe("chatReducer", () => {
     const later = await feed(draining, ANSWER_EVENTS.slice(3, 6));
     expect(later.turns).toEqual([]);
     expect(busy(later)).toBe(true);
-    // A second change of index meanwhile changes nothing.
+    // A second change of index meanwhile changes nothing. Nor does a question: the form is busy, so none is sent,
+    // and the reducer would not start a turn for one either.
     expect(busy(chatReducer(later, { type: "restart" }))).toBe(true);
+    expect(chatReducer(later, { type: "ask", question: "Too early?" })).toBe(later);
 
     const ended = await feed(later, ANSWER_EVENTS.slice(6));
     expect(ended.turns).toEqual([]);
