@@ -31,15 +31,19 @@ def stated_floor(readme: str) -> int | None:
 
 def test_whole_package_is_measured_against_a_floor() -> None:
     coverage = configured()
-    # Naming the package counts a module that no test imports as unrun. Nothing is omitted.
-    assert coverage.get("run") == {"source_pkgs": ["repolens"], "branch": True}
-    floor = coverage.get("report", {}).get("fail_under")
+    # Only these two tables, with only these settings: an `omit`, an exclusion or a path map in any of them
+    # would shrink what is measured. Naming the package counts a module that no test imports as unrun.
+    assert set(coverage) == {"run", "report"}
+    assert coverage["run"] == {"source_pkgs": ["repolens"], "branch": True}
+    assert set(coverage["report"]) == {"fail_under", "precision"}
+    floor = coverage["report"]["fail_under"]
     assert isinstance(floor, int)
     assert 0 < floor <= 100
-    # Without the flag, `make api-test` would measure nothing and check no floor.
+    # Without the bare flag, `make api-test` would measure nothing, or something other than the configuration
+    # names: `--cov=<path>` sets the measured source itself.
     recipe = re.search(r"^api-test:.*\n\t(.+)$", (REPO_ROOT / "Makefile").read_text(), re.MULTILINE)
     assert recipe is not None
-    assert recipe.group(1).endswith("uv run --locked pytest --cov")
+    assert re.search(r"\bpytest\b.*\s--cov(\s|$)", recipe.group(1))
 
 
 def test_a_run_that_covers_too_little_fails(tmp_path: Path) -> None:
@@ -47,7 +51,9 @@ def test_a_run_that_covers_too_little_fails(tmp_path: Path) -> None:
     # the file named below stays one that covers little. The child gets none of this run's coverage settings,
     # and its data file goes to a folder of its own, away from the one the run around this test is writing.
     environment = {
-        name: value for name, value in os.environ.items() if not name.startswith(("COV_CORE_", "COVERAGE_"))
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("COV_CORE_", "COVERAGE_")) and name != "PYTEST_ADDOPTS"
     }
     environment["COVERAGE_FILE"] = str(tmp_path / "coverage")
     one_file = ["tests/retrieval/test_fusion.py", "--cov", "-q", "-p", "no:cacheprovider"]
