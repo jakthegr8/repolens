@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+/*
+ * The dark theme (theme-switch, design decision 1). It shows where the reader chose it, and where the system asks
+ * for it unless the reader chose the light one. The choice is the data-theme attribute on <html>.
+ */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme="light"], [data-theme="light"] *)) {
+      @slot;
+    }
+  }
+}
+
 /* The app's own colour scales (web-redesign, design decision 1). The contrast test reads them from here. */
 @theme {
   --color-sage-50: #f5f6f3;
@@ -170,20 +186,20 @@
       radial-gradient(460px 260px at 102% 30%, rgb(255 127 31 / 0.14), transparent 70%);
   }
 
-  @media (prefers-color-scheme: dark) {
-    body {
+  body {
+    @variant dark {
       background-image: radial-gradient(rgb(236 239 234 / 0.06) 1px, transparent 1.6px);
-    }
 
-    body::before {
-      background-image: repeating-radial-gradient(circle at 84% 6%, rgb(94 214 209 / 0.1) 0 2px, transparent 2px 56px);
-    }
+      &::before {
+        background-image: repeating-radial-gradient(circle at 84% 6%, rgb(94 214 209 / 0.1) 0 2px, transparent 2px 56px);
+      }
 
-    body::after {
-      background-image:
-        radial-gradient(620px 320px at 86% -4%, rgb(8 189 184 / 0.16), transparent 70%),
-        radial-gradient(520px 280px at 60% -12%, rgb(255 207 54 / 0.1), transparent 70%),
-        radial-gradient(460px 260px at 102% 30%, rgb(255 127 31 / 0.1), transparent 70%);
+      &::after {
+        background-image:
+          radial-gradient(620px 320px at 86% -4%, rgb(8 189 184 / 0.16), transparent 70%),
+          radial-gradient(520px 280px at 60% -12%, rgb(255 207 54 / 0.1), transparent 70%),
+          radial-gradient(460px 260px at 102% 30%, rgb(255 127 31 / 0.1), transparent 70%);
+      }
     }
   }
 }
@@ -193,7 +209,7 @@
   background: linear-gradient(var(--color-sun-400), var(--color-sun-400)) no-repeat 0 88% / 100% 0.34em;
   padding-inline: 2px;
 
-  @media (prefers-color-scheme: dark) {
+  @variant dark {
     /* Darker in the dark theme, so the light text over it keeps its contrast. */
     background-image: linear-gradient(rgb(255 207 54 / 0.35), rgb(255 207 54 / 0.35));
   }
@@ -203,7 +219,7 @@
 @utility skeleton {
   background: linear-gradient(90deg, #ecefea 40%, #f8f9f7 50%, #ecefea 60%) 0 0 / 300% 100%;
 
-  @media (prefers-color-scheme: dark) {
+  @variant dark {
     background-image: linear-gradient(90deg, #1a211e 40%, #262e2a 50%, #1a211e 60%);
   }
 }
