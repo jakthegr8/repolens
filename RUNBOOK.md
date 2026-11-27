@@ -147,11 +147,13 @@ You need:
 7. Send the address and the password separately. `on_vm cat demo-password` shows the password.
 
 To update the demo, push again and rebuild, in a shell where step 3 set `vm`, `GIT_SSH_COMMAND` and `on_vm`.
-Restarting Caddy makes it read a changed `deploy/Caddyfile`; the certificate stays in its volume. To roll back,
-give the last good commit in place of `main` in the second command.
+The `+` makes the VM's copy equal GitHub's `main`. Without it, Git refuses the push as a non-fast-forward
+whenever the VM holds commits that `main` lacks, as it does after a branch deployed there is rebase-merged, which
+gives its commits new ids. Restarting Caddy makes it read a changed `deploy/Caddyfile`; the certificate stays in
+its volume. To roll back, give the last good commit in place of `main` in the second command.
 
 ```bash
-git fetch origin && git push "${vm}:repolens.git" origin/main:refs/heads/main
+git fetch origin && git push "${vm}:repolens.git" +origin/main:refs/heads/main
 on_vm 'cd repolens && . ~/.profile && git --git-dir=../repolens.git --work-tree=. checkout -f main &&
   docker compose up --build --wait && docker compose restart caddy && docker image prune -f'
 ```
