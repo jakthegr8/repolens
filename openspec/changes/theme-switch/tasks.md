@@ -64,3 +64,8 @@ One group, one pull request.
   production Content-Security-Policy, and the console stayed empty.
 - Not checked: any other browser, and the first paint frame by frame. That no other theme shows first rests on
   where the script stands, inline in `<head>`.
+- 2026-11-27, reviewed by the reviewer agent before the pull request opened: no blockers, and one should-fix,
+  which is taken. `globals.test.ts` only counted the ground's, the marker's and the placeholder lines' dark
+  styles in the compiled CSS, twice each. It now finds the block each one stands in, and requires one in the
+  chosen case and one in the system's. With the placeholder lines' dark style put back under a plain media
+  query, the test fails.
