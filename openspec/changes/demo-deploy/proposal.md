@@ -46,8 +46,9 @@ key, and every ingest replaces the index that all visitors see.
 
 ## Assumptions Taken as Defaults
 
-- **The VM:** Azure, region `centralindia`, size `Standard_B2als_v2` (2 vCPU, 4 GiB), Ubuntu 24.04, a 64 GiB
-  Standard SSD.
+- **The VM:** Azure, region `southindia`, size `Standard_D2als_v6` (2 vCPU, 4 GiB), Ubuntu 24.04, a 64 GiB
+  Standard SSD. The first choice, `Standard_B2als_v2` in `centralindia`, was not offered to a new subscription
+  (design decision 7).
 - **The host name:** the VM's Azure DNS name, with a certificate from Let's Encrypt.
 - **The user:** one shared user, `demo`, with a random 32-character password made on the VM.
 - **The caps:** a clone of at most 100 MB, fetched within 60 s; at most 5,000 files; and 2 GiB of memory for the
@@ -59,7 +60,7 @@ key, and every ingest replaces the index that all visitors see.
 - **CI minutes:** `make demo-smoke` adds a few minutes to the compose-smoke job. It rebuilds the images from the
   job's build cache.
 - **Spend:**
-  - The VM costs about $27 a month at the list prices of 2026-11-27, until it is deleted. That figure is a
+  - The VM costs about $91 a month at the list prices of 2026-11-27, until it is deleted. That figure is a
     parameter, not a measurement.
   - Answers spend from the demo's Anthropic workspace, within its limit.
   - Nothing in CI calls a model.
