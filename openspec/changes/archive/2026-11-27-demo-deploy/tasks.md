@@ -70,7 +70,7 @@ Group 1 lands as one pull request. Group 2 is the deploy itself. Its notes land 
   - Two `up` runs overlapped, and the later one stopped on the database container's name. The earlier one brought
     every service up healthy. Run one `up` at a time.
 
-  From outside the VM:
+  From outside the VM, the RUNBOOK's step 6 checks and more:
   - plain HTTP answered 308 to HTTPS;
   - HTTPS answered 401, with HSTS, `nosniff` and `Referrer-Policy`;
   - the certificate came from Let's Encrypt, issuer YE2, valid until 2027-02-25;
@@ -84,3 +84,9 @@ Group 1 lands as one pull request. Group 2 is the deploy itself. Its notes land 
   browser page. The ingest of `fastapi/full-stack-fastapi-template` at `f8c6c14` took 158 s: 223 files, 29
   skipped, 806 chunks. "How are passwords hashed?" got agent mode, outcome `answered`, 10 citations with none
   dropped, $0.0218 and 4,984 ms.
+- 2026-11-27, after #52 merged: its CI passed all six jobs, and the compose-smoke job's log shows `ok: demo smoke
+  passed` on ubuntu-24.04.
+- 2026-11-27, task 2.2, the page half. A scripted browser asked three questions in the page itself, through the
+  web app's loopback port on the VM rather than through Caddy. It was recording a demo video. Each answer
+  streamed and then showed its citation chips, and "Why this answer" loaded its ledger row. Together with the curl
+  check through Caddy, this covers the page and the proxy, but not both in a single request.
