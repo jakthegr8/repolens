@@ -2,6 +2,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { themeScript } from "@/lib/theme";
+
 import RootLayout, { metadata } from "./layout";
 
 describe("RootLayout", () => {
@@ -16,5 +18,13 @@ describe("RootLayout", () => {
       expect.arrayContaining(["bg-sage-50", "text-sage-900", "dark:bg-sage-950", "dark:text-sage-100", "font-sans"]),
     );
     expect(metadata.title).toBe("RepoLens");
+  });
+
+  it("runs the theme script before the body", () => {
+    const html = renderToStaticMarkup(<RootLayout params={Promise.resolve({})}>the page</RootLayout>);
+
+    // Inline in <head>, with no src, async or defer: the browser runs it before it parses the body, so the stored
+    // theme is on <html> for the first paint.
+    expect(html).toContain(`<head><script>${themeScript}</script></head><body`);
   });
 });
