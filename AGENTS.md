@@ -55,7 +55,7 @@ and the server validates each citation. The tree today holds:
 | `make api-types` | Runs mypy in strict mode. |
 | `make tools` | Fetches the pinned gitleaks into `.tools/bin`, checksum-verified. |
 | `make models` | Fetches the test embedding model and the voyage-code-4 tokenizer, at their pinned revisions, into `.tools/models`. |
-| `make api-test` | Runs pytest, with `.tools/bin` on PATH and models loaded offline from `.tools/models`. Python sockets in tests may reach localhost only. |
+| `make api-test` | Runs pytest with line and branch coverage over the `repolens` package, and fails below the floor in `api/pyproject.toml`. `.tools/bin` is on PATH, and models load offline from `.tools/models`. Python sockets in tests may reach localhost only. |
 | `make setup` | Installs API and web dependencies from their lockfiles. |
 | `make web-lint` | Runs ESLint on the web app. |
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
