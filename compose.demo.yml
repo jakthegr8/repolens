@@ -1,0 +1,52 @@
+# The demo deploy (spec: demo-deploy): the local stack behind Caddy, which serves it over HTTPS and asks for a
+# password. It adds to docker-compose.yml and changes nothing in it:
+#   docker compose --env-file deploy/demo.conf -f docker-compose.yml -f compose.demo.yml up --build --wait
+# deploy/demo.conf is not tracked. It sets REPOLENS_DOMAIN and REPOLENS_DEMO_HASH (RUNBOOK.md, "Deploying the
+# demo"). `make demo-smoke` checks this file end to end.
+services:
+  db:
+    restart: unless-stopped
+
+  # migrate gets no restart policy: it is a one-shot, and a policy would run it again after every exit.
+
+  api:
+    restart: unless-stopped
+    environment:
+      # Caps for a stranger's repository on a 4 GiB VM. Parameters, not measurements.
+      REPOLENS_CLONE_MAX_BYTES: "104857600"
+      REPOLENS_CLONE_TIMEOUT_S: "60"
+      REPOLENS_MAX_FILES: "5000"
+    mem_limit: 2g
+    memswap_limit: 2g
+    volumes:
+      # Replaces the base file's mount, which has the same target: the demo can index no folder of the VM.
+      - demo-sources:/sources:ro
+
+  web:
+    restart: unless-stopped
+    environment:
+      WEB_ALLOWED_HOSTS: ${REPOLENS_DOMAIN:?set REPOLENS_DOMAIN to the demo's host name}
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    environment:
+      REPOLENS_DOMAIN: ${REPOLENS_DOMAIN:?set REPOLENS_DOMAIN to the demo's host name}
+      REPOLENS_DEMO_HASH: ${REPOLENS_DEMO_HASH:?set REPOLENS_DEMO_HASH to the output of caddy hash-password}
+    ports:
+      - "${DEMO_HTTP_PORT:-80}:80"
+      - "${DEMO_HTTPS_PORT:-443}:443"
+      - "${DEMO_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate lives here. Let's Encrypt issues at most 5 for the same name a week, so it must persist.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  demo-sources:
+  caddy-data:
+  caddy-config:
