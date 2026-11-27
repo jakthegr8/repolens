@@ -5,6 +5,7 @@ import { HealthBadge } from "@/components/HealthBadge";
 import { IngestPanel } from "@/components/IngestPanel";
 import { Logo } from "@/components/Logo";
 import { Spinner } from "@/components/Spinner";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { getApiHealth, type Health } from "@/lib/api";
 
 /** The API's status, and whether answers are on, once the health check settles. */
@@ -57,6 +58,7 @@ export default function Home() {
           >
             <Status health={health} />
           </Suspense>
+          <ThemeSwitch />
         </div>
       </header>
       <main className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_420px] lg:items-center">

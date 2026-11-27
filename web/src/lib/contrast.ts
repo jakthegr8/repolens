@@ -29,6 +29,10 @@ export const PAIRS: Pair[] = [
   { text: "dark:text-amber-200", on: "dark:bg-amber-950", where: "the health badge, degraded; answer notices" },
   { text: "dark:text-rose-200", on: "dark:bg-rose-950", where: "the health badge, unavailable" },
   { text: "dark:text-lens-300", on: "dark:bg-lens-950", where: "the search-only banner" },
+  // The theme switch (theme-switch): its option in use is filled, and the other sits on the switch's own ground,
+  // sage-50 or dark:sage-950, which the pairs above already cover.
+  { text: "text-white", on: "bg-sage-900", where: "the theme switch's option in use" },
+  { text: "dark:text-sage-950", on: "dark:bg-sage-100", where: "the theme switch's option in use" },
   // The ingest card and the index report: white cards, sage-900 cards in the dark theme.
   { text: "text-sage-600", on: "bg-white", where: "labels, notes and phase notes on cards" },
   { text: "text-sage-700", on: "bg-white", where: "the ingest's status line" },

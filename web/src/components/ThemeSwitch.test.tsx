@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -41,6 +41,8 @@ const DARK_IN_USE = [
 
 describe("ThemeSwitch", () => {
   afterEach(() => {
+    // The switch goes first: while it is mounted, clearing the choice below makes it read the system's setting.
+    cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     localStorage.clear();
