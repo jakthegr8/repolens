@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { openSync, readSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { prerender } from "react-dom/static";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -93,6 +96,39 @@ describe("Home", () => {
     // Health said nothing about a key, so the page claims neither that one is missing nor that answers are on.
     expect(unreachable).not.toContain(BANNER);
     expect(unreachable).not.toContain("Claude answers on");
+  });
+
+  it("offers the demo behind a button", async () => {
+    api(async () => report({}));
+
+    const html = await render();
+    const dialog = /<dialog[^>]*>[\s\S]*?<\/dialog>/.exec(html)?.[0] ?? "";
+    const tag = /<video[^>]*>/.exec(dialog)?.[0] ?? "";
+
+    // The label sits inside one button, not across two.
+    expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Watch the demo(?:(?!<\/button>)[\s\S])*<\/button>/);
+    // No page shows the video: its one element sits in a dialog that is closed.
+    expect(html.match(/<video/g)).toHaveLength(1);
+    expect(/<dialog[^>]*>/.exec(dialog)?.[0]).not.toMatch(/\sopen/);
+    expect(tag).toMatch(/\scontrols=""/);
+    expect(tag).toMatch(/\spreload="none"/);
+    expect(tag).toMatch(/\sposter="\/demo\/repolens-demo-poster\.jpg"/);
+    expect(tag).not.toMatch(/autoplay/i);
+    expect(dialog).toContain('<source src="/demo/repolens-demo.mp4" type="video/mp4"/>');
+    expect(dialog).toContain("Kevin MacLeod");
+    expect(dialog).toContain("CC BY 4.0");
+  });
+
+  it("serves the video from the app itself", () => {
+    const demo = fileURLToPath(new URL("../../public/demo/", import.meta.url));
+    const head = Buffer.alloc(12);
+    readSync(openSync(`${demo}repolens-demo.mp4`, "r"), head, 0, 12, 0);
+
+    // An MP4 file opens with a box whose type is "ftyp".
+    expect(head.subarray(4, 8).toString("latin1")).toBe("ftyp");
+    // A size limit keeps the image small.
+    expect(statSync(`${demo}repolens-demo.mp4`).size).toBeLessThan(10_000_000);
+    expect(statSync(`${demo}repolens-demo-poster.jpg`).size).toBeGreaterThan(0);
   });
 
   it("asks the local API when API_URL is not set", async () => {
