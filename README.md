@@ -103,7 +103,7 @@ is git-ignored, and compose passes it to the API only.
 | Answer quality | `api/src/repolens/evals/`, [golden.yaml](evals/golden.yaml) | [Results](#results), [ADR-0006](docs/adr/0006-agent-default.md), [test_answer_checks.py](api/tests/evals/test_answer_checks.py) |
 | Observability | `api/src/repolens/telemetry.py`, `answering/ledger.py` | [test_request_id.py](api/tests/test_request_id.py), [test_answer_tracing.py](api/tests/answering/test_answer_tracing.py), [test_ledger.py](api/tests/answering/test_ledger.py) |
 | Operations | [docker-compose.yml](docker-compose.yml) | [RUNBOOK.md](RUNBOOK.md), [compose-smoke.sh](scripts/compose-smoke.sh) |
-| Tests and CI | [Makefile](Makefile), [ci.yml](.github/workflows/ci.yml) | `make check` runs every CI gate; [test_no_network.py](api/tests/test_no_network.py) keeps tests offline; [vitest.config.test.ts](web/vitest.config.test.ts) checks the web coverage gate, and the floors this README states |
+| Tests and CI | [Makefile](Makefile), [ci.yml](.github/workflows/ci.yml) | `make check` runs every CI gate; [test_no_network.py](api/tests/test_no_network.py) keeps tests offline; [vitest.config.test.ts](web/vitest.config.test.ts) and [test_coverage_gate.py](api/tests/tooling/test_coverage_gate.py) check the web and API coverage gates, and the floors this README states |
 | The AI-assisted workflow | [AGENTS.md](AGENTS.md), [openspec/](openspec/) | [CONTRIBUTING.md](CONTRIBUTING.md), [reviewer.md](.claude/agents/reviewer.md), each pull request's Review section |
 
 ## Architecture
@@ -446,5 +446,8 @@ make help
 
 `make web-test` measures V8 coverage over the source files under `web/src/`, prints the table, and fails below 97%
 of statements, 93% of branches, 98% of functions and 98% of lines. Those floors are parameters, set in
-[vitest.config.mts](web/vitest.config.mts), and a test keeps this sentence equal to them. The API's tests have no
-coverage gate.
+[vitest.config.mts](web/vitest.config.mts), and a test keeps this sentence equal to them.
+
+`make api-test` measures line and branch coverage over the `repolens` package, prints the table, and fails below
+93% in total. That floor is a parameter, set in [pyproject.toml](api/pyproject.toml), and a test keeps this
+sentence equal to it.
