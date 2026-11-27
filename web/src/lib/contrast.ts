@@ -72,6 +72,9 @@ export const PAIRS: Pair[] = [
   // The "Why this answer" button: white, or sage-900 in the dark theme, with teal text on hover.
   { text: "hover:text-lens-800", on: "bg-white", where: "the Why this answer button, hovered" },
   { text: "dark:hover:text-lens-300", on: "dark:bg-sage-900", where: "the Why this answer button, hovered" },
+  // The demo dialog's close button, hovered: its grey glyph on a tinted circle.
+  { text: "text-sage-600", on: "hover:bg-sage-100", where: "the demo dialog's close button, hovered" },
+  { text: "dark:text-sage-400", on: "dark:hover:bg-sage-800", where: "the demo dialog's close button, hovered" },
 ];
 
 // WCAG 2 AA for normal text.

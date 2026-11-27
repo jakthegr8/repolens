@@ -17,7 +17,8 @@ export function DemoVideo() {
   function open() {
     setOpened(true);
     dialog.current?.showModal();
-    // A browser that still refuses to start it leaves the video's controls for the reader to press play.
+    // A browser that refuses to start it leaves the controls for the reader to press play, and a video that fails to
+    // load shows its own error in the player, so the rejection needs no handling here.
     video.current?.play().catch(() => undefined);
   }
 
@@ -46,7 +47,7 @@ export function DemoVideo() {
           // A click on the backdrop lands on the dialog itself; everything inside it sits in the panel below.
           if (event.target === event.currentTarget) dialog.current?.close();
         }}
-        className="m-auto w-[min(92vw,1040px)] max-w-none rounded-3xl border border-sage-200 bg-white p-0 text-sage-900 shadow-2xl backdrop:bg-sage-950/70 backdrop:backdrop-blur-sm dark:border-sage-800 dark:bg-sage-900 dark:text-sage-100"
+        className="m-auto max-h-[92dvh] w-[min(92vw,1040px)] max-w-none overflow-y-auto rounded-3xl border border-sage-200 bg-white p-0 text-sage-900 shadow-2xl backdrop:bg-sage-950/70 backdrop:backdrop-blur-sm dark:border-sage-800 dark:bg-sage-900 dark:text-sage-100"
       >
         <div className="flex flex-col gap-3 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-4">
