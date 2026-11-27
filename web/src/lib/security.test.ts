@@ -43,4 +43,14 @@ describe("contentSecurityPolicy", () => {
     const [rule] = (await nextConfig.headers?.()) ?? [];
     expect(rule.headers[0].value).toContain("'unsafe-eval'");
   });
+
+  it("keeps media to the app's own origin", () => {
+    // With no media-src, a <video> falls back to default-src 'self': the demo video loads, and a video from
+    // another host would not.
+    for (const development of [false, true]) {
+      const directives = contentSecurityPolicy(development).split("; ");
+      expect(directives.filter((directive) => directive.startsWith("media-src"))).toEqual([]);
+      expect(directives).toContain("default-src 'self'");
+    }
+  });
 });
