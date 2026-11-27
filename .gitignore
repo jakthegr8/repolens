@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# The demo deploy's host name and password hash, kept on the VM (RUNBOOK.md, "Deploying the demo")
+deploy/demo.conf
 
 # Python
 __pycache__/

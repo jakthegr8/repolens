@@ -1,0 +1,18 @@
+# The demo's proxy (spec: demo-deploy). compose.demo.yml passes in the host name and the bcrypt hash of the
+# demo's password, from deploy/demo.conf, which is not tracked.
+{$REPOLENS_DOMAIN} {
+	# Every request needs the password, from the first one on: the host name is public in the certificate logs.
+	basic_auth {
+		demo {$REPOLENS_DEMO_HASH}
+	}
+	# The largest valid question, with its history, is under 2 MB.
+	request_body {
+		max_size 2MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+	}
+	reverse_proxy web:3000
+}
