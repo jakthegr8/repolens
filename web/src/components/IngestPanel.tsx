@@ -217,9 +217,16 @@ function Served({ index }: { index: IndexReport }) {
 
 /**
  * Starts an ingest from a GitHub URL or a folder name, and shows the index being served and the latest attempt.
- * While an attempt runs, it polls the report every `pollMs`.
+ * While an attempt runs, it polls the report every `pollMs`. It tells `onIndex` which index its report shows, as
+ * the source and revision in one string, or null when none is ready: once at first, then at each change.
  */
-export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
+export function IngestPanel({
+  pollMs = 1000,
+  onIndex,
+}: {
+  pollMs?: number;
+  onIndex?: (index: string | null) => void;
+}) {
   const [source, setSource] = useState("");
   const [report, setReport] = useState<Report | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -297,6 +304,12 @@ export function IngestPanel({ pollMs = 1000 }: { pollMs?: number }) {
   const running = attempt?.status === "indexing";
   const failed = attempt?.status === "failed";
   const index = report?.index;
+  // Undefined until the first report. Two indexes of the same source at the same revision hold the same code.
+  const shown = report ? (index ? `${index.source}@${index.revision ?? ""}` : null) : undefined;
+
+  useEffect(() => {
+    if (shown !== undefined) onIndex?.(shown);
+  }, [shown, onIndex]);
 
   return (
     <>

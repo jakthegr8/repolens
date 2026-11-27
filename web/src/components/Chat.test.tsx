@@ -255,6 +255,7 @@ describe("Chat", () => {
 describe("Chat, when the index changes", () => {
   const TINY_SHOP = "/sources/tiny-shop@5d41402abc4b2a76b9719d911017c592";
   const OTHER = "https://github.com/acme/shop@77e550a73bb49dd2967622c5ed11bf7a49603c93";
+  type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
   /** What the nth request to /api/ask carried. */
   const sent = (fetchMock: { mock: { calls: unknown[][] } }, n: number) =>
@@ -265,7 +266,7 @@ describe("Chat, when the index changes", () => {
   });
 
   it("starts a new conversation when the index changes", async () => {
-    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) => eventStream(ANSWER_EVENTS));
+    const fetchMock = vi.fn<Fetch>(async () => eventStream(ANSWER_EVENTS));
     vi.stubGlobal("fetch", fetchMock);
     const { rerender } = render(<Chat answers="enabled" index={TINY_SHOP} />);
     ask("How are passwords hashed?");
@@ -284,7 +285,7 @@ describe("Chat, when the index changes", () => {
   });
 
   it("keeps the conversation while the index stays the same", async () => {
-    const fetchMock = vi.fn(async (_input: string, _init?: RequestInit) => eventStream(ANSWER_EVENTS));
+    const fetchMock = vi.fn<Fetch>(async () => eventStream(ANSWER_EVENTS));
     vi.stubGlobal("fetch", fetchMock);
     // Asked before the panel's first report: that report names the index the question was already about.
     const { rerender } = render(<Chat answers="enabled" />);
@@ -316,7 +317,7 @@ describe("Chat, when the index changes", () => {
   it("drops an answer that was streaming when the index changed", async () => {
     const stream = openStream();
     const fetchMock = vi
-      .fn<(input: string, init?: RequestInit) => Promise<Response>>()
+      .fn<Fetch>()
       .mockResolvedValueOnce(stream.response)
       .mockImplementation(async () => eventStream(ANSWER_EVENTS));
     vi.stubGlobal("fetch", fetchMock);

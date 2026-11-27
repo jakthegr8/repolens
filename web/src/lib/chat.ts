@@ -63,15 +63,28 @@ export type Turn = {
   answerId: number | null;
 };
 
-export type ChatState = { turns: Turn[] };
+export type ChatState = {
+  turns: Turn[];
+  /** A run that was streaming when the chat restarted is still going. Its events are dropped until it ends. */
+  draining?: boolean;
+};
 
 export type ChatAction =
   | { type: "ask"; question: string }
   | { type: "event"; event: ServerEvent }
   /** The run ended without the stream's own end: an error before the stream, or a stream cut off. */
-  | { type: "fail"; message: string };
+  | { type: "fail"; message: string }
+  /** The index changed, so the turns so far are about code that is no longer served. */
+  | { type: "restart" };
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
+  if (action.type === "restart") return { turns: [], draining: busy(state) };
+  if (state.draining) {
+    // The dropped run ends with its own `done`, or with the client's failure when its stream is cut off. Until
+    // then the chat stays busy, so none of its events can land on a later question's turn.
+    const ended = action.type === "fail" || (action.type === "event" && action.event.event === "done");
+    return ended ? { turns: state.turns } : state;
+  }
   if (action.type === "ask") {
     const turn: Turn = {
       question: action.question,
@@ -154,7 +167,7 @@ function isCitation(value: unknown): value is Citation {
 
 /** A run is in progress, so the chat takes no new question yet. */
 export function busy(state: ChatState): boolean {
-  return state.turns.at(-1)?.done === false;
+  return state.draining === true || state.turns.at(-1)?.done === false;
 }
 
 // The request limits of POST /ask: up to 20 earlier turns, each answer up to 20,000 characters.

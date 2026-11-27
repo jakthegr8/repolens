@@ -120,10 +120,20 @@ function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
-/** Questions and their streamed answers, for this page's session. */
-export function Chat({ answers }: { answers: Answers }) {
+/**
+ * Questions and their streamed answers, for this page's session and one index. `index` names the index the ingest
+ * panel shows, once its first report is in. When it changes, the conversation starts over.
+ */
+export function Chat({ answers, index }: { answers: Answers; index?: string | null }) {
   const [state, dispatch] = useReducer(chatReducer, { turns: [] });
   const [question, setQuestion] = useState("");
+  const [served, setServed] = useState(index);
+  if (index !== served) {
+    setServed(index);
+    // The turns so far, and the history they would send, are about code that is no longer served. The first
+    // report is not a change: a question asked before it was already about that index.
+    if (served !== undefined) dispatch({ type: "restart" });
+  }
   const running = busy(state);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
