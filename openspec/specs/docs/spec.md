@@ -3,7 +3,7 @@
 ## Purpose
 Keeps RepoLens's documentation true to the code: the README's results sections are generated from the results
 files, every relative link in tracked Markdown resolves, the runbook explains every failure RepoLens reports, and
-the coverage floors the README states are the ones the web tests enforce.
+the coverage floors the README states are the ones the web and API tests enforce.
 
 ## Requirements
 
@@ -94,3 +94,22 @@ equal those set in `web/vitest.config.mts`.
 - **WHEN** the check reads it
 - **THEN** what it reads does not equal the configuration's floors, so the check fails
 - **AND** `web/vitest.config.test.ts` ("tells a README that states other floors, or none") proves it
+
+### Requirement: The README's API coverage floor is the gate's
+
+The README SHALL state the coverage floor that `make api-test` enforces, and the floor it states SHALL equal the
+one set in `api/pyproject.toml`.
+
+#### Scenario: The floor matches
+
+- **WHEN** the check reads the floor from the README and from the API's test configuration
+- **THEN** the README's floor equals the configuration's
+- **AND** `api/tests/tooling/test_coverage_gate.py::test_readme_states_the_floor` proves it
+
+#### Scenario: A README with another floor, or none (negative)
+
+- **GIVEN** a README whose sentence gives a floor that differs from the configuration's, or that has no such
+  sentence
+- **WHEN** the check reads it
+- **THEN** what it reads does not equal the configuration's floor, so the check fails
+- **AND** `api/tests/tooling/test_coverage_gate.py::test_other_floor_or_none_is_told` proves it
