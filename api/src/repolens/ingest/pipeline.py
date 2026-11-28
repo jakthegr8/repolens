@@ -28,6 +28,7 @@ from repolens.embeddings import Embedder, EmbeddingFailed, ModelMissing, Unknown
 from repolens.ingest.chunker import CHUNKER_VERSION, Chunk, LineTooLong, chunk_file
 from repolens.ingest.secrets import ScanError, SecretScanner
 from repolens.ingest.sources import GithubSource, Source, SourceError, clone, parse_source
+from repolens.ingest.suggestions import suggestions
 from repolens.ingest.walker import Skip, SourceFile, Walk, WalkError, walk
 from repolens.retrieval.search import searchable, vector_literal
 
@@ -62,6 +63,8 @@ class IndexReport(BaseModel):
     skips_by_reason: dict[str, int]
     flags_by_kind: dict[str, int]
     flagged_files: list[str]
+    # An index made before suggestions existed has none in its counts.
+    suggestions: list[str] = []
     finished_at: datetime
 
 
@@ -345,6 +348,7 @@ def _store(
         "skips_by_reason": dict(Counter(skip.reason for skip in skipped)),
         "flags_by_kind": dict(Counter(flag for _, chunk in chunks for flag in chunk.flags)),
         "flagged_files": sorted({files[index].path for index, chunk in chunks if chunk.flags}),
+        "suggestions": suggestions([file.path for file in files]),
     }
     with conn.transaction(), conn.cursor() as cursor:
         cursor.executemany(

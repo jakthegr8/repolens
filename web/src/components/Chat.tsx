@@ -122,9 +122,18 @@ function TurnView({ turn }: { turn: Turn }) {
 
 /**
  * Questions and their streamed answers, for this page's session and one index. `index` names the index the ingest
- * panel shows, once its first report is in. When it changes, the conversation starts over.
+ * panel shows, once its first report is in. When it changes, the conversation starts over. Until the first
+ * question, the index's `suggestions` show as buttons that ask them.
  */
-export function Chat({ answers, index }: { answers: Answers; index?: string | null }) {
+export function Chat({
+  answers,
+  index,
+  suggestions = [],
+}: {
+  answers: Answers;
+  index?: string | null;
+  suggestions?: string[];
+}) {
   const [state, dispatch] = useReducer(chatReducer, { turns: [] });
   const [question, setQuestion] = useState("");
   const [served, setServed] = useState(index);
@@ -136,12 +145,15 @@ export function Chat({ answers, index }: { answers: Answers; index?: string | nu
   }
   const running = busy(state);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = question.trim();
+  async function send(text: string) {
     if (!text || running) return;
     setQuestion("");
     await ask(text, state, dispatch);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await send(question.trim());
   }
 
   const answered = state.turns.flatMap((turn) => (turn.answer ? [turn.answer] : []));
@@ -175,9 +187,23 @@ export function Chat({ answers, index }: { answers: Answers; index?: string | nu
               required
               maxLength={2000}
               rows={3}
-              placeholder="How are passwords hashed?"
+              placeholder="Ask about this repository"
               className="resize-y rounded-[14px] border border-sage-500 bg-sage-50 px-4 py-3 text-base text-sage-900 placeholder:text-sage-600 dark:bg-sage-950 dark:text-sage-100 dark:placeholder:text-sage-400"
             />
+            {state.turns.length === 0 && !running && suggestions.length > 0 && (
+              <div role="group" aria-label="Suggested questions" className="flex flex-wrap gap-2">
+                {suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => void send(suggestion)}
+                    className="cursor-pointer rounded-full bg-lens-50 px-3.5 py-1.5 text-left text-sm font-semibold text-lens-800 transition hover:bg-lens-100 dark:bg-lens-950 dark:text-lens-300 dark:hover:bg-lens-900"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            )}
             {running ? (
               <button
                 type="submit"
