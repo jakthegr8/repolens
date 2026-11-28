@@ -147,13 +147,15 @@ export function Chat({
 
   async function send(text: string) {
     if (!text || running) return;
-    setQuestion("");
     await ask(text, state, dispatch);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await send(question.trim());
+    const text = question.trim();
+    // Only a typed question empties the box: a clicked suggestion leaves the reader's draft alone.
+    if (text && !running) setQuestion("");
+    await send(text);
   }
 
   const answered = state.turns.flatMap((turn) => (turn.answer ? [turn.answer] : []));
