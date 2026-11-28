@@ -380,7 +380,9 @@ describe("IngestPanel", () => {
 
     /** jsdom has no Web Animations: this stands in, so the dissolve runs as it would in a browser. */
     function animations() {
-      const animate = vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() }) as unknown as Animation);
+      const animate = vi.fn<Element["animate"]>(
+        () => ({ cancel: vi.fn(), finished: Promise.resolve() }) as unknown as Animation,
+      );
       Object.assign(Element.prototype, { animate });
       return animate;
     }
@@ -412,6 +414,13 @@ describe("IngestPanel", () => {
       // It breaks into particles first, then goes, and a note names the index that still answers.
       expect(particles()).toBeGreaterThan(50);
       expect(animate).toHaveBeenCalled();
+      // Each particle holds its faded end and finishes before the layer goes, so none pops back over the report.
+      const dots = animate.mock.calls.flatMap(([, options], call) =>
+        (animate.mock.contexts[call] as Element).closest("[data-particles]") ? [options as KeyframeAnimationOptions] : [],
+      );
+      expect(dots.length).toBeGreaterThan(50);
+      expect(dots.every(({ fill }) => fill === "forwards" || fill === "both")).toBe(true);
+      expect(Math.max(...dots.map(({ duration, delay = 0 }) => Number(duration) + delay))).toBeLessThanOrEqual(800);
       await vi.waitFor(() => expect(served()).toBeNull(), { timeout: 3000 });
       expect(particles()).toBe(0);
       expect(screen.getByText(/Questions keep working on \/sources\/tiny-shop/)).toBeInTheDocument();
