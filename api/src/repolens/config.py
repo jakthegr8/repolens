@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     voyage_api_key: SecretStr | None = Field(default=None, validation_alias="VOYAGE_API_KEY")
     # The monthly limit set in Anthropic's console, copied here for the header to show beside this month's
     # spend. RepoLens does not enforce it; Anthropic does.
-    spend_limit_usd: float | None = Field(default=None, ge=0)
+    spend_limit_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     answer_model: str = "claude-sonnet-5-5"
     rewrite_model: str = "claude-haiku-5-5"
     # Host names the API answers to; any other is refused, which stops DNS rebinding. `api` is compose's.
