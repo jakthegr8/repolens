@@ -19,6 +19,8 @@ type IndexReport = {
   long_lines?: number;
   skips_by_reason: Record<string, number>;
   flags_by_kind: Record<string, number>;
+  // Absent for an index made before suggestions existed.
+  suggestions?: string[];
 };
 type Attempt = { source: string; status: string; phase: string | null; error: string | null };
 type Report = { index: IndexReport | null; last_attempt: Attempt | null };
@@ -218,14 +220,17 @@ function Served({ index }: { index: IndexReport }) {
 /**
  * Starts an ingest from a GitHub URL or a folder name, and shows the index being served and the latest attempt.
  * While an attempt runs, it polls the report every `pollMs`. It tells `onIndex` which index its report shows, as
- * the source and revision in one string, or null when none is ready: once at first, then at each change.
+ * the source and revision in one string, or null when none is ready: once at first, then at each change. It
+ * tells `onSuggestions` the served index's suggested questions in the same way.
  */
 export function IngestPanel({
   pollMs = 1000,
   onIndex,
+  onSuggestions,
 }: {
   pollMs?: number;
   onIndex?: (index: string | null) => void;
+  onSuggestions?: (questions: string[]) => void;
 }) {
   const [source, setSource] = useState("");
   const [report, setReport] = useState<Report | null>(null);
@@ -311,6 +316,12 @@ export function IngestPanel({
   useEffect(() => {
     if (shown !== undefined) onIndex?.(shown);
   }, [shown, onIndex]);
+
+  // Each poll brings a new report object, so the questions go out as JSON, to call back only when they change.
+  const questions = report ? JSON.stringify(index?.suggestions ?? []) : undefined;
+  useEffect(() => {
+    if (questions !== undefined) onSuggestions?.(JSON.parse(questions) as string[]);
+  }, [questions, onSuggestions]);
 
   return (
     <>

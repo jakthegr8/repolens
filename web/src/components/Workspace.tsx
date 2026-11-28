@@ -11,10 +11,11 @@ import { IngestPanel } from "./IngestPanel";
 export function Workspace({ answers }: { answers: Answers }) {
   // Undefined until the panel's first report.
   const [index, setIndex] = useState<string | null>();
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   return (
     <>
-      <IngestPanel onIndex={setIndex} />
-      <Chat answers={answers} index={index} />
+      <IngestPanel onIndex={setIndex} onSuggestions={setSuggestions} />
+      <Chat answers={answers} index={index} suggestions={suggestions} />
     </>
   );
 }
