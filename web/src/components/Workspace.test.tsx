@@ -57,6 +57,15 @@ describe("Workspace", () => {
     return { served, asked };
   }
 
+  it("offers the served index's suggestions in the chat", async () => {
+    const suggestions = ["What does this repository do, and where does it start?", "How does authentication work?"];
+    const report = ready(2, "/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592");
+    api({ ...report, index: { ...report.index, suggestions } });
+    render(<Workspace answers="enabled" />);
+
+    expect(await screen.findByRole("button", { name: "How does authentication work?" })).toBeInTheDocument();
+  });
+
   it("starts a new conversation when another repository is indexed", async () => {
     const { served, asked } = api(ready(2, "/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"));
     render(<Workspace answers="enabled" />);

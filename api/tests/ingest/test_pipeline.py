@@ -178,6 +178,16 @@ def test_report_lists_the_suggestions(database_url: str, sources: Path, fake_emb
     ]
 
 
+def test_report_of_an_older_index_has_no_suggestions() -> None:
+    # An index made before suggestions existed has none in its counts record.
+    counts = {"files": 1, "skipped": 0, "chunks": 1, "long_lines": 0, "skips_by_reason": {}}
+    counts |= {"flags_by_kind": {}, "flagged_files": []}
+    fields = {"id": 1, "source": "/sources/x", "provider": "local", "revision": "r", "status": "ready"}
+    fields |= {"embedder": "e", "chunker_version": "3", "finished_at": "2026-11-26T09:00:00Z"}
+
+    assert pipeline.IndexReport(**fields, **counts).suggestions == []
+
+
 def test_ingest_repolens_own_source(database_url: str, fake_embedder: Embedder) -> None:
     config = Settings(database_url=database_url, sources_root=REPO_ROOT)
 
