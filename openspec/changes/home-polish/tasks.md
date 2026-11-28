@@ -27,10 +27,10 @@ Three groups, one pull request each.
 
 ## 3. A replaced index's report dissolves (PR `feat/dissolve-replaced-index`)
 
-- [ ] 3.1 Write the failing tests first, in `web/src/components/IngestPanel.test.tsx`: a different source dissolves
+- [x] 3.1 Write the failing tests first, in `web/src/components/IngestPanel.test.tsx`: a different source dissolves
   the served report, the same source keeps it, a failed ingest brings it back, and reduced motion removes it at
   once. verify: they fail, and the Notes quote the failures.
-- [ ] 3.2 Add the dissolve (design decision 6). verify: `make check` passes, and a production build shows the
+- [x] 3.2 Add the dissolve (design decision 6). verify: `make check` passes, and a production build shows the
   particles in a browser.
 
 ## Workflow follow-up
@@ -74,3 +74,39 @@ Three groups, one pull request each.
   - **Notes, no change.** The month boundary does not depend on the session's time zone. A string `cost_usd`
     would fail the sum, but the ledger writes only numbers or null. The ledger has no index on `created_at`, which
     is fine at this scale. `router.refresh()` also runs after a failed run, which is harmless.
+- 2026-11-28, task 3.1, checked on the maintainer's machine at `4e5d86d`. "keeps the served report while its own
+  source is indexed" passed on arrival, since it pins what already happened. The others failed as they should:
+  - "dissolves the served report when another source is indexed": no particles ("expected 0 to be greater than
+    50");
+  - "brings the served report back when the new ingest fails" and "removes the served report at once for reduced
+    motion": the report never went ("expected <dt …(1)></dt> to be null").
+- 2026-11-28, task 3.2, found while building (design decision 6): the particles are elements animated with the Web
+  Animations API, not a canvas. Two cases the first build missed got their tests first, at `6534c2a`, and both
+  failed as they should:
+  - "brings the report back whole when the ingest fails mid-dissolve": the report's fade was never undone
+    ("expected "vi.fn()" to be called at least once");
+  - "shows no served report when the page opens during a replacement": the report showed, then dissolved on load
+    ("expected <dt …(1)></dt> to be null").
+- 2026-11-28, review of group 3 by the reviewer agent, at `135fcd7`: one blocker, fixed.
+  - **Blocker.** The particles had no `fill`, so one whose animation ended before its layer went snapped back to
+    full opacity over the report. The stand-in for `animate` hid it. A test came first, at `4f9f6fd`, and failed as
+    it should ("expected false to be true"): each particle must hold its faded end, and end within the layer's
+    0.8 s. They do now.
+  - **Should-fix.** Tasks 3.1 and 3.2 were unticked and had no Notes. These are the Notes.
+  - **Notes, no change.** Tailwind emits the four colour variables because other code uses them. The layer is fixed
+    in place, so a scroll during the 0.8 s leaves the particles behind. The report holds nothing that takes focus.
+    The content security policy does not govern `element.animate` or styles set from script.
+
+  A second pass, on the component at `80a874c`: no finding.
+- 2026-11-28, task 3.2, checked on the maintainer's machine at `80a874c`: `make check` passes, with 478 API tests and
+  181 web tests. A production build ran in Chromium against a stand-in API:
+  - 200 particles in the four theme colours: none visible at 0 ms, all by 280 ms, none from 700 ms;
+  - the layer and the report gone by 950 ms, under a note naming `/sources/tiny-shop`;
+  - a failed ingest brings the report back at full opacity, also when it fails about 0.4 s into the dissolve;
+  - a page opened during a replacement shows no report and no particles;
+  - a finished ingest shows the new index's report.
+
+  The first production build showed the particles too faint to see, since each faded from its first frame. They now
+  fade in, stay solid for the first part of their flight, then fade. The mid-dissolve failure and the page opened
+  during a replacement were checked on the build before that last change, which does not touch their code. Not
+  checked: Firefox and Safari, and reduced motion in a browser, which has its test.
