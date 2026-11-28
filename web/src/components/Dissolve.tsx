@@ -38,7 +38,14 @@ function scatter(box: DOMRect): HTMLElement {
         { transform: "translate(0, 0)", opacity: 1 },
         { transform: `${away} rotate(${Math.random() * 270}deg)`, opacity: 0 },
       ],
-      { duration: 450 + Math.random() * 350, delay: Math.random() * 200, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
+      // It holds its faded end, and its delay and duration end by DISSOLVE_MS, when the layer goes: no particle pops
+      // back over the report.
+      {
+        duration: 400 + Math.random() * 250,
+        delay: Math.random() * 150,
+        easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
+        fill: "forwards",
+      },
     );
   }
   document.body.append(layer);
