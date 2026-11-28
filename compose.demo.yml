@@ -16,6 +16,8 @@ services:
       REPOLENS_CLONE_MAX_BYTES: "104857600"
       REPOLENS_CLONE_TIMEOUT_S: "60"
       REPOLENS_MAX_FILES: "5000"
+      # The monthly limit set in Anthropic's console, for the header to show; set it in deploy/demo.conf.
+      REPOLENS_SPEND_LIMIT_USD: ${REPOLENS_SPEND_LIMIT_USD:-}
     mem_limit: 2g
     memswap_limit: 2g
     volumes:

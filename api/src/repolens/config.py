@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
     # Needed only when `embedder` is voyage-code-4, which runs on Voyage's API (design decision 19).
     voyage_api_key: SecretStr | None = Field(default=None, validation_alias="VOYAGE_API_KEY")
+    # The monthly limit set in Anthropic's console, copied here for the header to show beside this month's
+    # spend. RepoLens does not enforce it; Anthropic does.
+    spend_limit_usd: float | None = Field(default=None, ge=0)
     answer_model: str = "claude-sonnet-5-5"
     rewrite_model: str = "claude-haiku-5-5"
     # Host names the API answers to; any other is refused, which stops DNS rebinding. `api` is compose's.
@@ -41,7 +44,7 @@ class Settings(BaseSettings):
             [host.strip() for host in value.split(",") if host.strip()] if isinstance(value, str) else value
         )
 
-    @field_validator("anthropic_api_key", "voyage_api_key", mode="before")
+    @field_validator("anthropic_api_key", "voyage_api_key", "spend_limit_usd", mode="before")
     @classmethod
     def _blank_key_is_no_key(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
