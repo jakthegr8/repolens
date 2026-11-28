@@ -372,6 +372,90 @@ describe("IngestPanel", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  describe("a replaced index's report", () => {
+    const OTHER = "https://github.com/acme/other-shop";
+    const other = (phase: string) => ({ ...running(phase), id: 3, source: OTHER });
+    const served = () => screen.queryByText("Files", { selector: "dt" });
+    const particles = () => document.querySelectorAll("[data-particles] span").length;
+
+    /** jsdom has no Web Animations: this stands in, so the dissolve runs as it would in a browser. */
+    function animations() {
+      const animate = vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() }) as unknown as Animation);
+      Object.assign(Element.prototype, { animate });
+      return animate;
+    }
+
+    /** Serves INDEX, then reports `next` once Index is pressed for OTHER. */
+    async function replace(next: Reply) {
+      let report: Reply = [200, { index: INDEX, last_attempt: null }];
+      api({ "GET /api/repos/current": () => report, "POST /api/repos": [[202, { id: 3, status: "indexing" }]] });
+      render(<IngestPanel pollMs={POLL_MS} />);
+      await screen.findByText("Files", { selector: "dt" });
+      report = next;
+      submit(OTHER);
+      await screen.findByText(new RegExp(`Indexing ${OTHER}`, "i"), { selector: "p" });
+      return (later: Reply) => {
+        report = later;
+      };
+    }
+
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).animate;
+      document.querySelectorAll("[data-particles]").forEach((layer) => layer.remove());
+    });
+
+    it("dissolves the served report when another source is indexed", async () => {
+      const animate = animations();
+
+      await replace([200, { index: INDEX, last_attempt: other("fetch") }]);
+
+      // It breaks into particles first, then goes, and a note names the index that still answers.
+      expect(particles()).toBeGreaterThan(50);
+      expect(animate).toHaveBeenCalled();
+      await vi.waitFor(() => expect(served()).toBeNull(), { timeout: 3000 });
+      expect(particles()).toBe(0);
+      expect(screen.getByText(/Questions keep working on \/sources\/tiny-shop/)).toBeInTheDocument();
+    });
+
+    it("keeps the served report while its own source is indexed", async () => {
+      animations();
+      let report: Reply = [200, { index: INDEX, last_attempt: null }];
+      api({ "GET /api/repos/current": () => report, "POST /api/repos": [[202, { id: 3, status: "indexing" }]] });
+      render(<IngestPanel pollMs={POLL_MS} />);
+      await screen.findByText("Files", { selector: "dt" });
+
+      report = [200, { index: INDEX, last_attempt: running("chunk") }];
+      submit("tiny-shop");
+      expect(await screen.findByText("Indexing /sources/tiny-shop: chunk")).toBeInTheDocument();
+      await settle();
+
+      expect(served()).toBeInTheDocument();
+      expect(particles()).toBe(0);
+    });
+
+    it("brings the served report back when the new ingest fails", async () => {
+      animations();
+      const then = await replace([200, { index: INDEX, last_attempt: other("fetch") }]);
+      await vi.waitFor(() => expect(served()).toBeNull(), { timeout: 3000 });
+
+      then([200, { index: INDEX, last_attempt: { ...other("fetch"), status: "failed", error: "repository too large" } }]);
+
+      expect(await screen.findByText(/The last ingest of .* failed: repository too large/)).toBeInTheDocument();
+      expect(served()).toBeInTheDocument();
+    });
+
+    it("removes the served report at once for reduced motion", async () => {
+      const animate = animations();
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+
+      await replace([200, { index: INDEX, last_attempt: other("fetch") }]);
+
+      expect(served()).toBeNull();
+      expect(particles()).toBe(0);
+      expect(animate).not.toHaveBeenCalled();
+    });
+  });
+
   it("tells the page which index it shows", async () => {
     const onIndex = vi.fn();
     let report: Reply = NOTHING;
