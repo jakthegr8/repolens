@@ -399,6 +399,25 @@ describe("IngestPanel", () => {
     ]);
   });
 
+  it("passes the index's suggested questions on", async () => {
+    const onSuggestions = vi.fn();
+    const suggestions = ["What does this repository do, and where does it start?", "How does authentication work?"];
+    api({ "GET /api/repos/current": [[200, { index: { ...INDEX, suggestions }, last_attempt: null }]] });
+    render(<IngestPanel pollMs={POLL_MS} onSuggestions={onSuggestions} />);
+
+    await screen.findByRole("heading", { name: "/sources/tiny-shop" });
+    expect(onSuggestions).toHaveBeenLastCalledWith(suggestions);
+  });
+
+  it("passes no suggestions on for an index made before them", async () => {
+    const onSuggestions = vi.fn();
+    api({ "GET /api/repos/current": [[200, { index: INDEX, last_attempt: null }]] });
+    render(<IngestPanel pollMs={POLL_MS} onSuggestions={onSuggestions} />);
+
+    await screen.findByRole("heading", { name: "/sources/tiny-shop" });
+    expect(onSuggestions).toHaveBeenLastCalledWith([]);
+  });
+
   it("names an index without a revision by its source", async () => {
     const { revision, ...older } = INDEX;
     expect(revision).toBeTruthy();

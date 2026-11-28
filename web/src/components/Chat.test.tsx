@@ -35,6 +35,34 @@ describe("Chat", () => {
     vi.unstubAllGlobals();
   });
 
+  const SUGGESTIONS = ["What does this repository do, and where does it start?", "How does authentication work?"];
+
+  it("offers the index's suggestions until the first question", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(ANSWER_EVENTS)));
+    render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
+
+    for (const suggestion of SUGGESTIONS) expect(screen.getByRole("button", { name: suggestion })).toBeInTheDocument();
+
+    ask("How are passwords hashed?");
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    for (const suggestion of SUGGESTIONS) expect(screen.queryByRole("button", { name: suggestion })).toBeNull();
+  });
+
+  it("asks a suggestion when it is clicked", async () => {
+    const fetchMock = vi.fn(async () => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "How does authentication work?" }));
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).question).toBe("How does authentication work?");
+    expect(screen.getByText("How does authentication work?")).toBeInTheDocument();
+  });
+
   it("asks a question and shows the streamed answer", async () => {
     const fetchMock = vi.fn(async () => eventStream(ANSWER_EVENTS));
     vi.stubGlobal("fetch", fetchMock);
