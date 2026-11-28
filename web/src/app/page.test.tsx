@@ -14,8 +14,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function api(health: () => Promise<Response>) {
-  const fetchMock = vi.fn<typeof fetch>(health);
+/** Answers /spend with `spend`, and everything else with `health`, which by default answers /spend too. */
+function api(health: () => Promise<Response>, spend: () => Promise<Response> = health) {
+  const fetchMock = vi.fn<typeof fetch>(async (input) => (String(input).endsWith("/spend") ? spend() : health()));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("API_URL", "http://api.test:8000");
   return fetchMock;
@@ -36,7 +37,11 @@ describe("Home", () => {
 
     const html = await render();
 
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["http://api.test:8000/health"]);
+    // Answers are on, so the header asks for this month's spend too.
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "http://api.test:8000/health",
+      "http://api.test:8000/spend",
+    ]);
     expect(html).toContain(">RepoLens</h1>");
     expect(html).toContain("API ok");
     expect(html).toContain("GitHub URL or folder name");
@@ -71,6 +76,30 @@ describe("Home", () => {
     expect(group).toContain("Dark");
     // The server sees neither the reader's storage nor the system's setting, so it marks neither as in use.
     expect(group).not.toContain("aria-pressed");
+  });
+
+  it("shows this month's spend beside Claude answers on", async () => {
+    api(async () => report({}), async () => Response.json({ month_usd: 0.42, limit_usd: 20 }));
+    const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(await render())?.[1] ?? "";
+    expect(header).toMatch(/Claude answers on[\s\S]*\$0\.42 of \$20 this month/);
+
+    api(async () => report({}), async () => Response.json({ month_usd: 0.42, limit_usd: null }));
+    const unlimited = /<header[^>]*>([\s\S]*?)<\/header>/.exec(await render())?.[1] ?? "";
+    expect(unlimited).toContain("$0.42 this month");
+    expect(unlimited).not.toContain(" of $");
+  });
+
+  it("shows no spend when it cannot be read", async () => {
+    api(async () => report({}), async () => new Response("unavailable", { status: 503 }));
+    expect(await render()).not.toContain("this month");
+
+    api(async () => report({}), async () => Response.json({ month_usd: "a lot" }));
+    expect(await render()).not.toContain("this month");
+
+    // Without a key the page does not ask for the spend at all.
+    const fetchMock = api(async () => report({ answers: "no_key" }), async () => Response.json({ month_usd: 1 }));
+    expect(await render()).not.toContain("this month");
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["http://api.test:8000/health"]);
   });
 
   it("shows the search-only banner when the API has no key", async () => {
