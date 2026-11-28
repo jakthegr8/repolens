@@ -81,6 +81,14 @@ When the swap succeeds, the new index's report rises in, as before. When the new
 back. An ingest of the same source keeps the old report on screen, as now. Readers who ask for reduced motion see
 the report go at once, without particles. Where a browser has no canvas, as in jsdom, the particles are skipped.
 
+Found while building (2026-11-28): the particles are about 160 small elements animated with the Web Animations API,
+not a canvas. A test can stand in for `Element.animate` and count them, while a canvas in jsdom draws nothing a test
+can see. Where a browser has no Web Animations, the report goes at once, as it does for reduced motion. The first
+build missed two cases:
+- a failure that arrived during the dissolve brought the report back still faded out, so the fade is now undone;
+- a page opened while a different source was already being indexed played the dissolve on load, so it now shows no
+  served report and no particles.
+
 - Rejected: snapshotting the report into the particles' colours. It needs a DOM-to-image library.
 - Rejected: dissolving at the swap. The swap can come minutes after the click, when nobody is watching.
 
