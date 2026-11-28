@@ -429,6 +429,7 @@ Azure VM behind HTTPS and a password, as "Deploying the demo" in [RUNBOOK.md](RU
 | `.github/` | The CI workflow and the pull-request template. |
 | `.claude/` | A read-only reviewer agent, and a hook that keeps coding agents out of `.env` files. |
 | `scripts/` | Helper scripts used by `make` and CI. |
+| `LICENSE` | The MIT licence. |
 
 ## Development
 
