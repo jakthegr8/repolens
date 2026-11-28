@@ -451,3 +451,9 @@ of statements, 93% of branches, 98% of functions and 98% of lines. Those floors 
 `make api-test` measures line and branch coverage over the `repolens` package, prints the table, and fails below
 93% in total. That floor is a parameter, set in [pyproject.toml](api/pyproject.toml), and a test keeps this
 sentence equal to it.
+
+## Licence
+
+RepoLens is released under the MIT licence: see [LICENSE](LICENSE). The music in the demo video,
+`web/public/demo/repolens-demo.mp4`, is not covered by it. It is "Inspired" by Kevin MacLeod (incompetech.com),
+licensed under CC BY 4.0, and the video credits it.
