@@ -5,6 +5,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
 from repolens.config import Settings
 from repolens.main import create_app
@@ -51,3 +52,12 @@ def test_blank_limit_is_no_limit(database_url: str, monkeypatch: pytest.MonkeyPa
 
 def test_spend_needs_the_database(client_without_db: TestClient) -> None:
     assert client_without_db.get("/spend").status_code == 503
+
+
+@pytest.mark.parametrize("limit", ["inf", "nan", "-1", "twenty"])
+def test_a_limit_that_is_not_a_finite_amount_is_refused(limit: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Refused at start-up, as other settings are; infinity would make /spend fail to encode its answer.
+    monkeypatch.setenv("REPOLENS_SPEND_LIMIT_USD", limit)
+
+    with pytest.raises(ValidationError):
+        Settings()
