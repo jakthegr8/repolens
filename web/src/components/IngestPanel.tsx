@@ -2,6 +2,8 @@
 
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 
+import { Dissolve } from "./Dissolve";
+
 import { errorMessage } from "@/lib/api";
 import { useCountUp } from "@/lib/useCountUp";
 
@@ -309,6 +311,8 @@ export function IngestPanel({
   const running = attempt?.status === "indexing";
   const failed = attempt?.status === "failed";
   const index = report?.index;
+  // An ingest of another source will replace the served index, so its report dissolves while the new one builds.
+  const replacing = Boolean(running && index && attempt.source !== index.source);
   // Undefined until the first report. Two indexes of the same source at the same revision hold the same code. The
   // pair goes out as JSON, so no source and revision can join to the text of another pair.
   const shown = report ? (index ? JSON.stringify([index.source, index.revision ?? null]) : null) : undefined;
@@ -407,8 +411,7 @@ export function IngestPanel({
               </p>
               {index && (
                 <p className="text-sm text-sage-600 dark:text-sage-400">
-                  Questions keep working on the current index while a new one builds. It is replaced only when the
-                  new ingest succeeds.
+                  {`Questions keep working on ${index.source} while a new index builds. It is replaced only when the new ingest succeeds.`}
                 </p>
               )}
             </div>
@@ -418,7 +421,11 @@ export function IngestPanel({
               {`The last ingest of ${attempt.source} failed: ${attempt.error ?? "no reason recorded"}`}
             </p>
           )}
-          {index && <Served index={index} />}
+          {index && (
+            <Dissolve gone={replacing}>
+              <Served index={index} />
+            </Dissolve>
+          )}
         </section>
       )}
     </>
