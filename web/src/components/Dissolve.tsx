@@ -47,19 +47,21 @@ function scatter(box: DOMRect): HTMLElement {
 
 /**
  * Its children, until `gone`: then they break into particles and fade out, and go. They go at once for a reader
- * who asks for less motion. When `gone` turns false again, they come back.
+ * who asks for less motion, and children gone from the first render never show. When `gone` turns false again, they
+ * come back.
  */
 export function Dissolve({ gone, children }: { gone: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  // True once a dissolve has finished, so the children stay gone.
-  const [over, setOver] = useState(false);
+  // True once a dissolve has finished, so the children stay gone. Children gone from the start have nothing to
+  // dissolve.
+  const [over, setOver] = useState(gone);
   if (!gone && over) setOver(false);
 
   useEffect(() => {
     const card = box.current;
     if (!gone || !card || instant()) return;
     const layer = scatter(card.getBoundingClientRect());
-    card.animate(
+    const fade = card.animate(
       [
         { opacity: 1, filter: "blur(0)", transform: "scale(1)" },
         { opacity: 0, filter: "blur(8px)", transform: "scale(0.98)" },
@@ -73,6 +75,8 @@ export function Dissolve({ gone, children }: { gone: boolean; children: ReactNod
     return () => {
       window.clearTimeout(timer);
       layer.remove();
+      // Children that come back mid-dissolve must not stay faded out.
+      fade.cancel();
     };
   }, [gone]);
 
