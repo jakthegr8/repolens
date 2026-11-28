@@ -454,6 +454,35 @@ describe("IngestPanel", () => {
       expect(particles()).toBe(0);
       expect(animate).not.toHaveBeenCalled();
     });
+
+    it("brings the report back whole when the ingest fails mid-dissolve", async () => {
+      const animate = animations();
+      const then = await replace([200, { index: INDEX, last_attempt: other("fetch") }]);
+
+      // The failure arrives while the particles still fly.
+      then([200, { index: INDEX, last_attempt: { ...other("fetch"), status: "failed", error: "repository too large" } }]);
+
+      expect(await screen.findByText(/The last ingest of .* failed: repository too large/)).toBeInTheDocument();
+      expect(particles()).toBe(0);
+      // The report's own fade is undone, so it does not come back see-through.
+      const report = served();
+      const fades = animate.mock.contexts.flatMap((element, call) =>
+        (element as Element).contains(report) ? [animate.mock.results[call].value as Animation] : [],
+      );
+      expect(fades).toHaveLength(1);
+      expect(fades[0].cancel).toHaveBeenCalled();
+    });
+
+    it("shows no served report when the page opens during a replacement", async () => {
+      const animate = animations();
+      api({ "GET /api/repos/current": () => [200, { index: INDEX, last_attempt: other("fetch") }] });
+      render(<IngestPanel pollMs={POLL_MS} />);
+      await screen.findByText(new RegExp(`Indexing ${OTHER}`, "i"), { selector: "p" });
+
+      expect(served()).toBeNull();
+      expect(particles()).toBe(0);
+      expect(animate).not.toHaveBeenCalled();
+    });
   });
 
   it("tells the page which index it shows", async () => {
