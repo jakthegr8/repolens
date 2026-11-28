@@ -40,7 +40,7 @@ describe("Home", () => {
     expect(html).toContain(">RepoLens</h1>");
     expect(html).toContain("API ok");
     expect(html).toContain("GitHub URL or folder name");
-    expect(html).toContain('placeholder="How are passwords hashed?"');
+    expect(html).toContain('placeholder="Ask about this repository"');
     expect(html).not.toContain(BANNER);
     expect(html).not.toContain("Checking the API");
   });
@@ -92,7 +92,7 @@ describe("Home", () => {
     const unreachable = await render();
     expect(unreachable).toContain("API unavailable");
     expect(unreachable).toContain("GitHub URL or folder name");
-    expect(unreachable).toContain('placeholder="How are passwords hashed?"');
+    expect(unreachable).toContain('placeholder="Ask about this repository"');
     // Health said nothing about a key, so the page claims neither that one is missing nor that answers are on.
     expect(unreachable).not.toContain(BANNER);
     expect(unreachable).not.toContain("Claude answers on");

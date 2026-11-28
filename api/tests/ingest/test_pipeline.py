@@ -165,6 +165,19 @@ def test_line_too_long_file_skipped(
     assert rows(database_url, "SELECT detail FROM skipped_files WHERE path = 'app/auth.py'") == [("line 1",)]
 
 
+def test_report_lists_the_suggestions(database_url: str, sources: Path, fake_embedder: Embedder) -> None:
+    report = ingest(database_url, sources, fake_embedder)
+
+    # tiny-shop has app/auth.py, web/src/api.ts and app/db.py: the overview, then those three rules in order.
+    assert report.index is not None
+    assert report.index.suggestions == [
+        "What does this repository do, and where does it start?",
+        "How does authentication work?",
+        "Which API endpoints exist, and where are they defined?",
+        "How is data stored and read?",
+    ]
+
+
 def test_ingest_repolens_own_source(database_url: str, fake_embedder: Embedder) -> None:
     config = Settings(database_url=database_url, sources_root=REPO_ROOT)
 
