@@ -1,0 +1,42 @@
+# Tasks: home-polish
+
+Three groups, one pull request each.
+
+## 1. Suggested questions (PR `feat/suggested-questions`)
+
+- [ ] 1.1 Write the failing tests first:
+  - `api/tests/ingest/test_suggestions.py`: the rules, the order and the limit, and segment matching;
+  - `api/tests/ingest/test_pipeline.py`: the report returns the index's suggestions;
+  - `web/src/components/Chat.test.tsx`: "offers the index's suggestions until the first question" and "asks a
+    suggestion when it is clicked";
+  - `web/src/app/page.test.tsx`: the neutral placeholder.
+
+  verify: they fail, and the Notes quote the failures.
+- [ ] 1.2 Compute and store the suggestions, return them in the report, and offer them in the composer (design
+  decisions 1 to 3). verify: `make check` passes.
+
+## 2. This month's spend (PR `feat/spend-this-month`)
+
+- [ ] 2.1 Write the failing tests first: `api/tests/test_spend.py` (this month's sum, last month left out, the limit
+  and a blank one), and `web/src/app/page.test.tsx` and `web/src/components/Chat.test.tsx` (the header's spend, and
+  the refresh after an answer). verify: they fail, and the Notes quote the failures.
+- [ ] 2.2 Add `GET /spend`, the `REPOLENS_SPEND_LIMIT_USD` setting and its compose wiring, and the header's spend
+  (design decisions 4 and 5). verify: `make check` passes.
+
+## 3. A replaced index's report dissolves (PR `feat/dissolve-replaced-index`)
+
+- [ ] 3.1 Write the failing tests first, in `web/src/components/IngestPanel.test.tsx`: a different source dissolves
+  the served report, the same source keeps it, a failed ingest brings it back, and reduced motion removes it at
+  once. verify: they fail, and the Notes quote the failures.
+- [ ] 3.2 Add the dissolve (design decision 6). verify: `make check` passes, and a production build shows the
+  particles in a browser.
+
+## Workflow follow-up
+
+- Archive this change once all three groups are merged. verify: `openspec list` no longer shows `home-polish`, and
+  `make spec` passes.
+
+## Notes
+
+- 2026-11-28, drafted at the maintainer's request for suggested questions, the spend beside "Claude answers on",
+  and a dissolve when a different repository is indexed.
