@@ -43,6 +43,19 @@ class Health(BaseModel):
     version: str
 
 
+class Spend(BaseModel):
+    month_usd: float  # this calendar month's answers in UTC, estimated at list prices
+    limit_usd: float | None
+
+
+# The ledger's own cost estimates since the start of this calendar month in UTC. A run that called no model,
+# or whose cost is unknown, adds nothing.
+_MONTH_SPEND = (
+    "SELECT coalesce(sum((usage->>'cost_usd')::numeric), 0) FROM answers"
+    " WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+)
+
+
 class AskTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -193,6 +206,15 @@ def create_app(
             answers="enabled" if config.anthropic_api_key is not None else "no_key",
             version=VERSION,
         )
+
+    @app.get("/spend")
+    async def spend() -> Spend:
+        try:
+            async with pool.connection(timeout=config.db_check_timeout_s) as conn:
+                row = await (await conn.execute(_MONTH_SPEND)).fetchone()
+        except (PoolTimeout, psycopg.OperationalError) as unavailable:
+            raise HTTPException(503, "the database is unavailable") from unavailable
+        return Spend(month_usd=float(row[0]) if row else 0.0, limit_usd=config.spend_limit_usd)
 
     @app.post("/repos", status_code=202)
     async def start_ingest(request: IngestRequest) -> IngestStarted:

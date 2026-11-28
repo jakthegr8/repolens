@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useReducer, useState, type FormEvent } from "react";
 
 import type { Answers } from "@/lib/api";
@@ -134,6 +135,7 @@ export function Chat({
   index?: string | null;
   suggestions?: string[];
 }) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(chatReducer, { turns: [] });
   const [question, setQuestion] = useState("");
   const [served, setServed] = useState(index);
@@ -148,6 +150,8 @@ export function Chat({
   async function send(text: string) {
     if (!text || running) return;
     await ask(text, state, dispatch);
+    // The server renders the header again, so it shows this month's spend with this answer in it.
+    router.refresh();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {

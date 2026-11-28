@@ -33,6 +33,26 @@ export async function getApiHealth(baseUrl: string, fetchImpl: typeof fetch = fe
   return { status: "unavailable", answers };
 }
 
+/** This calendar month's answer costs, estimated at list prices, and the limit the operator set, if any. */
+export type Spend = { month_usd: number; limit_usd: number | null };
+
+function isSpend(body: unknown): body is Spend {
+  if (typeof body !== "object" || body === null) return false;
+  const { month_usd: month, limit_usd: limit } = body as Record<string, unknown>;
+  return typeof month === "number" && (limit === null || typeof limit === "number");
+}
+
+/** Reads the API's /spend, or null when it cannot: the header then shows no spend. */
+export async function getSpend(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<Spend | null> {
+  try {
+    const response = await fetchImpl(`${baseUrl}/spend`, { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    const body: unknown = await response.json();
+    return response.ok && isSpend(body) ? body : null;
+  } catch {
+    return null; // unreachable, timed out or not JSON
+  }
+}
+
 /** The message of an error response: FastAPI's `detail`, the messages of a validation error, or the status. */
 export async function errorMessage(response: Response): Promise<string> {
   let body: unknown;
