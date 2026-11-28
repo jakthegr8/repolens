@@ -5,6 +5,8 @@ import re
 
 OVERVIEW = "What does this repository do, and where does it start?"
 LIMIT = 4
+# Documentation says nothing of where the code keeps a thing: `docs/api-reference.md` is not an API.
+_DOCS = (".md", ".mdx", ".rst", ".txt", ".adoc")
 
 # Each rule is a question and a pattern over a lower-cased path. A pattern matches a whole path segment, or
 # the part of a name before `.`, `_` or `-`, so `author.py` is not about authentication. Order is offer order.
@@ -47,6 +49,6 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 def suggestions(paths: list[str]) -> list[str]:
     """The overview question, then each rule's question that some path matches, in the rules' order, up to
     `LIMIT` questions in all."""
-    lowered = [path.lower() for path in paths]
+    lowered = [path.lower() for path in paths if not path.lower().endswith(_DOCS)]
     found = [question for question, pattern in RULES if any(pattern.search(path) for path in lowered)]
     return [OVERVIEW, *found][:LIMIT]
