@@ -17,8 +17,16 @@ as buttons, and a click SHALL ask that question. The question box's placeholder 
 #### Scenario: A click asks the question
 
 - **WHEN** the reader clicks a suggestion
-- **THEN** the chat asks exactly that question
-- **AND** `web/src/components/Chat.test.tsx` ("asks a suggestion when it is clicked") proves it
+- **THEN** the chat asks exactly that question, and a draft typed in the box stays there
+- **AND** `web/src/components/Chat.test.tsx` ("asks a suggestion when it is clicked" and "keeps a typed draft when
+  a suggestion is asked") proves it
+
+#### Scenario: No suggestions to offer (negative)
+
+- **GIVEN** an index with no suggestions, such as one made before them
+- **WHEN** the chat renders
+- **THEN** it shows no suggested questions
+- **AND** `web/src/components/Chat.test.tsx` ("offers no suggestions when there are none") proves it
 
 #### Scenario: A placeholder for any index
 
