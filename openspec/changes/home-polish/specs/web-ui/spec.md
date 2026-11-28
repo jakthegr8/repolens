@@ -64,7 +64,8 @@ nothing for it.
 
 When an ingest of a different source starts while an index is served, the served index's report SHALL dissolve
 into particles and go, and a note SHALL name the index that still answers. A failed ingest SHALL bring the report
-back, an ingest of the same source SHALL keep it, and a reader who asks for reduced motion SHALL see it go without
+back whole, even during the dissolve; an ingest of the same source SHALL keep it; and a reader who asks for reduced
+motion SHALL see it go without particles. A page opened while such an ingest runs SHALL show no served report and no
 particles.
 
 #### Scenario: A different source
@@ -85,9 +86,9 @@ particles.
 #### Scenario: The new ingest fails
 
 - **WHEN** the ingest of the different source fails
-- **THEN** the served report comes back
-- **AND** `web/src/components/IngestPanel.test.tsx` ("brings the served report back when the new ingest fails")
-  proves it
+- **THEN** the served report comes back, not faded, even when the failure arrives during the dissolve
+- **AND** `web/src/components/IngestPanel.test.tsx` ("brings the served report back when the new ingest fails" and
+  "brings the report back whole when the ingest fails mid-dissolve") proves it
 
 #### Scenario: Reduced motion
 
@@ -96,3 +97,11 @@ particles.
 - **THEN** the served report goes at once, with no particles
 - **AND** `web/src/components/IngestPanel.test.tsx` ("removes the served report at once for reduced motion")
   proves it
+
+#### Scenario: A page opened during the ingest (negative)
+
+- **GIVEN** an ingest of a different source already running
+- **WHEN** the page opens
+- **THEN** the served report does not show, and no particles fly
+- **AND** `web/src/components/IngestPanel.test.tsx` ("shows no served report when the page opens during a
+  replacement") proves it
