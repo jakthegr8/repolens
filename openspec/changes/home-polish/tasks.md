@@ -48,3 +48,13 @@ Three groups, one pull request each.
   - the two chat tests and the two panel tests: no suggestion buttons, and no `onSuggestions` call.
 - 2026-11-28, task 1.2, checked on the same machine: the ingest tests pass, 15 of 15, and the chat, page, panel,
   workspace and contrast tests pass, 55 of 55. The suggestion buttons use contrast pairs already listed.
+- 2026-11-28, review of group 1 by the reviewer agent: no blocker. Fixed:
+  - **Should-fix.** The composer's requirement had no negative scenario; it now has "No suggestions to offer",
+    with its test.
+  - **Should-fix.** `docs/api-reference.md` matched the API rule. Documentation now takes no part in the rules.
+  - **Should-fix.** No test covered the workspace passing the suggestions to the chat; one does now.
+  - **Note.** A clicked suggestion wiped a typed draft; it keeps it now.
+  - **Note.** No API test covered an older index; one does now.
+
+  The two new tests that should fail did, at `084aecf`: the docs case, and the draft. The other three passed on
+  arrival, since they pin what already worked.

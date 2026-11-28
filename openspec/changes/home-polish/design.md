@@ -23,6 +23,10 @@ over lower-cased paths: authentication, API endpoints, data, tests, deployment a
 overview, then the questions whose pattern matches any of its paths, in that order, up to four. The patterns match
 whole path segments, so `author.py` is not about authentication.
 
+Found while building (2026-11-28), in the group 1 review: `docs/api-reference.md` matched the API rule. Paths of
+documentation (`.md`, `.mdx`, `.rst`, `.txt`, `.adoc`) now take no part. A client folder such as `web/src/api.ts`
+still matches the API rule, which is kept: a client is about the API too.
+
 - Rejected: questions written by Claude after each ingest. They would cost money on every index and need a key, and
   the replayed tests would need recordings for them.
 - Rejected: one fixed list. It would suggest tests for a repository with none.
