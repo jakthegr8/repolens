@@ -67,3 +67,10 @@ Three groups, one pull request each.
 - 2026-11-28, task 2.2, checked on the same machine: the spend and health tests pass, 7 of 7, mypy passes over 91
   files, and the web tests pass, 175 of 175. The pill uses contrast pairs already listed. The demo's limit reaches
   the API from `deploy/demo.conf` through `compose.demo.yml`; locally it comes from `.env.local`.
+- 2026-11-28, review of group 2 by the reviewer agent: no blocker.
+  - **Should-fix, fixed.** `REPOLENS_SPEND_LIMIT_USD=inf` passed validation, and `/spend` then failed to encode
+    it. The setting now refuses infinity. A test covers `inf`, `nan`, `-1` and `twenty`, which all stop start-up,
+    as other bad settings do. Only `inf` failed before the fix, at the test commit.
+  - **Notes, no change.** The month boundary does not depend on the session's time zone. A string `cost_usd`
+    would fail the sum, but the ledger writes only numbers or null. The ledger has no index on `created_at`, which
+    is fine at this scale. `router.refresh()` also runs after a failed run, which is harmless.
