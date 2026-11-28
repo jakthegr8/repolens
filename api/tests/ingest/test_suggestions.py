@@ -46,5 +46,10 @@ def test_a_word_inside_a_name_does_not_match() -> None:
     assert suggestions(names) == [OVERVIEW]
 
 
+def test_documentation_is_not_code() -> None:
+    # API docs or a guide about tests say nothing of where the code keeps them.
+    assert suggestions(["docs/api-reference.md", "docs/tests.rst", "guides/auth.txt"]) == [OVERVIEW]
+
+
 def test_no_paths_still_give_the_overview() -> None:
     assert suggestions([]) == [OVERVIEW]

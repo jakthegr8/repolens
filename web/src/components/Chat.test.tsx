@@ -49,6 +49,23 @@ describe("Chat", () => {
     for (const suggestion of SUGGESTIONS) expect(screen.queryByRole("button", { name: suggestion })).toBeNull();
   });
 
+  it("offers no suggestions when there are none", () => {
+    render(<Chat answers="enabled" suggestions={[]} />);
+
+    expect(screen.queryByRole("group", { name: "Suggested questions" })).toBeNull();
+  });
+
+  it("keeps a typed draft when a suggestion is asked", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(ANSWER_EVENTS)));
+    render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
+
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "A draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "How does authentication work?" }));
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Question")).toHaveValue("A draft");
+  });
+
   it("asks a suggestion when it is clicked", async () => {
     const fetchMock = vi.fn(async () => eventStream(ANSWER_EVENTS));
     vi.stubGlobal("fetch", fetchMock);
