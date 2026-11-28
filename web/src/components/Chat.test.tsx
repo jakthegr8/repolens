@@ -5,6 +5,9 @@ import { ANSWER_EVENTS, ANSWER_TEXT, ERROR_EVENTS, eventStream, sse } from "@/li
 
 import { Chat } from "./Chat";
 
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 function ask(question: string) {
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
   fireEvent.click(screen.getByRole("button", { name: "Ask" }));
@@ -47,6 +50,18 @@ describe("Chat", () => {
 
     expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
     for (const suggestion of SUGGESTIONS) expect(screen.queryByRole("button", { name: suggestion })).toBeNull();
+  });
+
+  it("refreshes the page after an answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(ANSWER_EVENTS)));
+    router.refresh.mockClear();
+    render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    // The server renders the header again, with this month's spend after the answer.
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
   });
 
   it("offers no suggestions when there are none", () => {
