@@ -4,15 +4,17 @@ Three groups, one pull request each.
 
 ## 1. Suggested questions (PR `feat/suggested-questions`)
 
-- [ ] 1.1 Write the failing tests first:
+- [x] 1.1 Write the failing tests first:
   - `api/tests/ingest/test_suggestions.py`: the rules, the order and the limit, and segment matching;
   - `api/tests/ingest/test_pipeline.py`: the report returns the index's suggestions;
   - `web/src/components/Chat.test.tsx`: "offers the index's suggestions until the first question" and "asks a
     suggestion when it is clicked";
-  - `web/src/app/page.test.tsx`: the neutral placeholder.
+  - `web/src/app/page.test.tsx`: the neutral placeholder;
+  - `web/src/components/IngestPanel.test.tsx`: the panel passes the index's suggestions on, and none for an index
+    made before them.
 
   verify: they fail, and the Notes quote the failures.
-- [ ] 1.2 Compute and store the suggestions, return them in the report, and offer them in the composer (design
+- [x] 1.2 Compute and store the suggestions, return them in the report, and offer them in the composer (design
   decisions 1 to 3). verify: `make check` passes.
 
 ## 2. This month's spend (PR `feat/spend-this-month`)
@@ -40,3 +42,9 @@ Three groups, one pull request each.
 
 - 2026-11-28, drafted at the maintainer's request for suggested questions, the spend beside "Claude answers on",
   and a dissolve when a different repository is indexed.
+- 2026-11-28, task 1.1, checked on the maintainer's machine at `2f17d0d`. Every new test failed as it should:
+  - `test_suggestions.py`: "No module named 'repolens.ingest.suggestions'";
+  - the two page tests: the placeholder was still "How are passwords hashed?";
+  - the two chat tests and the two panel tests: no suggestion buttons, and no `onSuggestions` call.
+- 2026-11-28, task 1.2, checked on the same machine: the ingest tests pass, 15 of 15, and the chat, page, panel,
+  workspace and contrast tests pass, 55 of 55. The suggestion buttons use contrast pairs already listed.
