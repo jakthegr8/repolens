@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const DISSOLVE_MS = 800;
-const PARTICLES = 160;
+const PARTICLES = 200;
 // The theme's own colours, so the dust looks like the card it comes from.
 const COLOURS = ["var(--color-sage-400)", "var(--color-lens-500)", "var(--color-sun-400)", "var(--color-sage-600)"];
 
@@ -21,7 +21,7 @@ function scatter(box: DOMRect): HTMLElement {
   Object.assign(layer.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "40" });
   for (let i = 0; i < PARTICLES; i += 1) {
     const dot = document.createElement("span");
-    const size = 2 + Math.random() * 4;
+    const size = 3 + Math.random() * 4;
     Object.assign(dot.style, {
       position: "absolute",
       left: `${box.left + Math.random() * box.width}px`,
@@ -32,20 +32,18 @@ function scatter(box: DOMRect): HTMLElement {
       background: COLOURS[i % COLOURS.length],
     });
     layer.append(dot);
-    const away = `translate(${(Math.random() - 0.3) * 160}px, ${-(40 + Math.random() * 160)}px)`;
+    const away = `translate(${(Math.random() - 0.3) * 200}px, ${-(60 + Math.random() * 200)}px)`;
     dot.animate(
       [
-        { transform: "translate(0, 0)", opacity: 1 },
+        // It drifts up and away the whole time: it appears, stays solid until 40% of its flight, then fades.
+        { transform: "translate(0, 0)", opacity: 0, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
+        { opacity: 1, offset: 0.12 },
+        { opacity: 1, offset: 0.4, easing: "ease-in" },
         { transform: `${away} rotate(${Math.random() * 270}deg)`, opacity: 0 },
       ],
-      // It holds its faded end, and its delay and duration end by DISSOLVE_MS, when the layer goes: no particle pops
-      // back over the report.
-      {
-        duration: 400 + Math.random() * 250,
-        delay: Math.random() * 150,
-        easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
-        fill: "forwards",
-      },
+      // It is unseen before its delay and holds its faded end, and it ends by DISSOLVE_MS, when the layer goes: no
+      // particle pops in early or back over the report.
+      { duration: 400 + Math.random() * 250, delay: Math.random() * 150, fill: "both" },
     );
   }
   document.body.append(layer);
