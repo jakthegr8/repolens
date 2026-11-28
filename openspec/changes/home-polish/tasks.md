@@ -19,10 +19,10 @@ Three groups, one pull request each.
 
 ## 2. This month's spend (PR `feat/spend-this-month`)
 
-- [ ] 2.1 Write the failing tests first: `api/tests/test_spend.py` (this month's sum, last month left out, the limit
+- [x] 2.1 Write the failing tests first: `api/tests/test_spend.py` (this month's sum, last month left out, the limit
   and a blank one), and `web/src/app/page.test.tsx` and `web/src/components/Chat.test.tsx` (the header's spend, and
   the refresh after an answer). verify: they fail, and the Notes quote the failures.
-- [ ] 2.2 Add `GET /spend`, the `REPOLENS_SPEND_LIMIT_USD` setting and its compose wiring, and the header's spend
+- [x] 2.2 Add `GET /spend`, the `REPOLENS_SPEND_LIMIT_USD` setting and its compose wiring, and the header's spend
   (design decisions 4 and 5). verify: `make check` passes.
 
 ## 3. A replaced index's report dissolves (PR `feat/dissolve-replaced-index`)
@@ -58,3 +58,12 @@ Three groups, one pull request each.
 
   The two new tests that should fail did, at `084aecf`: the docs case, and the draft. The other three passed on
   arrival, since they pin what already worked.
+- 2026-11-28, task 2.1, checked on the maintainer's machine at `4ed3657`. "shows no spend when it cannot be read"
+  passed on arrival, since it pins an absence. The others failed as they should:
+  - the three `test_spend.py` tests: `/spend` answered 404;
+  - the page's first test: the page asked `/health` only;
+  - "shows this month's spend beside Claude answers on": no spend in the header;
+  - "refreshes the page after an answer": the router was never called.
+- 2026-11-28, task 2.2, checked on the same machine: the spend and health tests pass, 7 of 7, mypy passes over 91
+  files, and the web tests pass, 175 of 175. The pill uses contrast pairs already listed. The demo's limit reaches
+  the API from `deploy/demo.conf` through `compose.demo.yml`; locally it comes from `.env.local`.
