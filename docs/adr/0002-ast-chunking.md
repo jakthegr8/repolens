@@ -64,3 +64,11 @@ RepoLens has its own chunker over tree-sitter, following the split-then-merge ap
 
 - More languages are needed. Each one costs a tree-sitter grammar plus its definition node types.
 - Evals show that a different size budget, or summaries, beats this one on the demo repository.
+
+## Since
+
+- 2026-11-29, `chunk-languages`: more languages were needed, as above. Go, Java, Rust, C#, Ruby and PHP
+  follow their syntax trees too, each with its official grammar (`tree-sitter-go`, `tree-sitter-java`,
+  `tree-sitter-rust`, `tree-sitter-c-sharp`, `tree-sitter-ruby` and `tree-sitter-php`, pinned by hash in
+  `uv.lock`) and its node types in the chunker's tables. The chunker version became 3. Other text still
+  falls back to line windows.

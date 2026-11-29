@@ -150,8 +150,9 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
 - **Skips.** Files are skipped, each with its reason, when they are binary, a lockfile, vendored, oversized, not
   UTF-8, empty, a symlink or an environment file, or when gitleaks flags them. Gitleaks runs with RepoLens's own
   rules, so a repository cannot switch it off.
-- **Chunks follow the code.** Python, TypeScript and JavaScript are cut along their syntax trees: functions,
-  classes and methods, with comments and decorators kept with their definition. Markdown is cut at its
+- **Chunks follow the code.** Python, TypeScript, JavaScript, Go, Java, Rust, C#, Ruby and PHP are cut along
+  their syntax trees: functions, methods, classes and other types, with comments, decorators and attributes
+  kept with their definition. Markdown is cut at its
   headings, and other text into line windows. Every chunk carries a header with its path, symbol, parent and
   imports, and a file's chunks cover it exactly, which property tests check.
 - **Chunks fit the model.** No chunk exceeds the embedding model's input, counted by its own tokenizer, and
