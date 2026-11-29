@@ -152,6 +152,32 @@ describe("Home", () => {
     expect(unreachable).not.toContain("Claude answers on");
   });
 
+  it("names its author, with contact, source and licence links", async () => {
+    api(async () => report({}));
+
+    const html = await render();
+    // The page's own footer comes after <main>; the chat's session-cost footer sits inside it.
+    const footer = /<\/main>\s*<footer[^>]*>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? "";
+    const links = [...footer.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes, text]) => ({
+      href: /href="([^"]*)"/.exec(attributes)?.[1],
+      text: text.replace(/<[^>]*>/g, ""),
+      newTab: /target="_blank"/.test(attributes) && /rel="noopener noreferrer"/.test(attributes),
+    }));
+
+    expect(links).toEqual([
+      { href: "https://akj.is-a.dev", text: "Arun Kumar Jayakodi", newTab: true },
+      { href: "https://akj.is-a.dev/#contact", text: "Contact", newTab: true },
+      { href: "https://github.com/jakthegr8", text: "GitHub", newTab: true },
+      { href: "https://github.com/jakthegr8/repolens", text: "Source", newTab: true },
+      { href: "https://github.com/jakthegr8/repolens/blob/main/LICENSE", text: "MIT licence", newTab: true },
+    ]);
+    expect(footer).toContain("Built by");
+    expect(footer).toContain("© 2026 Arun Kumar Jayakodi");
+    // The contact is the author's own site: the page holds no mail address to scrape.
+    expect(html).not.toContain("mailto:");
+    expect(html).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
+  });
+
   it("offers the demo behind a button", async () => {
     api(async () => report({}));
 
