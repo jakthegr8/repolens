@@ -71,12 +71,14 @@ def test_a_hit_only_full_text_found_carries_its_similarity(
     api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     expected = dense_scores(api, QUERY)
-    # One chunk deep, the dense list misses whatever full-text search adds.
+    # Both lists one chunk deep. For this query their tops differ: two chunks of app/auth.py, one per list.
     monkeypatch.setattr(search_module, "CANDIDATES", 1)
 
     hits = search(api, q=QUERY, k=5)
 
-    assert [hit for hit in hits if hit["dense_rank"] is None], "full-text search found a chunk dense did not"
+    assert len(hits) == 2, "the premise: the two lists' tops are different chunks"
+    text_only = [(hit["dense_rank"], hit["fts_rank"]) for hit in hits if hit["dense_rank"] is None]
+    assert text_only == [(None, 1)]
     for hit in hits:
         assert hit["similarity"] == pytest.approx(expected[hit["chunk_id"]])
 

@@ -25,8 +25,8 @@ before the hit reaches the answer loop, the ledger or the drawer.
 by chunk id. After fusion, a hit whose chunk the dense list did not include gets its similarity from one query
 over those chunk ids only. In full-text mode nothing is embedded, and each hit's similarity is null.
 
-- Rejected: fetching the chunks' vectors and computing cosine in Python. It moves 384 numbers per chunk to do
-  what Postgres does with the operator the dense query already uses.
+- Rejected: fetching the chunks' vectors and computing cosine in Python. It moves each chunk's whole vector to
+  do what Postgres does with the operator the dense query already uses.
 - Rejected: embedding the query in full-text mode too. That mode exists to search without the model.
 - Rejected: leaving the dense rank as the only signal. A rank cannot tell a close match from the best of a poor
   set.

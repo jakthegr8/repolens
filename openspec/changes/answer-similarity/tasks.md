@@ -40,6 +40,11 @@ One group, one pull request.
   web-types web-test` with the coverage floors met. `test_similarity.py` indexes with a scanner that finds
   nothing, so it runs here. The other database tests ingest with gitleaks, and `test_search.py` and the ledger's
   `test_one_row_per_answer` need it, so CI is their first run with this change.
+- 2026-11-29, review by the reviewer agent: no blockers, one should-fix and notes. Fixed: the full-text-only test
+  rested on its query giving two different top chunks, which nothing in the test showed. It now asserts that
+  premise, two hits, one from each list, and its comment names them. The design no longer gives a vector's
+  length, which is the test model's. The rest needed no change. `npx next build` in `web/`, which `make check`
+  does not run, passed.
 - 2026-11-29, seen once in a browser, against a stand-in for the API that is not committed. A ledger row with six
   similarities between 0.42 and 0.81 showed each in the table and on the scale, with the three that sat within
   0.07 of each other stacked on three rows, in the dark theme and the light one.
