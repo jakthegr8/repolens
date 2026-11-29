@@ -46,3 +46,13 @@ One group, one pull request.
   opened its 32 lines, with similarities from 0.42 to 0.66, blank lines unshaded and `order` marked, in the
   light theme and the dark one. After a second ingest, pressing another chunk of that answer said its lines
   were no longer in the index, as the API answered 410.
+- 2026-11-29, review by the reviewer agent: no blockers, three should-fix and notes. Fixed: a test that presses
+  one chunk, then another, and lets the first one's lines arrive last, which also closes a chunk when it is
+  pressed again; and a status line that announces the lines once, with the pressed row pointing at its panel.
+  Not changed: a ledger entry always has a path and lines, which `test_one_row_per_answer` asserts; a file's
+  chunks never share lines, which the chunk invariant tests; a chunk fits the model's input, so its lines are a
+  bounded batch, which the embedder splits by tokens; and the lines are embedded while a database connection is
+  held, as `/search` and `/ask` embed their queries.
+- 2026-11-29, `make check` first failed on the runbook check, since the new 410 and 404 needed rows; RUNBOOK.md
+  has them. Then it passed: 486 API tests passed and 2 skipped, at 94.97% coverage against a floor of 93%, and
+  the web's 194 tests, at 99.15% statements, 97.14% branches, 99.57% functions and 99.85% lines.

@@ -192,6 +192,7 @@ function Lines({ lines }: { lines: ChunkLines }) {
  */
 function Closeness({ hits, answerId }: { hits: Hit[]; answerId: number }) {
   const [opened, setOpened] = useState<Opened | null>(null);
+  const panel = useId();
   const rows = hits
     .map((hit, position) => ({ hit, position, similarity: hit.similarity }))
     .filter((row): row is typeof row & { similarity: number } => typeof row.similarity === "number")
@@ -211,6 +212,13 @@ function Closeness({ hits, answerId }: { hits: Hit[]; answerId: number }) {
   }
 
   const shown = opened === null ? undefined : hits[opened.position];
+  // Said once, not the whole panel: errors are alerts, and the lines themselves stay out of the live region.
+  const status =
+    shown === undefined || opened?.error
+      ? ""
+      : opened?.lines
+        ? `Showing ${opened.lines.lines.length} lines of ${chunk(shown)}`
+        : `Loading the lines of ${chunk(shown)}…`;
   return (
     <>
       <div data-similarity-scale className="flex flex-col gap-1">
@@ -221,6 +229,7 @@ function Closeness({ hits, answerId }: { hits: Hit[]; answerId: number }) {
                 type="button"
                 data-chunk={hit.rank}
                 aria-pressed={opened?.position === position}
+                aria-controls={opened?.position === position ? panel : undefined}
                 aria-label={`${chunk(hit)}, similarity ${similarity.toFixed(3)}`}
                 onClick={() => open(position)}
                 className="grid w-full grid-cols-[minmax(0,15rem)_1fr] items-center gap-3 rounded-xl px-2 py-1 text-left transition hover:bg-sage-50 aria-pressed:ring-2 aria-pressed:ring-lens-700 dark:hover:bg-sage-850 dark:aria-pressed:ring-lens-400"
@@ -261,8 +270,11 @@ function Closeness({ hits, answerId }: { hits: Hit[]; answerId: number }) {
       <p className="text-sm text-sage-600 dark:text-sage-400">
         {`Each row is a chunk, its rank on the dot, placed by its cosine similarity to the question. The strip spans only this answer's chunks, ${low.toFixed(2)} to ${high.toFixed(2)}, so small differences look large. Press a chunk to read its lines.`}
       </p>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
       {opened !== null && shown && (
-        <section aria-label={`Lines of ${chunk(shown)}`} className="flex flex-col gap-2">
+        <section id={panel} aria-label={`Lines of ${chunk(shown)}`} className="flex flex-col gap-2">
           {opened.error ? (
             <p role="alert" className="font-semibold text-rose-700 dark:text-rose-300">
               {opened.error}

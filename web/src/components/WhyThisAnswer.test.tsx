@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ANSWER_EVENTS, CHUNK_LINES, eventStream, LEDGER_ROW, sse } from "@/lib/events.fixture";
@@ -9,7 +9,7 @@ import { WhyThisAnswer } from "./WhyThisAnswer";
 const WHY = { name: "Why this answer" };
 
 /** Stubs fetch with one reply per `METHOD url`, made fresh for each call. */
-function stubFetch(replies: Record<string, () => Response>) {
+function stubFetch(replies: Record<string, () => Response | Promise<Response>>) {
   const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${String(input)}`;
     const reply = replies[key];
@@ -143,7 +143,7 @@ describe("WhyThisAnswer", () => {
   });
 
   /** Opens the drawer on a row with these chunks, and returns the drawer, its similarity strip and the fetch stub. */
-  async function drawerWith(retrieved: object[], replies: Record<string, () => Response> = {}) {
+  async function drawerWith(retrieved: object[], replies: Record<string, () => Response | Promise<Response>> = {}) {
     const fetchMock = stubFetch({ "GET /api/answers/12": () => Response.json({ ...LEDGER_ROW, retrieved }), ...replies });
     render(<WhyThisAnswer answerId={12} />);
     const drawer = openDrawer();
@@ -242,6 +242,36 @@ describe("WhyThisAnswer", () => {
     const marked = new Set(Array.from(panel.querySelectorAll("mark"), (mark) => mark.textContent));
     expect(marked).toEqual(new Set(["discount", "order", "code", "DISCOUNTS"]));
     expect(panel).toHaveTextContent("return order.total_cents * (1 - DISCOUNTS[code])");
+  });
+
+  it("keeps the lines of the chunk pressed last, and closes them when pressed again", async () => {
+    let finishFirst: (response: Response) => void = () => {};
+    const { drawer, strip } = await drawerWith(LEDGER_ROW.retrieved, {
+      "GET /api/answers/12/chunks/0": () => new Promise<Response>((resolve) => (finishFirst = resolve)),
+      "GET /api/answers/12/chunks/1": () => Response.json(CHUNK_LINES),
+    });
+    const [orders, main] = within(strip!).getAllByRole("button");
+
+    fireEvent.click(orders);
+    expect(within(drawer).getByRole("status")).toHaveTextContent("Loading the lines of app/orders.py:12-13…");
+    fireEvent.click(main);
+    const panel = await within(drawer).findByRole("region", { name: "Lines of app/main.py:40-43" });
+    await waitFor(() => expect(panel.querySelectorAll("[data-line]")).toHaveLength(4));
+    // The first chunk's lines arrive after the second's, and are dropped.
+    await act(async () => {
+      finishFirst(Response.json({ ...CHUNK_LINES, path: "app/orders.py", lines: [] }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(panel.querySelectorAll("[data-line]")).toHaveLength(4);
+    expect(main).toHaveAttribute("aria-pressed", "true");
+    expect(main).toHaveAttribute("aria-controls", panel.id);
+    expect(orders).not.toHaveAttribute("aria-controls");
+    expect(within(drawer).getByRole("status")).toHaveTextContent("Showing 4 lines of app/main.py:40-43");
+
+    fireEvent.click(main);
+    expect(within(drawer).queryByRole("region", { name: "Lines of app/main.py:40-43" })).toBeNull();
+    expect(main).toHaveAttribute("aria-pressed", "false");
+    expect(within(drawer).getByRole("status")).toHaveTextContent("");
   });
 
   it("says when a chunk's lines are gone", async () => {
