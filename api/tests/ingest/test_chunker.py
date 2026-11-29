@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from repolens.ingest.chunker import BUDGET, Chunk, LineTooLong, TokenCounter, chunk_file
+from repolens.ingest.chunker import (
+    BUDGET,
+    CHUNKER_VERSION,
+    Chunk,
+    Chunking,
+    LineTooLong,
+    TokenCounter,
+    chunk_file,
+)
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
 # Built with chr() so this file stays ASCII.
@@ -112,9 +120,6 @@ def test_code_in_line_windows_when_syntax_is_off(
 
 
 def test_only_the_default_chunking_keeps_the_plain_version() -> None:
-    # Imported here, so the module's other tests still load without it.
-    from repolens.ingest.chunker import CHUNKER_VERSION, Chunking
-
     assert Chunking().version == CHUNKER_VERSION
     assert Chunking(budget=BUDGET, syntax=True).version == CHUNKER_VERSION
     assert Chunking(budget=BUDGET - 1).version == f"{CHUNKER_VERSION}+syntax-{BUDGET - 1}"
