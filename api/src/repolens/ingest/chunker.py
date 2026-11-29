@@ -1,6 +1,6 @@
 """Split a file into chunks that follow its syntax, cover it exactly and fit the embedding model.
 
-Python, TypeScript, TSX and JavaScript follow their syntax trees, cAST-style
+Python, TypeScript, TSX, JavaScript, Go, Java, Rust, C#, Ruby and PHP follow their syntax trees, cAST-style
 (https://arxiv.org/abs/2506.15655): definitions become chunks, an oversized one is cut at the boundaries
 of its children, and small neighbours with the same parent merge. Markdown is cut at its headings. Other
 text, and code that does not parse, is cut into line windows. With syntax off, all code is cut into line
@@ -13,13 +13,19 @@ are always real text.
 import bisect
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Protocol
 
+import tree_sitter_c_sharp
+import tree_sitter_go
+import tree_sitter_java
 import tree_sitter_javascript
+import tree_sitter_php
 import tree_sitter_python
+import tree_sitter_ruby
+import tree_sitter_rust
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
@@ -27,7 +33,7 @@ from repolens.guardrails.flags import flags_for
 
 logger = logging.getLogger(__name__)
 
-CHUNKER_VERSION = "2"  # bump whenever chunk boundaries or headers change, so older indexes are rebuilt
+CHUNKER_VERSION = "3"  # bump whenever chunk boundaries or headers change, so older indexes are rebuilt
 BUDGET = 1500  # parameter: non-whitespace characters per chunk, as in cAST
 IMPORTS_SHARE = 4  # parameter: the imports line may take at most a quarter of the model's input
 
@@ -46,6 +52,12 @@ _GRAMMARS = {
     ".jsx": _JAVASCRIPT,
     ".mjs": _JAVASCRIPT,
     ".cjs": _JAVASCRIPT,
+    ".go": Language(tree_sitter_go.language()),
+    ".java": Language(tree_sitter_java.language()),
+    ".rs": Language(tree_sitter_rust.language()),
+    ".cs": Language(tree_sitter_c_sharp.language()),
+    ".rb": Language(tree_sitter_ruby.language()),
+    ".php": Language(tree_sitter_php.language_php()),
 }
 _MARKDOWN = {".md", ".markdown"}
 
@@ -60,7 +72,21 @@ _CONTAINERS = {
     "abstract_class_declaration": "class",
     "interface_declaration": "interface",
     "enum_declaration": "enum",
+    "record_declaration": "class",  # Java and C#
+    "struct_declaration": "struct",  # C#
+    "namespace_declaration": "namespace",
+    "struct_item": "struct",  # Rust
+    "enum_item": "enum",
+    "trait_item": "trait",
+    "impl_item": "impl",
+    "mod_item": "module",
+    "trait_declaration": "trait",  # PHP
 }
+# Ruby's are named plainly, `class` and `module`, so they are looked up in Ruby files only.
+_CONTAINERS_BY_SUFFIX = {".rb": _CONTAINERS | {"class": "class", "module": "module"}}
+# Containers whose members are functions rather than methods.
+_NAMESPACES = {"module", "namespace"}
+_NAME_FIELDS = {"impl_item": "type"}  # a Rust impl block is named by the type it implements
 _FUNCTIONS = {
     "function_definition",
     "function_declaration",
@@ -68,7 +94,19 @@ _FUNCTIONS = {
     "method_definition",
     "method_signature",
     "abstract_method_signature",
+    "method_declaration",  # Java, C#, PHP and Go
+    "constructor_declaration",  # Java and C#
+    "function_item",  # Rust
+    "function_signature_item",
+    "method",  # Ruby
+    "singleton_method",
 }
+# Methods wherever they sit: Go's are declared at the top level, beside their type.
+_ALWAYS_METHODS = {"method_declaration", "singleton_method"}
+_GO_TYPES = {"struct_type": "struct", "interface_type": "interface"}
+# Nodes whose lines go with the definition after them, as comments do: Rust's attributes, and the comment
+# types of the grammars that do not name theirs `comment`.
+_ASIDES = {"comment", "line_comment", "block_comment", "attribute_item"}
 _FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function"}
 # Wrappers, and the field holding what they wrap: decorators in Python, `export` in TypeScript and JavaScript.
 _WRAPPERS = {"decorated_definition": "definition", "export_statement": "declaration"}
@@ -96,7 +134,9 @@ class Chunk:
     end_line: int  # inclusive
     text: str  # exactly the file's lines from start_line to end_line
     header: str  # where the text comes from; embedded and searched together with it
-    kind: str  # function, method, class, interface, enum, type, mixed, code, section or window
+    # function, method, class, struct, interface, trait, impl, enum, type, module, namespace, mixed, code,
+    # section or window
+    kind: str
     symbols: tuple[str, ...] = ()  # the definitions the chunk holds, or a Markdown section's title
     parent: str | None = None  # the enclosing class, or the heading path above a Markdown section
     part: int | None = None  # numbered from 1 when one definition or section spans several chunks
@@ -161,7 +201,7 @@ def chunk_file(
         logger.warning("file did not parse, so it is chunked by lines", extra={"fields": {"path": path}})
         return file.whole_or_windows(0, file.last, _WINDOW)
     try:
-        return file.code(tree.root_node)
+        return file.code(tree.root_node, _CONTAINERS_BY_SUFFIX.get(suffix, _CONTAINERS))
     except RecursionError:
         # shortcut: syntax nested deeper than Python's recursion limit, such as a long else-if chain, is
         # chunked by lines; make `cuts` and `scope` iterative if real repositories need syntax chunks there.
@@ -215,29 +255,46 @@ class _Definition:
     members: Node | None  # a container's body
 
 
-def _definition(node: Node, in_container: bool) -> _Definition | None:
+def _definition(
+    node: Node, in_container: bool, containers: Mapping[str, str] = _CONTAINERS
+) -> _Definition | None:
     """What `node` defines, looking through decorators and `export`; None for any other statement."""
     if node.type in _WRAPPERS:
         inner = node.child_by_field_name(_WRAPPERS[node.type])
-        return _definition(inner, in_container) if inner else None
+        return _definition(inner, in_container, containers) if inner else None
     if node.type in ("lexical_declaration", "variable_declaration"):  # const handler = () => ...
         declarators = [child for child in node.named_children if child.type == "variable_declarator"]
         value = declarators[0].child_by_field_name("value") if len(declarators) == 1 else None
         if value is None or value.type not in _FUNCTION_VALUES:
             return None
         return _named("function", declarators[0], None)
-    if node.type in _CONTAINERS:
-        return _named(_CONTAINERS[node.type], node, node.child_by_field_name("body"))
+    if node.type in containers:
+        return _named(containers[node.type], node, node.child_by_field_name("body"))
     if node.type in _FUNCTIONS:
-        return _named("method" if in_container else "function", node, None)
+        return _named("method" if in_container or node.type in _ALWAYS_METHODS else "function", node, None)
     if node.type == "type_alias_declaration":
         return _named("type", node, None)
+    if node.type == "type_declaration":  # Go: `type Order struct {...}`, when it declares one type
+        specs = [child for child in node.named_children if child.type == "type_spec"]
+        shape = specs[0].child_by_field_name("type") if len(specs) == 1 else None
+        return _named(_GO_TYPES.get(shape.type, "type"), specs[0], None) if shape else None
     return None
 
 
 def _named(kind: str, node: Node, members: Node | None) -> _Definition | None:
-    name = node.child_by_field_name("name")
-    return _Definition(kind, _text(name), members) if name else None
+    name = node.child_by_field_name(_NAME_FIELDS.get(node.type, "name"))
+    if name is None:
+        return None
+    # A Go method is named by its receiver's type, as in `func (o *Order) Total()`: Order.Total.
+    receiver = _first(node.child_by_field_name("receiver"), "type_identifier")
+    return _Definition(kind, f"{_text(receiver)}.{_text(name)}" if receiver else _text(name), members)
+
+
+def _first(node: Node | None, kind: str) -> Node | None:
+    """The first node of type `kind` at or under `node`, depth first."""
+    if node is None or node.type == kind:
+        return node
+    return next((found for child in node.named_children if (found := _first(child, kind))), None)
 
 
 def _text(node: Node) -> str:
@@ -258,11 +315,39 @@ def _imported_modules(root: Node) -> list[str]:
             found.append(_text(module))
         elif node.type == "future_import_statement":
             found.append("__future__")
+        elif node.type == "import_declaration":  # Go's import specs, or Java's one dotted name
+            listed = [
+                spec
+                for child in node.named_children
+                for spec in (child.named_children if child.type == "import_spec_list" else [child])
+            ]
+            paths = [spec.child_by_field_name("path") for spec in listed if spec.type == "import_spec"]
+            if paths:
+                found += [_text(path).strip('"`') for path in paths if path]
+            elif node.named_children:
+                found.append(_text(node.named_children[0]))
+        elif node.type == "use_declaration" and (argument := node.child_by_field_name("argument")):
+            found.append(_text(argument))  # Rust
+        elif node.type == "using_directive" and node.named_children:
+            found.append(_text(node.named_children[-1]))  # C#, the name after any alias
+        elif node.type == "namespace_use_declaration":  # PHP
+            found += [_text(c) for c in node.named_children if c.type == "namespace_use_clause"]
+        elif node.type == "call" and (required := _required(node)):  # Ruby
+            found.append(required)
     return list(dict.fromkeys(found))
 
 
+def _required(call: Node) -> str | None:
+    """What a Ruby `require` or `require_relative` call names; None for any other call."""
+    method, arguments = call.child_by_field_name("method"), call.child_by_field_name("arguments")
+    if method is None or _text(method) not in ("require", "require_relative") or arguments is None:
+        return None
+    first = arguments.named_children[0] if arguments.named_children else None
+    return _text(first).strip("'\"") if first is not None and first.type == "string" else None
+
+
 def _members(node: Node) -> list[Node]:
-    return [child for child in node.named_children if child.type != "comment"]
+    return [child for child in node.named_children if child.type not in _ASIDES]
 
 
 def _last_row(node: Node) -> int:
@@ -320,6 +405,7 @@ class _File:
         for line in self.lines:
             self.before.append(self.before[-1] + len("".join(line.split())))
         self.imports = ""
+        self.containers: Mapping[str, str] = _CONTAINERS
 
     def size(self, lo: int, hi: int) -> int:
         return self.before[hi + 1] - self.before[lo]
@@ -412,7 +498,8 @@ class _File:
             carried = None
         return chunks
 
-    def code(self, root: Node) -> list[Chunk]:
+    def code(self, root: Node, containers: Mapping[str, str]) -> list[Chunk]:
+        self.containers = containers
         self.imports = self.imports_line(_imported_modules(root))
         return self.scope(0, self.last, _members(root), None, in_container=False)
 
@@ -440,7 +527,9 @@ class _File:
         """Chunk the definitions and statements in rows lo..hi, which all share `parent`."""
         chunks: list[Chunk] = []
         run: _Segment | None = None  # whole units being merged into one chunk
-        for segment in _segments(lo, hi, nodes, lambda node: _definition(node, in_container)):
+        for segment in _segments(
+            lo, hi, nodes, lambda node: _definition(node, in_container, self.containers)
+        ):
             if self.fits(segment.lo, segment.hi, _code_label(parent, segment.names), None):
                 names = (run.names if run else []) + segment.names
                 if run and self.fits(run.lo, segment.hi, _code_label(parent, names), None):
@@ -456,7 +545,10 @@ class _File:
             definition = segment.definition
             if definition and definition.members:
                 inner = f"{parent}.{definition.name}" if parent else definition.name
-                chunks += self.scope(segment.lo, segment.hi, _members(definition.members), inner, True)
+                members = _members(definition.members)
+                chunks += self.scope(
+                    segment.lo, segment.hi, members, inner, definition.kind not in _NAMESPACES
+                )
             else:
                 chunks += self.split(segment, _code_label(parent, segment.names))
         if run:
