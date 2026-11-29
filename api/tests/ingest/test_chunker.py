@@ -17,6 +17,7 @@ from repolens.ingest.chunker import (
 )
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
+SAMPLES = Path(__file__).resolve().parent / "samples"  # one small program per language
 # Built with chr() so this file stays ASCII.
 HEADING_ARROW, BOM = chr(0x203A), chr(0xFEFF)  # the heading-path separator, a byte-order mark
 
@@ -87,6 +88,115 @@ def test_typescript_definitions_are_named(make_counter: MakeCounter) -> None:
     assert "OrderSummary" in chunk_at(api, 1).symbols
     assert "formatCents" in chunk_at(order_list, 5).symbols  # an arrow function assigned to a constant
     assert "Imports: react, ./api" in chunk_at(order_list, 5).header
+
+
+# Per sample: its imports; lines, each with what its chunk's header says it defines, and the chunk's parent;
+# and pairs of lines that share a chunk: a comment or an attribute with its definition. At a budget of 60, big
+# classes split into their members, and small definitions stay whole, merging with a small neighbour at most.
+LANGUAGES: dict[str, tuple[str, list[tuple[int, str, str | None]], list[tuple[int, int]]]] = {
+    "shop.go": (
+        "errors, fmt",
+        [
+            (10, "struct Order", None),
+            (16, "struct Item", None),
+            (22, "method Order.Total", None),  # named by its receiver
+            (31, "interface Store", None),
+            (38, "function describe", None),
+        ],
+        [(21, 22)],
+    ),
+    "Shop.java": (
+        "java.util.List, java.util.Map",
+        [
+            (10, "method Order", "Order"),
+            (15, "method total", "Order"),
+            (24, "method toString", "Order"),
+            (29, "interface Store", None),
+            (35, "enum Status", None),
+            (37, "class Item", None),
+        ],
+        [(14, 15), (23, 24)],
+    ),
+    "shop.rs": (
+        "std::collections::HashMap, std::fmt",
+        [
+            (5, "struct Order", None),
+            (16, "method total", "Order"),  # an impl block is its type's parent
+            (21, "trait Store", None),
+            (25, "enum Status", None),
+            (31, "struct Memory", None),
+            (36, "method fmt", "Order"),
+            (41, "module checks", None),
+        ],
+        [(4, 5), (30, 31)],
+    ),
+    "Shop.cs": (
+        "System, System.Collections.Generic",
+        [
+            (11, "method Order", "Shop.Order"),
+            (17, "method Total", "Shop.Order"),
+            (28, "interface IStore", "Shop"),
+            (33, "enum Status", "Shop"),
+            (35, "class Item", "Shop"),
+            (38, "struct Money", "Shop"),
+        ],
+        [(16, 17), (37, 38)],
+    ),
+    "shop.rb": (
+        "json, item",
+        [
+            (8, "method initialize", "Order"),
+            (13, "method total", "Order"),
+            (17, "method empty", "Order"),
+            (22, "module Store", None),
+            (28, "function describe", None),
+        ],
+        [(12, 13)],
+    ),
+    "shop.php": (
+        "Shop\\Item, JsonSerializable",
+        [
+            (13, "method __construct", "Order"),
+            (19, "method total", "Order"),
+            (28, "method jsonSerialize", "Order"),
+            (34, "interface Store", None),
+            (39, "enum Status", None),
+            (45, "trait Describes", None),
+            (53, "function describe", None),
+        ],
+        [(18, 19)],
+    ),
+}
+
+
+@pytest.mark.parametrize("path", sorted(LANGUAGES))
+def test_definitions_are_named_in_each_language(path: str, make_counter: MakeCounter) -> None:
+    imports, definitions, together = LANGUAGES[path]
+
+    chunks = chunk_file(path, (SAMPLES / path).read_text(encoding="utf-8"), make_counter(512), budget=60)
+
+    for line, defined, parent in definitions:
+        chunk = chunk_at(chunks, line)
+        assert defined in chunk.header.removeprefix(f"File: {path}"), (line, chunk.header)
+        assert chunk.parent == parent, (line, chunk.header)
+    for first, second in together:
+        assert chunk_at(chunks, first) is chunk_at(chunks, second), (first, second)
+    assert all(f"Imports: {imports}" in chunk.header for chunk in chunks)
+
+
+def test_unparsable_go_falls_back(
+    make_counter: MakeCounter, assert_covers: AssertCovers, caplog: pytest.LogCaptureFixture
+) -> None:
+    text = "package shop\n\nfunc broken( {\n" + "\tvalue := compute(value)\n" * 200
+
+    with caplog.at_level(logging.WARNING, logger="repolens.ingest.chunker"):
+        chunks = chunk_file("shop/broken.go", text, make_counter(512))
+
+    assert len(chunks) > 1
+    assert {chunk.kind for chunk in chunks} == {"window"}
+    assert_covers(text, chunks)
+    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
+    assert [record.__dict__["fields"]["path"] for record in warnings] == ["shop/broken.go"]
 
 
 def test_oversized_function_split(make_counter: MakeCounter, assert_covers: AssertCovers) -> None:
