@@ -129,6 +129,20 @@ export const LEDGER_ROW = {
   usage: USAGE,
 };
 
+/** What `GET /answers/12/chunks/1` returns: the row's second chunk, each line with its own similarity. */
+export const CHUNK_LINES = {
+  path: "app/main.py",
+  start_line: 40,
+  end_line: 43,
+  compared_with: LEDGER_ROW.rewritten,
+  lines: [
+    { number: 40, text: "def apply_discount(order, code):", similarity: 0.52 },
+    { number: 41, text: '    """The order total after its discount code."""', similarity: 0.61 },
+    { number: 42, text: "", similarity: null },
+    { number: 43, text: "    return order.total_cents * (1 - DISCOUNTS[code])", similarity: 0.47 },
+  ],
+};
+
 export function streamOf(chunks: Array<string | Uint8Array>): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream({
