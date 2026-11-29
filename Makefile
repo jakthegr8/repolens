@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval eval-answers smoke demo-smoke record-answers
+.PHONY: help setup tools models check spec secrets secrets-selftest test-db api-lint api-types api-test web-lint web-types web-test eval-smoke eval-report eval-retrieval eval-chunking eval-answers smoke demo-smoke record-answers
 
 GITLEAKS_VERSION := 8.30.1
 GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v$(GITLEAKS_VERSION)
@@ -82,6 +82,10 @@ eval-retrieval: test-db tools ## Full run: every model and mode, demo repository
 	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
 		uv run --locked python -m repolens.evals retrieval && uv run --locked python -m repolens.evals report
+
+eval-chunking: test-db tools models ## Chunking sweep with bge-small: line windows and three syntax budgets, demo repository included (network)
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 \
+		uv run --locked python -m repolens.evals chunking $(ARGS) && uv run --locked python -m repolens.evals report
 
 eval-answers: test-db tools models ## Answer evals: every case, agent and single-shot, live (needs ANTHROPIC_API_KEY; estimate first, $2 cap)
 	@set -a; [ ! -f .env.local ] || . ./.env.local; set +a; \

@@ -25,7 +25,14 @@ from pydantic import BaseModel
 
 from repolens.config import Settings
 from repolens.embeddings import Embedder, EmbeddingFailed, ModelMissing, UnknownModel
-from repolens.ingest.chunker import CHUNKER_VERSION, Chunk, LineTooLong, chunk_file
+from repolens.ingest.chunker import (
+    CHUNKER_VERSION,
+    DEFAULT_CHUNKING,
+    Chunk,
+    Chunking,
+    LineTooLong,
+    chunk_file,
+)
 from repolens.ingest.secrets import ScanError, SecretScanner
 from repolens.ingest.sources import GithubSource, Source, SourceError, clone, parse_source
 from repolens.ingest.suggestions import suggestions
@@ -92,19 +99,25 @@ def ingest(
     embedder: Embedder,
     scanner: SecretScanner,
     tracer: Tracer | None = None,
+    chunking: Chunking = DEFAULT_CHUNKING,
 ) -> Report:
     """Ingest in the foreground and return the report. Raises SourceError or IngestBusy before starting."""
     source = parse_source(raw_source, settings.sources_root)
     with psycopg.connect(settings.database_url) as conn:
-        repo_id = begin(conn, source, embedder.model_id)
-    run(settings, repo_id, source, embedder=embedder, scanner=scanner, tracer=tracer)
+        repo_id = begin(conn, source, embedder.model_id, chunking.version)
+    run(settings, repo_id, source, embedder=embedder, scanner=scanner, tracer=tracer, chunking=chunking)
     with psycopg.connect(settings.database_url) as conn:
         found = report(conn)
     assert found is not None, "the attempt's own row exists"  # noqa: S101 - an invariant, not input checking
     return found
 
 
-def begin(conn: psycopg.Connection[Any], source: Source, embedder_id: str) -> int:
+def begin(
+    conn: psycopg.Connection[Any],
+    source: Source,
+    embedder_id: str,
+    chunker_version: str = CHUNKER_VERSION,
+) -> int:
     """Record a new attempt in `indexing`. The database allows one such row, so a second ingest fails here."""
     if isinstance(source, GithubSource):
         provider, owner, name = "github", source.owner, source.name
@@ -114,7 +127,7 @@ def begin(conn: psycopg.Connection[Any], source: Source, embedder_id: str) -> in
         row = conn.execute(
             "INSERT INTO repos (source, provider, owner, name, status, phase, embedder, chunker_version)"
             " VALUES (%s, %s, %s, %s, 'indexing', 'fetch', %s, %s) RETURNING id",
-            (_describe(source), provider, owner, name, embedder_id, CHUNKER_VERSION),
+            (_describe(source), provider, owner, name, embedder_id, chunker_version),
         ).fetchone()
         conn.commit()
     except psycopg.errors.UniqueViolation as busy:
@@ -133,6 +146,7 @@ def run(
     embedder: Embedder,
     scanner: SecretScanner,
     tracer: Tracer | None = None,
+    chunking: Chunking = DEFAULT_CHUNKING,
 ) -> None:
     """Build the index for attempt `repo_id` and swap it in. Failures are recorded on the row, not raised."""
     tracer = tracer or trace.get_tracer(__name__)
@@ -142,7 +156,7 @@ def run(
     ):
         span.set_attribute("repo.id", repo_id)
         try:
-            _build(conn, settings, repo_id, source, embedder, scanner, tracer)
+            _build(conn, settings, repo_id, source, embedder, scanner, tracer, chunking)
         # The job's boundary: every failure ends this attempt, and only this attempt.
         except Exception as error:
             reason = failure_reason(error, repo_id)
@@ -250,6 +264,7 @@ def _build(
     embedder: Embedder,
     scanner: SecretScanner,
     tracer: Tracer,
+    chunking: Chunking,
 ) -> None:
     with tempfile.TemporaryDirectory(prefix="repolens-") as scratch:
         with _phase(conn, tracer, repo_id, "fetch") as span:
@@ -266,7 +281,7 @@ def _build(
             span.set_attribute("skipped", len(tree.skipped))
     # The walk read every kept file into memory, so the checkout is gone from here on.
     with _phase(conn, tracer, repo_id, "chunk") as span:
-        files, skipped, chunks = _chunk(tree, embedder)
+        files, skipped, chunks = _chunk(tree, embedder, chunking)
         span.set_attribute("files", len(files))
         span.set_attribute("chunks", len(chunks))
         span.set_attribute("skipped", len(skipped) - len(tree.skipped))
@@ -302,7 +317,9 @@ def _fetch(source: Source, scratch: Path, settings: Settings) -> tuple[Path, str
     return source.path, None
 
 
-def _chunk(tree: Walk, embedder: Embedder) -> tuple[list[SourceFile], list[Skip], list[tuple[int, Chunk]]]:
+def _chunk(
+    tree: Walk, embedder: Embedder, chunking: Chunking
+) -> tuple[list[SourceFile], list[Skip], list[tuple[int, Chunk]]]:
     """The files that yield chunks, every skip, and each chunk paired with its file's index in `files`."""
     files: list[SourceFile] = []
     skipped = list(tree.skipped)
@@ -312,7 +329,9 @@ def _chunk(tree: Walk, embedder: Embedder) -> tuple[list[SourceFile], list[Skip]
             skipped.append(Skip(file.path, "binary"))
             continue
         try:
-            pieces = chunk_file(file.path, file.text, embedder)
+            pieces = chunk_file(
+                file.path, file.text, embedder, budget=chunking.budget, syntax=chunking.syntax
+            )
         except LineTooLong as too_long:
             skipped.append(Skip(file.path, "line too long", f"line {too_long.line}"))
             continue

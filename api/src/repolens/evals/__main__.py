@@ -3,6 +3,8 @@
 - `smoke` validates the golden set, then gates keyless retrieval on the fixtures against the thresholds.
 - `retrieval` measures every answerable case, for each embedding model and search mode, and writes the
   results file.
+- `chunking` measures the same cases with one local model, once per chunking variant, and writes its own
+  results file. It changes no default.
 - `answers` asks every golden case in agent and single-shot mode against the live model, scores the answers,
   and writes their results file. It needs `ANTHROPIC_API_KEY`, and stops at its cost cap.
 - `report` regenerates the results tables from their files, and the README sections that repeat them; with
@@ -17,9 +19,18 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from repolens.config import Settings
-from repolens.embeddings import MODELS
+from repolens.embeddings import MODELS, load_embedder
+from repolens.evals.chunking import VARIANTS, chunking_run
 from repolens.evals.golden import GoldenSetError, golden_hash, load_golden
-from repolens.evals.report import ReadmeError, check_hash, readme_with, render, render_answers, write_or_check
+from repolens.evals.report import (
+    ReadmeError,
+    check_hash,
+    readme_with,
+    render,
+    render_answers,
+    render_chunking,
+    write_or_check,
+)
 from repolens.evals.retrieval import EvalError, full_run, smoke
 
 # Default locations in a repository checkout: api/src/repolens/evals/__main__.py -> the repository root.
@@ -29,6 +40,8 @@ EVALS = REPO_ROOT / "evals"
 DATABASE_URL = os.environ.get(
     "REPOLENS_EVAL_DATABASE_URL", "postgresql://repolens:repolens@127.0.0.1:5433/repolens"
 )
+# The models that run here, so the chunking eval never sends a repository's chunks to a hosted one.
+LOCAL_MODELS = [model_id for model_id, model in MODELS.items() if model.onnx_file is not None]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -37,6 +50,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name, purpose in (
         ("smoke", "validate the golden set, then gate retrieval on the fixtures"),
         ("retrieval", "measure retrieval for every model and mode, and write the results"),
+        ("chunking", "measure retrieval for each chunking variant with one model, and write the results"),
         ("answers", "ask every case in both modes against the live model, and write the results"),
     ):
         command = commands.add_parser(name, help=purpose)
@@ -48,6 +62,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.choices["retrieval"].add_argument(
         "--out", type=Path, default=EVALS / "results" / "retrieval.json"
     )
+    chunking = commands.choices["chunking"]
+    chunking.add_argument("--embedder", choices=LOCAL_MODELS, default="BAAI/bge-small-en-v1.5")
+    chunking.add_argument(
+        "--variant",
+        action="append",
+        help=f"syntax:N or lines:N, N the budget; repeat it for more (default: {', '.join(VARIANTS)})",
+    )
+    chunking.add_argument("--out", type=Path, default=EVALS / "results" / "chunking.json")
     answers = commands.choices["answers"]
     answers.add_argument("--out", type=Path, default=EVALS / "results" / "answers.json")
     answers.add_argument("--partial", type=Path, default=EVALS / "results" / "answers.partial.json")
@@ -57,6 +79,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     report.add_argument("--table", type=Path, default=EVALS / "results" / "retrieval.md")
     report.add_argument("--answers-results", type=Path, default=EVALS / "results" / "answers.json")
     report.add_argument("--answers-table", type=Path, default=EVALS / "results" / "answers.md")
+    report.add_argument("--chunking-results", type=Path, default=EVALS / "results" / "chunking.json")
+    report.add_argument("--chunking-table", type=Path, default=EVALS / "results" / "chunking.md")
     report.add_argument("--golden", type=Path, default=EVALS / "golden.yaml")
     report.add_argument("--fixtures", type=Path, default=EVALS / "fixtures")
     report.add_argument("--readme", type=Path, default=REPO_ROOT / "README.md")
@@ -90,6 +114,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_usd=args.max_usd,
             )
             return 0
+        if args.command == "chunking":
+            chunking_run(
+                args.golden,
+                args.fixtures,
+                database_url=args.database_url,
+                embedder=load_embedder(args.embedder),
+                variants=args.variant or list(VARIANTS),
+                out=args.out,
+            )
+            return 0
         if args.command == "smoke":
             return smoke(
                 args.golden,
@@ -113,14 +147,20 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _report(args: argparse.Namespace) -> int:
-    """Both tables and their README sections: retrieval always, answers once a live run has written its
-    results. A bad README marker fails the report before anything is written."""
+    """The tables and their README sections: retrieval always, answers once a live run has written its
+    results, and chunking, which has no README section, once a sweep has. A bad README marker fails the
+    report before anything is written."""
     current = golden_hash(args.golden, args.fixtures)
     retrieval = json.loads(args.results.read_text())
     answers = json.loads(args.answers_results.read_text()) if args.answers_results.exists() else None
-    if answers is None and args.answers_table.exists():
-        print(f"{args.answers_table} exists, but {args.answers_results} does not", file=sys.stderr)
-        return 1
+    chunking = json.loads(args.chunking_results.read_text()) if args.chunking_results.exists() else None
+    for results, results_path, table in (
+        (answers, args.answers_results, args.answers_table),
+        (chunking, args.chunking_results, args.chunking_table),
+    ):
+        if results is None and table.exists():
+            print(f"{table} exists, but {results_path} does not", file=sys.stderr)
+            return 1
     tables = {"retrieval": render(retrieval)}
     if answers is not None:
         tables["answers"] = render_answers(answers)
@@ -139,6 +179,13 @@ def _report(args: argparse.Namespace) -> int:
             check_hash(answers, args.answers_results, current) if args.check else 0
         ) or write_or_check(answers, args.answers_table, check=args.check, rendered=tables["answers"])
         code = code or answers_code
+    if chunking is not None:
+        chunking_code = (
+            check_hash(chunking, args.chunking_results, current) if args.check else 0
+        ) or write_or_check(
+            chunking, args.chunking_table, check=args.check, rendered=render_chunking(chunking)
+        )
+        code = code or chunking_code
     if not args.check:
         if stale:
             args.readme.write_text(readme)
