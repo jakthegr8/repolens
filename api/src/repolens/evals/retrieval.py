@@ -27,7 +27,7 @@ from repolens.embeddings import MODELS, Embedder, EmbeddingFailed, ModelMissing,
 from repolens.evals.golden import GithubTarget, GoldenCase, github_target, golden_hash, load_golden
 from repolens.evals.metrics import Score, mean, score
 from repolens.ingest import pipeline
-from repolens.ingest.chunker import CHUNKER_VERSION
+from repolens.ingest.chunker import CHUNKER_VERSION, DEFAULT_CHUNKING, Chunking
 from repolens.ingest.secrets import GitleaksScanner, SecretScanner
 from repolens.ingest.sources import clone_env
 from repolens.migrate import migrate
@@ -63,6 +63,7 @@ class Thresholds(BaseModel):
 class Measured:
     revision: str
     seconds: float  # the ingest, from fetch to store
+    chunks: int
     scores: dict[str, dict[str, Score]]  # mode, then case id
 
 
@@ -98,7 +99,12 @@ def _git(env: dict[str, str], *args: str) -> str:
 
 
 def measure(
-    settings: Settings, embedder: Embedder, folder: Path, cases: Sequence[GoldenCase], scanner: SecretScanner
+    settings: Settings,
+    embedder: Embedder,
+    folder: Path,
+    cases: Sequence[GoldenCase],
+    scanner: SecretScanner,
+    chunking: Chunking = DEFAULT_CHUNKING,
 ) -> Measured:
     """Ingest `folder`, then ask every case's question in each mode."""
     started = time.perf_counter()
@@ -107,12 +113,14 @@ def measure(
         folder.name,
         embedder=embedder,
         scanner=scanner,
+        chunking=chunking,
     )
     seconds = time.perf_counter() - started
     if report.index is None or report.last_attempt is not None:
         reason = report.last_attempt.error if report.last_attempt else "no index"
         raise EvalError(f"ingesting {folder.name} failed: {reason}")
-    return Measured(report.index.revision, seconds, asyncio.run(_ask(settings.database_url, embedder, cases)))
+    scores = asyncio.run(_ask(settings.database_url, embedder, cases))
+    return Measured(report.index.revision, seconds, report.index.chunks, scores)
 
 
 async def _ask(
@@ -129,12 +137,37 @@ async def _ask(
     return scores
 
 
-def _by_target(cases: Sequence[GoldenCase]) -> dict[str, list[GoldenCase]]:
+def by_target(cases: Sequence[GoldenCase]) -> dict[str, list[GoldenCase]]:
     grouped: dict[str, list[GoldenCase]] = defaultdict(list)
     for case in cases:
         if case.answerable:
             grouped[case.target].append(case)
     return dict(grouped)
+
+
+def checkouts(
+    cases_by_target: dict[str, list[GoldenCase]],
+    fixtures: Path,
+    scratch: Path,
+    remote: Callable[[GithubTarget], str],
+) -> dict[str, Path]:
+    """Each target's folder: its fixture, or its GitHub repository fetched into `scratch` at the pinned
+    commit, with every expected file checked there before anything is measured."""
+    folders: dict[str, Path] = {}
+    for target, cases in cases_by_target.items():
+        pinned = github_target(target)
+        if pinned is None:
+            folders[target] = fixtures / target
+            continue
+        checkout = fetch_pinned(remote(pinned), pinned.sha, scratch / pinned.owner / pinned.name)
+        for case in cases:
+            for path in case.expected_files:
+                if not (checkout / path).is_file():
+                    raise EvalError(f"case {case.id}: {path} does not exist at {pinned.sha[:7]}")
+        folders[target] = checkout
+    total = sum(len(cases) for cases in cases_by_target.values())
+    print(f"every expected file of the {total} answerable cases exists at its pinned commit")
+    return folders
 
 
 def full_run(
@@ -148,22 +181,9 @@ def full_run(
     scanner: SecretScanner | None = None,
 ) -> dict[str, Any]:
     """Measure every answerable case for each embedder and mode, and write the results to `out`."""
-    by_target = _by_target(load_golden(golden, fixtures))
+    cases_by_target = by_target(load_golden(golden, fixtures))
     with tempfile.TemporaryDirectory(prefix="repolens-eval-") as scratch:
-        folders: dict[str, Path] = {}
-        for target, cases in by_target.items():
-            pinned = github_target(target)
-            if pinned is None:
-                folders[target] = fixtures / target
-                continue
-            checkout = fetch_pinned(remote(pinned), pinned.sha, Path(scratch) / pinned.owner / pinned.name)
-            for case in cases:
-                for path in case.expected_files:
-                    if not (checkout / path).is_file():
-                        raise EvalError(f"case {case.id}: {path} does not exist at {pinned.sha[:7]}")
-            folders[target] = checkout
-        total = sum(len(cases) for cases in by_target.values())
-        print(f"every expected file of the {total} answerable cases exists at its pinned commit")
+        folders = checkouts(cases_by_target, fixtures, Path(scratch), remote)
 
         migrate(database_url)
         settings = Settings(database_url=database_url)
@@ -179,7 +199,7 @@ def full_run(
             rows = []
             try:
                 embedder = load_embedder(embedder_id, api_key=settings.voyage_api_key)
-                for target, cases in by_target.items():
+                for target, cases in cases_by_target.items():
                     measured = measure(
                         settings, embedder, folders[target], cases, scanner or GitleaksScanner()
                     )
@@ -229,7 +249,7 @@ def full_run(
         "measured_on": datetime.now(UTC).date().isoformat(),
         "targets": {
             target: {"revision": revisions[target], "cases": len(cases)}
-            for target, cases in by_target.items()
+            for target, cases in cases_by_target.items()
         },
         "runs": runs,
     }
@@ -265,13 +285,13 @@ def smoke(
         )
         return 1
     fixture_cases = [case for case in load_golden(golden, fixtures) if github_target(case.target) is None]
-    if not _by_target(fixture_cases):
+    if not by_target(fixture_cases):
         print("no fixture case was measured: the golden set has no answerable fixture case", file=err)
         return 1
     embedder = load_embedder(floors.embedder)
     migrate(database_url)
     scores: dict[str, list[Score]] = defaultdict(list)
-    for target, cases in _by_target(fixture_cases).items():
+    for target, cases in by_target(fixture_cases).items():
         measured = measure(
             Settings(database_url=database_url),
             embedder,

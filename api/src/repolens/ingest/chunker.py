@@ -3,7 +3,8 @@
 Python, TypeScript, TSX and JavaScript follow their syntax trees, cAST-style
 (https://arxiv.org/abs/2506.15655): definitions become chunks, an oversized one is cut at the boundaries
 of its children, and small neighbours with the same parent merge. Markdown is cut at its headings. Other
-text, and code that does not parse, is cut into line windows.
+text, and code that does not parse, is cut into line windows. With syntax off, all code is cut into line
+windows too: the baseline the chunking eval measures syntax chunks against.
 
 A chunk is a run of whole lines, and a file's chunks cover it exactly, in order, so the lines a citation names
 are always real text.
@@ -122,7 +123,28 @@ class LineTooLong(ValueError):
         self.line = line
 
 
-def chunk_file(path: str, text: str, counter: TokenCounter, *, budget: int = BUDGET) -> list[Chunk]:
+@dataclass(frozen=True)
+class Chunking:
+    """How files are cut: the size budget, and whether code follows its syntax tree or line windows."""
+
+    budget: int = BUDGET
+    syntax: bool = True
+
+    @property
+    def version(self) -> str:
+        """The chunker version an index records: the plain one for the defaults, else one naming the
+        variant, so an index built for an experiment never passes for a default one."""
+        if self == Chunking():
+            return CHUNKER_VERSION
+        return f"{CHUNKER_VERSION}+{'syntax' if self.syntax else 'lines'}-{self.budget}"
+
+
+DEFAULT_CHUNKING = Chunking()  # what every index the API builds uses
+
+
+def chunk_file(
+    path: str, text: str, counter: TokenCounter, *, budget: int = BUDGET, syntax: bool = True
+) -> list[Chunk]:
     """Chunk one file. Raises LineTooLong when a single line cannot fit the model with its header."""
     if not text:
         return []
@@ -131,7 +153,7 @@ def chunk_file(path: str, text: str, counter: TokenCounter, *, budget: int = BUD
     if suffix in _MARKDOWN:
         return file.markdown()
     grammar = _GRAMMARS.get(suffix)
-    if grammar is None:
+    if grammar is None or not syntax:
         return file.whole_or_windows(0, file.last, _WINDOW)
     # Only line numbers are taken from the tree, and dropping a byte-order mark does not move them.
     tree = Parser(grammar).parse(text.removeprefix(_BYTE_ORDER_MARK).encode())

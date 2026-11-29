@@ -61,8 +61,9 @@ and the server validates each citation. The tree today holds:
 | `make web-types` | Generates route types, then runs `tsc --noEmit`. |
 | `make web-test` | Runs vitest with V8 coverage over `web/src/`, and fails below the floors in `web/vitest.config.mts`. |
 | `make eval-smoke` | Validates the golden set, then gates keyless retrieval on the fixtures against `evals/thresholds.yaml`. |
-| `make eval-report` | Fails if `evals/results/retrieval.md`, `answers.md` or the README's results sections no longer match their results files, or if a results file was measured against another golden set. |
+| `make eval-report` | Fails if `evals/results/retrieval.md`, `answers.md`, `chunking.md` or the README's results sections no longer match their results files, or if a results file was measured against another golden set. |
 | `make eval-retrieval` | Full retrieval run over every model and mode, the demo repository included. Needs the network on every run, to fetch the demo repository at its pinned commit. Measures voyage-code-4 only with `VOYAGE_API_KEY` in `.env.local`, which sends every chunk to Voyage. |
+| `make eval-chunking` | Measures retrieval with bge-small once per chunking variant, on every target: line windows, and syntax chunks at three budgets. Writes `evals/results/chunking.json` and `chunking.md`, and changes no default. Needs the network, to fetch the demo repository at its pinned commit. `ARGS="--variant syntax:1000"` measures another variant. |
 | `make eval-answers` | Asks every golden case in agent and single-shot mode against the live model, has Claude Haiku 5.5 judge each answer, and writes `evals/results/answers.json`. Needs `ANTHROPIC_API_KEY` and prints its estimate first. It stops once its spend passes $2 (`ARGS="--max-usd N"` raises the cap), and the last question can pass the cap by one answer. |
 | `make record-answers` | Records the live answers that CI replays. Needs `ANTHROPIC_API_KEY`, and prints its estimate first, at most $0.75 for all 9 runs. Recording all 9 cost $0.12 on 2026-11-26 (m4-release Notes). |
 | `make smoke` | Builds and starts the compose stack, checks it end to end, then tears it down. |
