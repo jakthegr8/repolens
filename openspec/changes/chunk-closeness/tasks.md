@@ -4,7 +4,7 @@ One group, one pull request.
 
 ## 1. A zoomed strip, and a chunk's lines with their closeness (PR `feat/chunk-closeness`)
 
-- [ ] 1.1 Write the failing tests first:
+- [x] 1.1 Write the failing tests first:
   - in `api/tests/answering/test_closeness.py`: `test_chunk_lines_with_their_closeness`,
     `test_replaced_index_is_410` and `test_unknown_chunk_is_404`;
   - in `web/src/components/WhyThisAnswer.test.tsx`: "shows how close each chunk is to the question" and "says when
@@ -14,11 +14,11 @@ One group, one pull request.
     position that is not digits, and passes the API's answer through.
 
   verify: they fail before 1.2 and 1.3.
-- [ ] 1.2 The endpoint: `closeness.py`, and its route in `main.py`. verify: `make api-lint api-types`, and the new
+- [x] 1.2 The endpoint: `closeness.py`, and its route in `main.py`. verify: `make api-lint api-types`, and the new
   API tests pass.
-- [ ] 1.3 The drawer: the zoomed strip, its rows as buttons, the lines panel, and the web route. verify: `make
+- [x] 1.3 The drawer: the zoomed strip, its rows as buttons, the lines panel, and the web route. verify: `make
   web-lint web-types web-test`, with the coverage floors met, and `npx next build` in `web/`.
-- [ ] 1.4 See it in a browser, against the API and the test database, with a chunk opened, in both themes.
+- [x] 1.4 See it in a browser, against the API and the test database, with a chunk opened, in both themes.
   verify: what the browser showed, in the notes.
 
 ## Workflow follow-up
@@ -31,3 +31,18 @@ One group, one pull request.
 - 2026-11-29, drafted at the maintainer's request, after they chose, from mockups, a zoomed strip whose rows open
   a chunk's lines, with each line shaded by its own similarity. No Claude model is called. The embedding model
   embeds a chunk's lines when the drawer asks for them.
+- 2026-11-29, built. The merged answer-similarity change was archived first, in this branch, so that its drawer
+  requirement could be rewritten. At the test commit every new test failed: the three API tests on the missing
+  route, which answered 404 where 200, 410 and 422 were expected, the web route's test on its missing module,
+  and four drawer tests on the missing ticks and row buttons.
+- 2026-11-29, checked here: `make api-lint api-types`, and the closeness and ledger tests, 17 passed; `make
+  web-lint web-types web-test`, 193 tests, at 99.03% statements, 96.82% branches, 99.57% functions and 99.85%
+  lines against floors of 97, 93, 98 and 98; and `npx next build`, which lists the new route. The contrast check
+  first failed on the panel's colours, so the lines sit on the cited lines' dark panel, and marked words have a
+  pair of their own, sage-100 on sun-800.
+- 2026-11-29, seen in a browser, against the API on port 8100 with bge-small and no Anthropic key, on a
+  throwaway database on the test server. tiny-shop was indexed, and "How is an order's total computed?" gave 8
+  chunks between 0.539 and 0.734, on a strip from 0.50 to 0.75 in steps of 0.05. Pressing app/orders.py:37-68
+  opened its 32 lines, with similarities from 0.42 to 0.66, blank lines unshaded and `order` marked, in the
+  light theme and the dark one. After a second ingest, pressing another chunk of that answer said its lines
+  were no longer in the index, as the API answered 410.
