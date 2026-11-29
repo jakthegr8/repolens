@@ -17,6 +17,32 @@ const dollars = (amount: number) =>
     maximumFractionDigits: 2,
   });
 
+const NEAR_LIMIT = 0.8; // design parameter: the share of the limit at which the header warns (spend-alerts)
+
+const SPEND_LOOKS = {
+  ok: "border-sage-200 bg-white text-sage-900 dark:border-sage-800 dark:bg-sage-900 dark:text-sage-100",
+  near: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  over: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200",
+};
+
+/** This month's spend, and against the limit when one is set, said in words as well as colour near and past it. */
+function MonthSpend({ month }: { month: Spend }) {
+  const { month_usd: spent, limit_usd: limit } = month;
+  const share = limit ? spent / limit : 0;
+  const state = limit === null ? "ok" : share >= 1 ? "over" : share >= NEAR_LIMIT ? "near" : "ok";
+  const note = { ok: "", near: " · near the limit", over: " · limit reached" }[state];
+  return (
+    <span
+      title="Estimated at list prices from RepoLens's own record of answers. Anthropic's console has the billed amount."
+      className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold ${SPEND_LOOKS[state]}`}
+    >
+      {limit === null
+        ? `${dollars(spent)} this month`
+        : `${dollars(spent)} of ${dollars(limit)} this month${note}`}
+    </span>
+  );
+}
+
 /** The API's status, whether answers are on, and this month's spend when they are, once the checks settle. */
 async function Status({ health, spend }: { health: Promise<Health>; spend: Promise<Spend | null> }) {
   const { status, answers } = await health;
@@ -32,16 +58,7 @@ async function Status({ health, spend }: { health: Promise<Health>; spend: Promi
           Claude answers on
         </span>
       )}
-      {answers === "enabled" && month && (
-        <span
-          title="Estimated at list prices from RepoLens's own record of answers. Anthropic's console has the billed amount."
-          className="inline-flex items-center rounded-full border border-sage-200 bg-white px-3 py-1 text-sm font-semibold text-sage-900 dark:border-sage-800 dark:bg-sage-900 dark:text-sage-100"
-        >
-          {month.limit_usd === null
-            ? `${dollars(month.month_usd)} this month`
-            : `${dollars(month.month_usd)} of ${dollars(month.limit_usd)} this month`}
-        </span>
-      )}
+      {answers === "enabled" && month && <MonthSpend month={month} />}
     </>
   );
 }

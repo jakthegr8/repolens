@@ -51,7 +51,7 @@ SPEND_LIMIT = "enforced_spend_limit_reached"
 STREAM_ERRORS_RETRIED = frozenset({"overloaded_error", "api_error"})
 
 Status = Literal["completed", "refused", "truncated", "failed"]
-FailureKind = Literal["upstream", "auth", "spend_limit"]
+FailureKind = Literal["upstream", "auth", "spend_limit", "billing"]
 Sleep = Callable[[float], Awaitable[None]]
 
 
@@ -149,6 +149,8 @@ def _judge(error: anthropic.APIError | httpx2.TransportError) -> _Verdict:
         return _Verdict(retry=kind in STREAM_ERRORS_RETRIED, kind="upstream", detail=kind)
     if status in (401, 403):
         return _Verdict(retry=False, kind="auth", detail=f"HTTP {status}")
+    if status == 402:  # `billing_error`: a billing or payment problem, such as no credit left
+        return _Verdict(retry=False, kind="billing", detail=f"HTTP {status}")
     if status == 429 and error.error_code == SPEND_LIMIT:
         return _Verdict(retry=False, kind="spend_limit", detail=SPEND_LIMIT)
     if status in (408, 429) or status >= 500:
