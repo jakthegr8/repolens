@@ -560,8 +560,9 @@ describe("IngestPanel", () => {
     });
     render(<IngestPanel pollMs={POLL_MS} onIndex={onIndex} />);
     await screen.findByText("No repository is indexed yet.");
-    // No index yet: the page is told so, once.
-    expect(onIndex.mock.calls).toEqual([[null]]);
+    // No index yet: the page is told so, once. The panel calls back from an effect, which React may run after the
+    // render this test waited for, so each check of a callback waits for it.
+    await vi.waitFor(() => expect(onIndex.mock.calls).toEqual([[null]]));
 
     // While the ingest runs, the index being served has not changed, so nothing more is said.
     report = [200, { index: null, last_attempt: running("embed") }];
@@ -572,10 +573,12 @@ describe("IngestPanel", () => {
     // Ready: the index is named by its source and revision.
     report = [200, { index: INDEX, last_attempt: null }];
     await screen.findByText("Files", { selector: "dt" });
-    expect(onIndex.mock.calls).toEqual([
-      [null],
-      [JSON.stringify(["/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"])],
-    ]);
+    await vi.waitFor(() =>
+      expect(onIndex.mock.calls).toEqual([
+        [null],
+        [JSON.stringify(["/sources/tiny-shop", "5d41402abc4b2a76b9719d911017c592"])],
+      ]),
+    );
   });
 
   it("passes the index's suggested questions on", async () => {
@@ -585,7 +588,7 @@ describe("IngestPanel", () => {
     render(<IngestPanel pollMs={POLL_MS} onSuggestions={onSuggestions} />);
 
     await screen.findByRole("heading", { name: "/sources/tiny-shop" });
-    expect(onSuggestions).toHaveBeenLastCalledWith(suggestions);
+    await vi.waitFor(() => expect(onSuggestions.mock.calls).toEqual([[suggestions]]));
   });
 
   it("passes no suggestions on for an index made before them", async () => {
@@ -594,7 +597,7 @@ describe("IngestPanel", () => {
     render(<IngestPanel pollMs={POLL_MS} onSuggestions={onSuggestions} />);
 
     await screen.findByRole("heading", { name: "/sources/tiny-shop" });
-    expect(onSuggestions).toHaveBeenLastCalledWith([]);
+    await vi.waitFor(() => expect(onSuggestions.mock.calls).toEqual([[[]]]));
   });
 
   it("names an index without a revision by its source", async () => {
@@ -605,7 +608,7 @@ describe("IngestPanel", () => {
     render(<IngestPanel pollMs={POLL_MS} onIndex={onIndex} />);
 
     await screen.findByRole("heading", { name: "/sources/tiny-shop" });
-    expect(onIndex.mock.calls).toEqual([[JSON.stringify(["/sources/tiny-shop", null])]]);
+    await vi.waitFor(() => expect(onIndex.mock.calls).toEqual([[JSON.stringify(["/sources/tiny-shop", null])]]));
   });
 
   it("keeps apart two indexes whose source and revision join to the same text", async () => {
