@@ -91,6 +91,29 @@ describe("Chat", () => {
     expect(screen.queryByRole("button", { name: SUGGESTIONS[1] })).toBeNull();
   });
 
+  it("offers the index's unasked suggestions when an answer's own were all asked", async () => {
+    const repeating = [
+      ...ANSWER_EVENTS.slice(0, 5),
+      sse("suggestions", { questions: [SUGGESTED[0]] }),
+      ...ANSWER_EVENTS.slice(5),
+    ];
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => eventStream(SUGGESTING_EVENTS))
+      .mockImplementationOnce(async () => eventStream(repeating));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
+
+    ask("How are passwords hashed?");
+    fireEvent.click(await screen.findByRole("button", { name: SUGGESTED[0] }));
+
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "app/auth.py:18-24" })).toHaveLength(2));
+    for (const suggestion of SUGGESTIONS) {
+      expect(await screen.findByRole("button", { name: suggestion })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: SUGGESTED[0] })).toBeNull();
+  });
+
   it("offers no suggestions while an answer runs", async () => {
     const stream = openStream();
     vi.stubGlobal("fetch", vi.fn(async () => stream.response));

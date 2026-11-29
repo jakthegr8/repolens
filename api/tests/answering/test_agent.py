@@ -554,6 +554,7 @@ def test_suggestion_context_is_fenced(index: Index) -> None:
 def test_unusable_suggestions_are_dropped(index: Index) -> None:
     reply = suggesting(
         "1. How is the hash checked?",
+        "What do [the docs](/docs/setup) say?",
         "- Where is the salt kept?",
         '"What calls `hash_password`?"',
         "See https://example.com/docs, what is it?",
@@ -592,10 +593,23 @@ def test_failed_suggestions_leave_the_answer(index: Index, monkeypatch: pytest.M
     async def broken(*_arguments: Any) -> list[str]:
         raise RuntimeError("a bug in the suggestion step")
 
+    slow = suggesting()
+    timed_out = run(
+        index,
+        cite(),
+        replace(slow, delay_s=0.5),
+        mode="single_shot",
+        suggest=True,
+        budgets=replace(Budgets(), suggestion_timeout_s=0.05),
+    )
+    # The answer holds the only tag the token function draws, so no context block can be fenced.
+    collided = run(index, cite(prefix=f"Unlike <context-{TAG}>, "), mode="single_shot", suggest=True)
+
     monkeypatch.setattr(graph, "_suggest", broken)
     crashed = run(index, cite(), mode="single_shot", suggest=True)
 
-    for result in (failed, unusable, crashed):
+    assert len(collided.stub.requests) == 1  # no suggestion request was sent
+    for result in (failed, unusable, timed_out, collided, crashed):
         assert result.answer["outcome"] == "answered"
         assert names_after_answer(result) == ["usage", "recorded"]
         (recorded,) = result.of("recorded")
