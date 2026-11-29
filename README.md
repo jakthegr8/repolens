@@ -17,6 +17,11 @@ answer then replaces it, keeping only the citations that the server checked agai
 model. After a normal end, an answer that no valid citation backs becomes "Not found in this codebase." Without
 an API key, RepoLens still searches, and cites every result.
 
+**Watch the demo:** [a video tour of the app and of how it was built](web/public/demo/repolens-demo.mp4). The app
+plays the same video from its "Watch the demo" button.
+
+![The home page: the Repository box with an example to try, the index report, and suggested questions](docs/screenshots/home.jpg)
+
 ![An answer about the tiny-shop fixture, with one citation opened to its lines](docs/screenshots/web-keyed-chip.jpg)
 
 Each answer opens a drawer that shows how it was made: the rewritten question, the retrieved chunks with their
@@ -432,7 +437,7 @@ Azure VM behind HTTPS and a password, as "Deploying the demo" in [RUNBOOK.md](RU
 | `web/` | The Next.js 16 app (TypeScript, Tailwind, ESLint, vitest). |
 | `evals/` | The golden questions, the fixture repositories they ask about, thresholds, and measured results. |
 | `openspec/` | Specs and changes. Each piece of work starts as a change with a proposal, spec deltas, a design and tasks. |
-| `docs/` | Architecture decision records in `adr/`, and the screenshots this README shows in `screenshots/`. |
+| `docs/` | Architecture decision records in `adr/`, and screenshots of the running app in `screenshots/`. |
 | `.github/` | The CI workflow and the pull-request template. |
 | `.claude/` | A read-only reviewer agent, and a hook that keeps coding agents out of `.env` files. |
 | `scripts/` | Helper scripts used by `make` and CI. |
