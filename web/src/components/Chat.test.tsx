@@ -114,6 +114,41 @@ describe("Chat", () => {
     expect(screen.queryByRole("button", { name: SUGGESTED[0] })).toBeNull();
   });
 
+  it("announces answers paused by the account", async () => {
+    const paused = (code: string) => [
+      sse("error", { code, message: "Answers are paused." }),
+      sse("done", { answer_id: 14 }),
+    ];
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => eventStream(paused("spend_limit")))
+      .mockImplementationOnce(async () => eventStream(paused("billing")))
+      .mockImplementationOnce(async () => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+    expect(await screen.findByText(/reached its monthly spend limit/)).toBeInTheDocument();
+
+    ask("How are passwords hashed?");
+    expect(await screen.findByText(/has a billing problem/)).toBeInTheDocument();
+    expect(screen.queryByText(/reached its monthly spend limit/)).toBeNull();
+
+    ask("How are passwords hashed?");
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(screen.queryByText(/has a billing problem/)).toBeNull();
+  });
+
+  it("announces nothing about the account for other failures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(ERROR_EVENTS)));
+    render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+
+    expect(await screen.findByText("The model API is overloaded. Try again in a minute.")).toBeInTheDocument();
+    expect(screen.queryByText(/answers are paused/i)).toBeNull();
+  });
+
   it("offers no suggestions while an answer runs", async () => {
     const stream = openStream();
     vi.stubGlobal("fetch", vi.fn(async () => stream.response));

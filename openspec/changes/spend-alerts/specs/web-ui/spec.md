@@ -18,9 +18,9 @@ SHALL show nothing for it.
 
 #### Scenario: Near and over the limit
 
-- **GIVEN** answers on and a limit of $5, with a spend of $4 or of $5.20
+- **GIVEN** answers on and a limit of $5, with a spend of $4.10 or of $5.20
 - **WHEN** the home page renders
-- **THEN** the header reads "$4.00 of $5 this month · near the limit", or "$5.20 of $5 this month · limit
+- **THEN** the header reads "$4.10 of $5 this month · near the limit", or "$5.20 of $5 this month · limit
   reached", each in its warning colour, and a spend under 80% of the limit reads as before
 - **AND** `web/src/app/page.test.tsx` ("marks the spend near and over the limit") proves it
 
