@@ -48,8 +48,9 @@ None.
 ## Impact
 
 - Code: `api/src/repolens/ingest/chunker.py`, `api/src/repolens/ingest/pipeline.py`, a new
-  `api/src/repolens/evals/chunking.py`, `api/src/repolens/evals/report.py` and `__main__.py`, the Makefile, and
-  their tests.
+  `api/src/repolens/evals/chunking.py`, `api/src/repolens/evals/retrieval.py`, whose checkouts and `measure` it
+  shares, `api/src/repolens/evals/report.py` and `__main__.py`, the Makefile, and their tests. AGENTS.md and
+  RUNBOOK.md name the new target.
 - Results: `evals/results/chunking.json` and `chunking.md`.
 - Dependencies: none new.
 - API spend: none. The run is local: the model, the secret scanner and the demo repository at its pinned commit
