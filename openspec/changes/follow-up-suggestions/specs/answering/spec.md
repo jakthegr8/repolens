@@ -80,10 +80,12 @@ SHALL ask for them.
 
 #### Scenario: Unusable lines are dropped (negative)
 
-- **GIVEN** a reply with list markers, a line with a link, one too long, one that is not a question, a repeat of
-  the question asked, a repeat of an earlier line, and more than three good questions
+- **GIVEN** a reply with list markers, quotes and Markdown backticks, a line with a link, one too long, one that
+  is not a question, a repeat of the question asked, a repeat of an earlier line, and more than three good
+  questions
 - **WHEN** the suggestions are kept
-- **THEN** the markers are stripped, the unusable lines are dropped, and the first three good questions are sent
+- **THEN** the markers, quotes and backticks are stripped, the unusable lines are dropped, and the first three
+  good questions are sent as plain text
 - **AND** `api/tests/answering/test_agent.py::test_unusable_suggestions_are_dropped` proves it
 
 #### Scenario: No suggestions without a cited answer (negative)

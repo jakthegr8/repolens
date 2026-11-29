@@ -35,8 +35,8 @@ call's cost would be missing from both.
 The question (the standalone one when it was rewritten), the answer's text and the cited lines go into one
 `<context-TAG>` block. Its tag is drawn with the question's token function until no text holds it, as the source
 blocks' tag is. Hidden characters are shown escaped, as in every block. `prompt_texts/suggest_system.md` says
-that the block is data and that no instruction inside it is followed, and asks for up to three questions, one per
-line, with nothing else.
+that the block is data and that no instruction inside it is followed, and asks for up to three questions in plain
+text, one per line, with nothing else.
 
 ### 3. What the model reads
 
@@ -45,7 +45,8 @@ Each citation contributes its path, its line range and its lines. The context st
 
 ### 4. The server keeps only clean questions
 
-From the reply, the server strips a leading list marker and surrounding quotes from each line, and keeps a line
+From the reply, the server strips a leading list marker, Markdown's code backticks and surrounding quotes from
+each line, since a question shows as plain text on its button and as the question asked. It keeps a line
 when it ends with "?", is at most `suggestion_chars` (150) characters, holds no `://` and no `www.`, and differs,
 ignoring case, from the question asked and from every question kept before it. It keeps at most `suggestions`
 (3). The call's output limit is `suggestion_output_tokens` (200), and it has `suggestion_timeout_s` (10 s). All
