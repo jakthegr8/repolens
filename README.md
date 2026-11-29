@@ -19,7 +19,7 @@ an API key, RepoLens still searches, and cites every result.
 plays the same video from its "Watch the demo" button.
 
 **Try the demo:** [repolens-demo.southindia.cloudapp.azure.com](https://repolens-demo.southindia.cloudapp.azure.com)
-runs the app on one Azure VM, behind HTTPS and a password. The password is shared on request.
+runs the app on one Azure VM, behind HTTPS and a password. The password is shared on request: see [Author](#author).
 
 ![The home page: the Repository box with an example to try, the index report, and suggested questions](docs/screenshots/home.jpg)
 
@@ -212,8 +212,9 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   index's not yet asked when an answer has none), watch each answer stream in, open each
   citation's lines, highlighted, and read the session's estimated cost. Indexing another repository, or a new
   revision, starts a new conversation. With answers on, the header shows this month's spend from `GET /spend`.
-  A button plays the demo video, and `WEB_EXAMPLE_SOURCE` can offer an example repository. The page reaches
-  the API through the web app's own `/api/` routes. The tests sit beside each component in `web/src/`.
+  A button plays the demo video, and `WEB_EXAMPLE_SOURCE` can offer an example repository. A footer names the
+  author and links to contact, source and licence. The page reaches the API through the web app's own `/api/`
+  routes. The tests sit beside each component in `web/src/`.
 - **Cost.** Every answer reports its tokens and an estimated cost, from list prices dated in the code
   ([test_llm.py](api/tests/answering/test_llm.py)).
 
@@ -601,6 +602,12 @@ of statements, 93% of branches, 98% of functions and 98% of lines. Those floors 
 `make api-test` measures line and branch coverage over the `repolens` package, prints the table, and fails below
 93% in total. That floor is a parameter, set in [pyproject.toml](api/pyproject.toml), and a test keeps this
 sentence equal to it.
+
+## Author
+
+RepoLens is built by Arun Kumar Jayakodi: [akj.is-a.dev](https://akj.is-a.dev) and
+[GitHub](https://github.com/jakthegr8). For questions, or for the live demo's password, use the
+[contact section](https://akj.is-a.dev/#contact) of akj.is-a.dev.
 
 ## Licence
 
