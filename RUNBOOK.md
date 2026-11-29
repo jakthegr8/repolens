@@ -124,6 +124,10 @@ You need:
    To show this month's spend against a limit in the header, add the monthly limit set in Anthropic's console
    for the demo's key, such as `REPOLENS_SPEND_LIMIT_USD=20`, as a line of `deploy/demo.conf`.
 
+   To offer visitors an example to index, add a public repository as another line, such as
+   `REPOLENS_EXAMPLE_SOURCE=https://github.com/<owner>/<repo>`. The form then shows it under the box, and one press
+   puts it there.
+
 5. Still in `~/repolens` on the VM, store the Anthropic key without echoing it or keeping it in the shell's
    history. Then make every `docker compose` command on the VM use the overlay and the settings file, as the rest
    of this runbook assumes, and start the stack. The first build takes several minutes.
