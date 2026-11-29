@@ -113,7 +113,7 @@ if refused="$("${compose[@]}" exec -T api sh -c 'touch /sources/written-by-the-a
 fi
 grep -q "Read-only file system" <<<"$refused" || fail "the write to /sources failed for another reason: $refused"
 
-# With no network at all, the image still loads its model, the voyage-code-4 tokenizer and the four grammars,
+# With no network at all, the image still loads its model, the voyage-code-4 tokenizer and the ten grammars,
 # and runs gitleaks and git.
 image="repolens-smoke-api"
 docker image inspect "$image" >/dev/null 2>&1 || fail "no image named $image: compose named the API image differently"
@@ -122,7 +122,8 @@ from repolens.config import Settings
 from repolens.embeddings import counting_tokenizer, fetch, load_embedder
 from repolens.ingest.chunker import chunk_file
 embedder = load_embedder(Settings().embedder)
-assert all(chunk_file(path, "x = 1\n", embedder) for path in ("a.py", "a.ts", "a.tsx", "a.js"))
+paths = ("a.py", "a.ts", "a.tsx", "a.js", "a.go", "a.java", "a.rs", "a.cs", "a.rb", "a.php")
+assert all(chunk_file(path, "x = 1\n", embedder) for path in paths)
 assert counting_tokenizer(fetch("voyage-code-4")).encode("def add(a, b):").ids
 ' >/dev/null || fail "the image needs the network for its model, the voyage-code-4 tokenizer or its grammars"
 docker run --rm --network none --entrypoint gitleaks "$image" version >/dev/null || fail "gitleaks does not run offline"

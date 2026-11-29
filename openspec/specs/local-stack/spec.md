@@ -77,7 +77,7 @@ tell the model loader to stay offline.
 #### Scenario: Offline check (negative)
 
 - **WHEN** the API image runs with `docker run --network none`, loading the embedder, the voyage-code-4 tokenizer
-  and the four grammars, and running `gitleaks version`
+  and the ten grammars, and running `gitleaks version`
 - **THEN** each one loads or runs from files in the image. A download attempt would fail without a network,
   so a pass proves none was needed.
 - **AND** `scripts/compose-smoke.sh` proves it

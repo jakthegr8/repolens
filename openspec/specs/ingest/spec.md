@@ -408,7 +408,7 @@ never passes for a default index.
 
 - **GIVEN** chunking options with syntax off and a budget of 750
 - **WHEN** tiny-shop is ingested with them
-- **THEN** the index records the chunker version `2+lines-750`, and every chunk of `app/orders.py` is a window
+- **THEN** the index records the chunker version followed by `+lines-750`, as in `3+lines-750`, and every chunk of `app/orders.py` is a window
 - **AND** `api/tests/ingest/test_pipeline.py::test_a_chunking_variant_is_named_in_its_index` proves it
 
 #### Scenario: Only the defaults keep the plain version (negative)

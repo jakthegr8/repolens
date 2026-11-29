@@ -67,6 +67,11 @@ RepoLens has its own chunker over tree-sitter, following the split-then-merge ap
 
 ## Since
 
+- 2026-11-29, `chunking-sweep`: the budget was measured, as "Would change if" asked. With bge-small on both
+  targets, `make eval-chunking` compared line windows at 1,500 with syntax chunks at 750, 1,500 and 3,000
+  ([chunking.md](../../evals/results/chunking.md)). 3,000 gave the same chunks and scores as 1,500. On the demo,
+  line windows ranked the expected file higher in hybrid mode, MRR@10 0.58 against 0.44, with the same hit@5:
+  one run on 16 questions, so a lead rather than a finding. The default stays syntax chunks at 1,500.
 - 2026-11-29, `chunk-languages`: more languages were needed, as above. Go, Java, Rust, C#, Ruby and PHP
   follow their syntax trees too, each with its official grammar (`tree-sitter-go`, `tree-sitter-java`,
   `tree-sitter-rust`, `tree-sitter-c-sharp`, `tree-sitter-ruby` and `tree-sitter-php`, pinned by hash in
