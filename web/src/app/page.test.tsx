@@ -156,7 +156,8 @@ describe("Home", () => {
     api(async () => report({}));
 
     const html = await render();
-    // The page's own footer comes after <main>; the chat's session-cost footer sits inside it.
+    // The page's own footer comes after <main>, once; the chat's session-cost footer sits inside it.
+    expect(html.match(/<\/main>\s*<footer/g)).toHaveLength(1);
     const footer = /<\/main>\s*<footer[^>]*>([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? "";
     const links = [...footer.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attributes, text]) => ({
       href: /href="([^"]*)"/.exec(attributes)?.[1],
@@ -173,9 +174,10 @@ describe("Home", () => {
     ]);
     expect(footer).toContain("Built by");
     expect(footer).toContain("© 2026 Arun Kumar Jayakodi");
-    // The contact is the author's own site: the page holds no mail address to scrape.
+    // The contact is the author's own site: the page holds no mail address to scrape. The address check reads the
+    // markup without its scripts, whose payloads may hold text such as `package@1.2.3`.
     expect(html).not.toContain("mailto:");
-    expect(html).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
+    expect(html.replace(/<script[\s\S]*?<\/script>/g, "")).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
   });
 
   it("offers the demo behind a button", async () => {
