@@ -69,6 +69,8 @@ export const PAIRS: Pair[] = [
   { text: "text-sage-400", on: "dark:bg-sage-950", where: "cited line numbers" },
   { text: "text-sage-300", on: "dark:bg-sage-950", where: "the cited lines' permalink and notes" },
   { text: "text-emerald-300", on: "dark:bg-sage-950", where: "the cited lines' check label" },
+  // A chunk's lines in the "Why this answer" drawer sit on the same dark panel, with marked words.
+  { text: "text-sage-100", on: "bg-sun-800", where: "words a chunk's lines share with the question" },
   // The "Why this answer" button: white, or sage-900 in the dark theme, with teal text on hover.
   { text: "hover:text-lens-800", on: "bg-white", where: "the Why this answer button, hovered" },
   { text: "dark:hover:text-lens-300", on: "dark:bg-sage-900", where: "the Why this answer button, hovered" },

@@ -57,66 +57,223 @@ function Count({ value, format = (n) => Math.round(n).toLocaleString("en-US") }:
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-// Dots closer than this, as a share of the scale, go on separate rows. A parameter, sized to the drawer's width.
-const DOT_GAP = 0.07;
+// The strip's tick steps, smallest first, and the most gaps it may have between ticks. Parameters, sized to the
+// drawer's width (chunk-closeness, design decision 5).
+const STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5];
+const MOST_GAPS = 8;
 
-/** The chunks that have a similarity, each placed along the scale, and on the lowest row where it touches none. */
-function place(hits: Hit[]) {
-  const dots = hits.flatMap((hit) =>
-    typeof hit.similarity === "number"
-      ? [{ rank: hit.rank, at: Math.min(1, Math.max(0, hit.similarity)), row: 0 }] // a negative value sits at 0
-      : [],
-  );
-  const rows: number[][] = [];
-  for (const dot of [...dots].sort((a, b) => a.at - b.at)) {
-    dot.row = rows.findIndex((taken) => taken.every((at) => dot.at - at >= DOT_GAP));
-    if (dot.row === -1) dot.row = rows.push([]) - 1;
-    rows[dot.row].push(dot.at);
+/** The ticks around the lowest and highest value, at the smallest step that needs at most MOST_GAPS gaps. */
+function ticksAround(low: number, high: number): number[] {
+  // Rounded, so a value on a tick is not pushed past it by floating-point error.
+  const steps = (value: number, step: number) => Math.round((value / step) * 1e9) / 1e9;
+  const span = (step: number) => {
+    const first = Math.floor(steps(low, step));
+    return [first, Math.max(Math.ceil(steps(high, step)), first + 1)];
+  };
+  let step = STEPS[0];
+  for (step of STEPS) {
+    const [first, last] = span(step);
+    if (last - first <= MOST_GAPS) break;
   }
-  return { dots, rows: rows.length };
+  const [first, last] = span(step);
+  return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+}
+
+// The lines of one chunk, as `GET /answers/{id}/chunks/{position}` gives them.
+type ChunkLines = {
+  compared_with: string;
+  lines: { number: number; text: string; similarity: number | null }[];
+};
+type Opened = { position: number; lines?: ChunkLines; error?: string };
+
+const GONE = "These lines are no longer in the index: a later ingest replaced it.";
+
+function isChunkLines(value: unknown): value is ChunkLines {
+  return isObject(value) && Array.isArray(value.lines) && value.lines.every(isObject);
+}
+
+/** A chunk's lines from the API, or what to say instead. */
+async function loadLines(answerId: number, position: number): Promise<Omit<Opened, "position">> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/answers/${answerId}/chunks/${position}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
+    });
+  } catch {
+    return { error: "The chunk's lines could not be loaded." };
+  }
+  if (response.status === 410) return { error: GONE };
+  if (!response.ok) return { error: await errorMessage(response) };
+  const body: unknown = await response.json().catch(() => null);
+  return isChunkLines(body) ? { lines: body } : { error: "The web server sent lines this page cannot read." };
+}
+
+// A word's parts, so `apply_discount` and `verifyToken` count as their words (design decision 7).
+const WORD = /[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+/g;
+// Words of a question too common to mark.
+const QUESTION_WORDS = new Set(
+  "the and for how does did what where which when who why are was were with from this that into its can there their have has".split(" "),
+);
+const singular = (word: string) => word.toLowerCase().replace(/s$/, "");
+
+/** The words of the compared text worth marking: three letters or more, and not a question word. */
+function wordsOf(text: string): Set<string> {
+  const words = (text.match(WORD) ?? []).filter((word) => word.length >= 3 && !QUESTION_WORDS.has(word.toLowerCase()));
+  return new Set(words.map(singular));
+}
+
+/** The line as text, with each word it shares with the compared text marked. */
+function marked(text: string, words: Set<string>): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let shown = 0;
+  for (const match of text.matchAll(WORD)) {
+    if (!words.has(singular(match[0]))) continue;
+    parts.push(
+      text.slice(shown, match.index),
+      <mark key={match.index} className="rounded-sm bg-sun-800 text-sage-100">
+        {match[0]}
+      </mark>,
+    );
+    shown = match.index + match[0].length;
+  }
+  parts.push(text.slice(shown));
+  return parts;
+}
+
+/** A chunk's lines, each shaded from the chunk's least similar line to its most, with its similarity printed. */
+function Lines({ lines }: { lines: ChunkLines }) {
+  const scored = lines.lines.flatMap((line) => (typeof line.similarity === "number" ? [line.similarity] : []));
+  const [least, most] = [Math.min(...scored), Math.max(...scored)];
+  const words = wordsOf(String(lines.compared_with));
+  return (
+    <>
+      <p className="text-xs text-sage-600 dark:text-sage-400">{`Compared with: ${lines.compared_with}`}</p>
+      {/* Dark in both themes, as cited lines are. */}
+      <div className="overflow-x-auto rounded-2xl bg-sage-950 py-1.5 font-mono text-xs leading-6 text-sage-100">
+        {lines.lines.map((line) => {
+          const shade =
+            typeof line.similarity === "number" ? (most > least ? (line.similarity - least) / (most - least) : 1) : undefined;
+          return (
+            <div
+              key={line.number}
+              data-line={line.number}
+              data-shade={shade?.toFixed(2)}
+              style={
+                shade === undefined
+                  ? undefined
+                  : // At most 40%, where the sage-300 numbers still meet AA on sage-950, at 5.5:1.
+                    { backgroundColor: `color-mix(in srgb, var(--color-lens-500) ${Math.round(6 + 34 * shade)}%, transparent)` }
+              }
+              className="grid w-max min-w-full grid-cols-[3rem_3.5rem_1fr] gap-2 pr-3"
+            >
+              <span className="text-right text-sage-300">{line.number}</span>
+              <span data-similarity className="text-right text-sage-300">
+                {typeof line.similarity === "number" ? line.similarity.toFixed(2) : "—"}
+              </span>
+              <span className="whitespace-pre">
+                {marked(String(line.text), words)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-sm text-sage-600 dark:text-sage-400">
+        Each line is embedded on its own, without the chunk&apos;s header, and shaded from the chunk&apos;s least similar
+        line to its most. Marked words also appear in the text it was compared with.
+      </p>
+    </>
+  );
 }
 
 /**
- * Each chunk's similarity to the question, on a straight scale from 0 to 1, with the question at 1. Hidden from
- * screen readers, since the table's Similarity column says the same in words.
+ * Each chunk's similarity to the question, on a strip zoomed to this answer's chunks, one row per chunk, closest
+ * first. Each row is a button that opens the chunk's lines below the strip.
  */
-function Closeness({ hits }: { hits: Hit[] }) {
-  const { dots, rows } = place(hits);
-  if (dots.length === 0) return <p>Not recorded for this answer.</p>;
+function Closeness({ hits, answerId }: { hits: Hit[]; answerId: number }) {
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const rows = hits
+    .map((hit, position) => ({ hit, position, similarity: hit.similarity }))
+    .filter((row): row is typeof row & { similarity: number } => typeof row.similarity === "number")
+    .sort((a, b) => b.similarity - a.similarity);
+  if (rows.length === 0) return <p>Not recorded for this answer.</p>;
+  const ticks = ticksAround(rows[rows.length - 1].similarity, rows[0].similarity);
+  const [low, high] = [ticks[0], ticks[ticks.length - 1]];
+  const at = (value: number) => `${((100 * (value - low)) / (high - low)).toFixed(2)}%`;
+  const chunk = (hit: Hit) => `${hit.path}:${hit.start_line}-${hit.end_line}`;
+
+  async function open(position: number) {
+    if (opened?.position === position) return setOpened(null); // pressed again, it closes
+    setOpened({ position });
+    const loaded = await loadLines(answerId, position);
+    // Another row may have been pressed while this one loaded.
+    setOpened((current) => (current?.position === position ? { position, ...loaded } : current));
+  }
+
+  const shown = opened === null ? undefined : hits[opened.position];
   return (
     <>
-      <div aria-hidden="true" data-similarity-scale className="relative mx-3" style={{ height: `${2.5 + rows * 1.5}rem` }}>
-        <span className="absolute inset-x-0 bottom-6 h-px bg-sage-300 dark:bg-sage-700" />
-        {[0, 0.5, 1].map((tick) => (
-          <span
-            key={tick}
-            style={{ left: `${100 * tick}%` }}
-            className="absolute bottom-0 -translate-x-1/2 font-mono text-xs text-sage-600 dark:text-sage-400"
-          >
-            {tick}
+      <div data-similarity-scale className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-0.5">
+          {rows.map(({ hit, position, similarity }) => (
+            <li key={position}>
+              <button
+                type="button"
+                data-chunk={hit.rank}
+                aria-pressed={opened?.position === position}
+                aria-label={`${chunk(hit)}, similarity ${similarity.toFixed(3)}`}
+                onClick={() => open(position)}
+                className="grid w-full grid-cols-[minmax(0,15rem)_1fr] items-center gap-3 rounded-xl px-2 py-1 text-left transition hover:bg-sage-50 aria-pressed:ring-2 aria-pressed:ring-lens-700 dark:hover:bg-sage-850 dark:aria-pressed:ring-lens-400"
+              >
+                <span className="truncate font-mono text-xs">
+                  {chunk(hit)} <span className="text-sage-600 dark:text-sage-400">{similarity.toFixed(3)}</span>
+                </span>
+                <span aria-hidden="true" className="relative mx-2.5 h-5">
+                  <span className="absolute inset-x-0 top-1/2 h-px bg-sage-200 dark:bg-sage-700" />
+                  <span
+                    data-dot
+                    style={{ left: at(similarity) }}
+                    className="absolute top-1/2 grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-lens-700 text-xs font-bold text-white dark:bg-lens-400 dark:text-sage-950"
+                  >
+                    {hit.rank}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div aria-hidden="true" className="grid grid-cols-[minmax(0,15rem)_1fr] gap-3 px-2">
+          <span />
+          <span className="relative mx-2.5 h-5 border-t border-sage-300 dark:border-sage-700">
+            {ticks.map((tick) => (
+              <span
+                key={tick}
+                data-tick
+                style={{ left: at(tick) }}
+                className="absolute top-1 -translate-x-1/2 font-mono text-xs text-sage-600 dark:text-sage-400"
+              >
+                {tick.toFixed(2)}
+              </span>
+            ))}
           </span>
-        ))}
-        <span
-          data-question
-          style={{ left: "100%" }}
-          className="absolute bottom-[1.15rem] size-3 -translate-x-1/2 rotate-45 rounded-sm border-2 border-lens-700 bg-white dark:border-lens-400 dark:bg-sage-900"
-        />
-        {dots.map((dot, i) => (
-          <span
-            key={i}
-            data-chunk={dot.rank}
-            data-row={dot.row}
-            style={{ left: `${(100 * dot.at).toFixed(2)}%`, bottom: `${2 + 1.5 * dot.row}rem` }}
-            className="absolute grid size-5 -translate-x-1/2 place-items-center rounded-full bg-lens-700 text-xs font-bold text-white dark:bg-lens-400 dark:text-sage-950"
-          >
-            {dot.rank}
-          </span>
-        ))}
+        </div>
       </div>
       <p className="text-sm text-sage-600 dark:text-sage-400">
-        Each number is a chunk&apos;s rank in the table, placed by its cosine similarity to the question. The question
-        itself sits at 1.
+        {`Each row is a chunk, its rank on the dot, placed by its cosine similarity to the question. The strip spans only this answer's chunks, ${low.toFixed(2)} to ${high.toFixed(2)}, so small differences look large. Press a chunk to read its lines.`}
       </p>
+      {opened !== null && shown && (
+        <section aria-label={`Lines of ${chunk(shown)}`} className="flex flex-col gap-2">
+          {opened.error ? (
+            <p role="alert" className="font-semibold text-rose-700 dark:text-rose-300">
+              {opened.error}
+            </p>
+          ) : opened.lines ? (
+            <Lines lines={opened.lines} />
+          ) : (
+            <p className="text-sage-600 dark:text-sage-400">Loading lines…</p>
+          )}
+        </section>
+      )}
     </>
   );
 }
@@ -145,7 +302,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 
 // Every value from the row is rendered as text: the question, the tool inputs and the paths come from the user, the
 // model or the repository.
-function Row({ row }: { row: LedgerRow }) {
+function Row({ row, answerId }: { row: LedgerRow; answerId: number }) {
   const { usage } = row;
   const best = Math.max(0, ...row.retrieved.map((hit) => (typeof hit.score === "number" ? hit.score : 0)));
   return (
@@ -205,7 +362,7 @@ function Row({ row }: { row: LedgerRow }) {
       </Part>
       {row.retrieved.length > 0 && (
         <Part title="Closeness to the question">
-          <Closeness hits={row.retrieved} />
+          <Closeness hits={row.retrieved} answerId={answerId} />
         </Part>
       )}
       <Part title="Tool steps">
@@ -382,7 +539,7 @@ export function WhyThisAnswer({ answerId }: { answerId: number }) {
               </div>
             </>
           )}
-          {row && <Row row={row} />}
+          {row && <Row row={row} answerId={answerId} />}
         </section>
       )}
     </div>
