@@ -1,4 +1,4 @@
-# RepoLens
+# RepoLens [![Try the demo](https://img.shields.io/badge/Try_the_demo-0078D4?style=for-the-badge)](https://repolens-demo.southindia.cloudapp.azure.com)
 
 [![ci](https://github.com/jakthegr8/repolens/actions/workflows/ci.yml/badge.svg)](https://github.com/jakthegr8/repolens/actions/workflows/ci.yml)
 
