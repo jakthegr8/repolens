@@ -53,3 +53,6 @@ One group, one pull request.
   set check and for `chunking.md` without `chunking.json`, the dropped empty-variants guard, which no command
   could reach, and a legend that says Markdown is cut at its headings in both methods. Not changed: a variant
   given twice is measured once, and a hand-edited results file that lacks a mode fails with a KeyError.
+- 2026-11-29, `make check` passed here, with the results committed: 496 API tests passed and 2 skipped, at
+  95.22% coverage against a floor of 93%, the web's 188 tests, the eval smoke, and `make eval-report` with the
+  new table. No web file changed, so `npx next build` was not run.
