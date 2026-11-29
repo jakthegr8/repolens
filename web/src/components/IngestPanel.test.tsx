@@ -539,10 +539,12 @@ describe("IngestPanel", () => {
         [500, { detail: "the web server failed" }],
       ];
       for (const reply of unreadable) {
-        api({ "GET /api/example": [reply], "GET /api/repos/current": [NOTHING] });
+        const fake = api({ "GET /api/example": [reply], "GET /api/repos/current": [NOTHING] });
         const panel = render(<IngestPanel pollMs={POLL_MS} />);
         await screen.findByText("No repository is indexed yet.");
         await settle();
+        // The form did ask, and what came back gave it nothing to show.
+        expect(fake.calls.map((call) => call.key)).toContain("GET /api/example");
         expect(screen.queryByText(/^Example/), JSON.stringify(reply)).toBeNull();
         panel.unmount();
       }
