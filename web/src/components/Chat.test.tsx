@@ -139,6 +139,30 @@ describe("Chat", () => {
     expect(screen.queryByText(/has a billing problem/)).toBeNull();
   });
 
+  it("keeps the account banner up while the next answer runs", async () => {
+    const stream = openStream();
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () =>
+        eventStream([sse("error", { code: "billing", message: "Answers are paused." }), sse("done", { answer_id: 15 })]),
+      )
+      .mockImplementationOnce(async () => stream.response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+    expect(await screen.findByText(/has a billing problem/)).toBeInTheDocument();
+
+    ask("How are passwords hashed?");
+    expect(await screen.findByRole("button", { name: "Answering" })).toBeInTheDocument();
+    expect(screen.getByText(/has a billing problem/)).toBeInTheDocument();
+
+    stream.send(ANSWER_EVENTS);
+    stream.close();
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(screen.queryByText(/has a billing problem/)).toBeNull();
+  });
+
   it("announces nothing about the account for other failures", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => eventStream(ERROR_EVENTS)));
     render(<Chat answers="enabled" />);

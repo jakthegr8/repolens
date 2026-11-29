@@ -90,10 +90,16 @@ describe("Home", () => {
   });
 
   it("marks the spend near and over the limit", async () => {
-    const header = async (month_usd: number) => {
-      api(async () => report({}), async () => Response.json({ month_usd, limit_usd: 5 }));
+    const header = async (month_usd: number, limit_usd = 5) => {
+      api(async () => report({}), async () => Response.json({ month_usd, limit_usd }));
       return /<header[^>]*>([\s\S]*?)<\/header>/.exec(await render())?.[1] ?? "";
     };
+
+    // On the line, in cents, so floating point cannot move it: 2.4 is 80% of 3.
+    expect(await header(4)).toContain("$4 of $5 this month · near the limit");
+    expect(await header(2.4, 3)).toContain("$2.40 of $3 this month · near the limit");
+    expect(await header(5)).toContain("$5 of $5 this month · limit reached");
+    expect(await header(0, 0)).toContain("$0 of $0 this month · limit reached");
 
     const near = await header(4.1);
     expect(near).toContain("$4.10 of $5 this month · near the limit");
