@@ -59,8 +59,8 @@ Invalid input, a missing index, an embedder mismatch or an embedder that cannot 
 When asked to, after an answer with outcome `answered`, the run SHALL make one call to the rewrite model with the
 question, the answer and its cited lines in a fenced context block, and send its usable lines as `suggestions`,
 `{"questions": [...]}`, before `usage`. A line is usable when it ends with "?", fits the length limit, holds no
-link and repeats no earlier question; at most three are sent. The call's tokens SHALL count in the usage. `/ask`
-SHALL ask for them.
+link and repeats neither the question nor an earlier line; at most three are sent. The call's tokens SHALL count
+in the usage. `/ask` SHALL ask for them.
 
 #### Scenario: Suggestions follow a cited answer
 
@@ -80,9 +80,9 @@ SHALL ask for them.
 
 #### Scenario: Unusable lines are dropped (negative)
 
-- **GIVEN** a reply with list markers, quotes and Markdown backticks, a line with a link, one too long, one that
-  is not a question, a repeat of the question asked, a repeat of an earlier line, and more than three good
-  questions
+- **GIVEN** a reply with list markers, quotes and Markdown backticks, lines with a URL, a `www.` host or a
+  Markdown link, one too long, one that is not a question, a repeat of the question asked, a repeat of an earlier
+  line, and more than three good questions
 - **WHEN** the suggestions are kept
 - **THEN** the markers, quotes and backticks are stripped, the unusable lines are dropped, and the first three
   good questions are sent as plain text
@@ -97,7 +97,8 @@ SHALL ask for them.
 
 #### Scenario: A failed call leaves the answer (negative)
 
-- **GIVEN** a cited answer, then a suggestion call that fails, or one whose reply has no usable line
+- **GIVEN** a cited answer, then a suggestion call that fails, times out or has no usable line, a context that
+  holds every tag the token function draws, or a suggestion step that raises
 - **WHEN** the run ends
 - **THEN** no `suggestions` event and no `step` or `reset` event follows the answer, and the answer, `usage` and
   the ledger row are written as without suggestions
