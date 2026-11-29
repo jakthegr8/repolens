@@ -1,4 +1,4 @@
-# RepoLens [![Try the demo](docs/badges/try-the-demo.svg)](https://repolens-demo.southindia.cloudapp.azure.com)
+# RepoLens <a href="https://repolens-demo.southindia.cloudapp.azure.com"><img align="right" src="docs/badges/try-the-demo.svg" alt="Try the demo"></a>
 
 [![ci](https://github.com/jakthegr8/repolens/actions/workflows/ci.yml/badge.svg)](https://github.com/jakthegr8/repolens/actions/workflows/ci.yml)
 
