@@ -67,6 +67,16 @@ export const ANSWER_EVENTS = [
   sse("done", { answer_id: 12 }),
 ];
 
+/** The questions an answer's `suggestions` event offers next. */
+export const SUGGESTED = ["How is the salt stored?", "Where is verify_password called?"];
+
+/** The same run as `ANSWER_EVENTS`, with `suggestions` between `answer` and `usage`. */
+export const SUGGESTING_EVENTS = [
+  ...ANSWER_EVENTS.slice(0, 5),
+  sse("suggestions", { questions: SUGGESTED }),
+  ...ANSWER_EVENTS.slice(5),
+];
+
 /** A run that fails before any model call: `error`, then `done`, and no `answer`. Its ledger row is still written. */
 export const ERROR_EVENTS = [
   sse("error", { code: "upstream", message: "The model API is overloaded. Try again in a minute." }),

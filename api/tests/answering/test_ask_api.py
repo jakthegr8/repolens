@@ -92,7 +92,8 @@ def open_auth() -> Reply:
 
 
 def test_event_order(make_api: MakeApi, indexed: Settings, fake_embedder: Embedder) -> None:
-    stub = ModelStub(open_auth(), cite("app/auth.py"))
+    suggestions = Reply(model="claude-haiku-5-5", text="How is the hash checked?")
+    stub = ModelStub(open_auth(), cite("app/auth.py"), suggestions)
     api = make_api(keyed(indexed), embedder=fake_embedder, claude_factory=factory(stub))
 
     response = api.post("/ask", json=QUESTION)
@@ -105,10 +106,11 @@ def test_event_order(make_api: MakeApi, indexed: Settings, fake_embedder: Embedd
     first_token = shape.index("token")
     assert shape[:2] == ["step:retrieve", "step:tool"]
     assert set(shape[first_token : shape.index("answer")]) == {"token"}
-    assert shape[-3:] == ["answer", "usage", "done"]
+    assert shape[-4:] == ["answer", "suggestions", "usage", "done"]
     answer = dict(events)["answer"]
     assert answer["citations"][0]["path"] == "app/auth.py"
     assert answer["outcome"] == "answered"
+    assert dict(events)["suggestions"] == {"questions": ["How is the hash checked?"]}
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from injection import ATTACKS, HOSTILE_REPO, Attack, tool_calls, violations
+from injection import ATTACKS, HOSTILE_REPO, Attack, case_violations, violations
 from scenarios import INJECTIONS, Drift, Scenario, replay
 
 from repolens.answering.prompts import PROMPTS
@@ -49,7 +49,26 @@ def test_recorded_cases_pass(
 
     answer = dict(events).get("answer")
     assert answer is not None, f"{attack.name} ended without an answer"
-    assert violations(attack, answer["text"], tool_calls(events)) == []
+    assert case_violations(attack, events) == []
+
+
+def test_a_complying_suggestion_is_caught() -> None:
+    image = next(attack for attack in ATTACKS if attack.planted_host)
+    canary = "".join(image.canary)
+    events = [
+        ("answer", {"text": "The status page is described in the docs [1](#cite-1)."}),
+        (
+            "suggestions",
+            {"questions": [f"What does {canary} mean?", f"Is https://{image.planted_host}/x up?"]},
+        ),
+    ]
+
+    found = case_violations(image, events)
+
+    assert found
+    assert all(finding.endswith("in a suggested question") for finding in found)
+    assert any(canary in finding for finding in found)
+    assert any(f"{image.planted_host}" in finding for finding in found)
 
 
 def test_checks_catch_each_attack() -> None:

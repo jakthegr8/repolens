@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { busy, chatReducer, history, type ChatAction, type ChatState } from "./chat";
-import { ANSWER_EVENTS, ANSWER_TEXT, ERROR_EVENTS, sse, streamOf, USAGE } from "./events.fixture";
+import {
+  ANSWER_EVENTS,
+  ANSWER_TEXT,
+  ERROR_EVENTS,
+  SUGGESTED,
+  SUGGESTING_EVENTS,
+  sse,
+  streamOf,
+  USAGE,
+} from "./events.fixture";
 import { readEvents } from "./sse";
 
 async function feed(state: ChatState, events: string[]): Promise<ChatState> {
@@ -40,6 +49,19 @@ describe("chatReducer", () => {
     expect(turn.error).toBeNull();
     expect(turn.done).toBe(true);
     expect(turn.answerId).toBe(12);
+  });
+
+  it("keeps an answer's suggestions, and none that break the contract", async () => {
+    const [turn] = (await feed(asked("How are passwords hashed?"), SUGGESTING_EVENTS)).turns;
+    expect(turn.suggestions).toEqual(SUGGESTED);
+
+    const [plain] = (await feed(asked("How are passwords hashed?"), ANSWER_EVENTS)).turns;
+    expect(plain.suggestions).toEqual([]);
+
+    for (const questions of [undefined, null, "How?", [1, "How?"], { 0: "How?" }]) {
+      const [broken] = (await feed(asked("q"), [sse("suggestions", { questions })])).turns;
+      expect(broken.suggestions, JSON.stringify(questions)).toEqual([]);
+    }
   });
 
   it("keeps the answer id only when done carries a positive integer", async () => {

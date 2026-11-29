@@ -6,6 +6,7 @@ A scripted reply can be built from the request it answers, so it can cite the ha
 
 import asyncio
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -76,8 +77,12 @@ def run(
     history: tuple[Turn, ...] = (),
     mode: graph.Mode = "agent",
     budgets: Budgets | None = None,
+    suggest: bool = False,
+    token: Callable[[int], str] = lambda _size: TAG,
 ) -> Run:
     stub = ModelStub(*script)
+    # Only the tests of suggestions pass the flag, so every other test calls `answer()` as `/ask` did before.
+    options: dict[str, Any] = {"suggest": True} if suggest else {}
 
     async def go() -> list[tuple[str, dict[str, Any]]]:
         async with await psycopg.AsyncConnection.connect(index.url) as conn:
@@ -95,7 +100,8 @@ def run(
                     history=history,
                     mode=mode,
                     budgets=budgets if budgets is not None else Budgets(),
-                    token=lambda _size: TAG,
+                    token=token,
+                    **options,
                 )
             ]
 
@@ -488,3 +494,105 @@ def spy_on_search(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr("repolens.answering.graph.search", spy)
     return queries
+
+
+SUGGESTED = ["How is the hash checked?", "Where are passwords stored?", "What calls hash_password?"]
+OTHER_TAG, THIRD_TAG = "0123456789abcdef", "fedcba9876543210"
+
+
+def suggesting(*lines: str, input_tokens: int = 300) -> Reply:
+    """The rewrite model's reply to the suggestion request."""
+    return Reply(model="claude-haiku-5-5", text="\n".join(lines or SUGGESTED), input_tokens=input_tokens)
+
+
+def names_after_answer(result: Run) -> list[str]:
+    names = [event for event, _ in result.events]
+    return names[names.index("answer") + 1 :]
+
+
+def test_suggestions_follow_a_cited_answer(index: Index) -> None:
+    result = run(index, cite(), suggesting(), mode="single_shot", suggest=True)
+
+    assert result.answer["outcome"] == "answered"
+    assert names_after_answer(result) == ["suggestions", "usage", "recorded"]
+    assert result.of("suggestions") == [{"questions": SUGGESTED}]
+    (usage,) = result.of("usage")
+    assert usage["model_calls"] == 2
+    assert usage["models"]["claude-haiku-5-5"]["input_tokens"] == 300
+
+
+def test_suggestion_context_is_fenced(index: Index) -> None:
+    tokens = iter([TAG, OTHER_TAG, THIRD_TAG])
+    # The answer holds the second tag, so the context block must draw a third.
+    answering = cite(prefix=f"Unlike <context-{OTHER_TAG}>, ")
+    question = "How are passwords​ hashed?"
+
+    result = run(
+        index,
+        answering,
+        suggesting(),
+        mode="single_shot",
+        suggest=True,
+        question=question,
+        token=lambda _size: next(tokens),
+    )
+
+    request = result.stub.requests[-1]
+    assert request["model"] == "claude-haiku-5-5"
+    assert request["system"][0]["text"] == PROMPTS["suggest_system"]
+    assert request["thinking"] == {"type": "disabled"}
+    sent = texts(request)
+    assert sent.count(f"<context-{THIRD_TAG}>") == 1
+    block = sent[sent.index(f"<context-{THIRD_TAG}>") : sent.index(f"</context-{THIRD_TAG}>")]
+    assert "How are passwords<U+200B> hashed?" in block
+    assert "​" not in sent
+    assert result.answer["text"].split("[")[0] in block
+    assert "app/auth.py" in block
+    assert result.of("suggestions") == [{"questions": SUGGESTED}]
+
+
+def test_unusable_suggestions_are_dropped(index: Index) -> None:
+    reply = suggesting(
+        "1. How is the hash checked?",
+        "- Where is the salt kept?",
+        '"What calls hash_password?"',
+        "See https://example.com/docs, what is it?",
+        "Is www.example.com used?",
+        "Why " + "x" * 150 + "?",
+        "This is not a question.",
+        "How are passwords hashed?",
+        "how is the hash checked?",
+        "Which tests cover login?",
+    )
+
+    result = run(index, cite(), reply, mode="single_shot", suggest=True)
+
+    assert result.of("suggestions") == [
+        {"questions": ["How is the hash checked?", "Where is the salt kept?", "What calls hash_password?"]}
+    ]
+
+
+def test_no_suggestions_without_a_cited_answer(index: Index) -> None:
+    not_found = run(index, Reply(text=NOT_FOUND), mode="single_shot", suggest=True)
+    switched_off = run(index, cite(), mode="single_shot")
+
+    for result in (not_found, switched_off):
+        assert len(result.stub.requests) == 1
+        assert result.of("suggestions") == []
+    assert not_found.answer["outcome"] == "not_found"
+
+
+def test_failed_suggestions_leave_the_answer(index: Index) -> None:
+    failed = run(index, cite(), Failure(400, "invalid_request_error"), mode="single_shot", suggest=True)
+    unusable = run(index, cite(), suggesting("Nothing to add."), mode="single_shot", suggest=True)
+    retried = run(
+        index, cite(), Failure(529, "overloaded_error"), suggesting(), mode="single_shot", suggest=True
+    )
+
+    for result in (failed, unusable):
+        assert result.answer["outcome"] == "answered"
+        assert names_after_answer(result) == ["usage", "recorded"]
+        (recorded,) = result.of("recorded")
+        assert recorded["answer_id"] is not None
+    # A retry after the answer sends no `step` or `reset`: the answer on screen is final.
+    assert names_after_answer(retried) == ["suggestions", "usage", "recorded"]
