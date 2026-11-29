@@ -17,6 +17,8 @@ type Hit = {
   dense_rank: number | null;
   fts_rank: number | null;
   score: number;
+  /** Cosine similarity to the question. Rows written before it was kept have none. */
+  similarity?: number | null;
 };
 type LedgerRow = {
   question: string;
@@ -54,6 +56,70 @@ function Count({ value, format = (n) => Math.round(n).toLocaleString("en-US") }:
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+// Dots closer than this, as a share of the scale, go on separate rows. A parameter, sized to the drawer's width.
+const DOT_GAP = 0.07;
+
+/** The chunks that have a similarity, each placed along the scale, and on the lowest row where it touches none. */
+function place(hits: Hit[]) {
+  const dots = hits.flatMap((hit) =>
+    typeof hit.similarity === "number"
+      ? [{ rank: hit.rank, at: Math.min(1, Math.max(0, hit.similarity)), row: 0 }] // a negative value sits at 0
+      : [],
+  );
+  const rows: number[][] = [];
+  for (const dot of [...dots].sort((a, b) => a.at - b.at)) {
+    dot.row = rows.findIndex((taken) => taken.every((at) => dot.at - at >= DOT_GAP));
+    if (dot.row === -1) dot.row = rows.push([]) - 1;
+    rows[dot.row].push(dot.at);
+  }
+  return { dots, rows: rows.length };
+}
+
+/**
+ * Each chunk's similarity to the question, on a straight scale from 0 to 1, with the question at 1. Hidden from
+ * screen readers, since the table's Similarity column says the same in words.
+ */
+function Closeness({ hits }: { hits: Hit[] }) {
+  const { dots, rows } = place(hits);
+  if (dots.length === 0) return <p>Not recorded for this answer.</p>;
+  return (
+    <>
+      <div aria-hidden="true" data-similarity-scale className="relative mx-3" style={{ height: `${2.5 + rows * 1.5}rem` }}>
+        <span className="absolute inset-x-0 bottom-6 h-px bg-sage-300 dark:bg-sage-700" />
+        {[0, 0.5, 1].map((tick) => (
+          <span
+            key={tick}
+            style={{ left: `${100 * tick}%` }}
+            className="absolute bottom-0 -translate-x-1/2 font-mono text-xs text-sage-600 dark:text-sage-400"
+          >
+            {tick}
+          </span>
+        ))}
+        <span
+          data-question
+          style={{ left: "100%" }}
+          className="absolute bottom-[1.15rem] size-3 -translate-x-1/2 rotate-45 rounded-sm border-2 border-lens-700 bg-white dark:border-lens-400 dark:bg-sage-900"
+        />
+        {dots.map((dot, i) => (
+          <span
+            key={i}
+            data-chunk={dot.rank}
+            data-row={dot.row}
+            style={{ left: `${(100 * dot.at).toFixed(2)}%`, bottom: `${2 + 1.5 * dot.row}rem` }}
+            className="absolute grid size-5 -translate-x-1/2 place-items-center rounded-full bg-lens-700 text-xs font-bold text-white dark:bg-lens-400 dark:text-sage-950"
+          >
+            {dot.rank}
+          </span>
+        ))}
+      </div>
+      <p className="text-sm text-sage-600 dark:text-sage-400">
+        Each number is a chunk&apos;s rank in the table, placed by its cosine similarity to the question. The question
+        itself sits at 1.
+      </p>
+    </>
+  );
+}
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -93,10 +159,10 @@ function Row({ row }: { row: LedgerRow }) {
           <p>No chunks were retrieved.</p>
         ) : (
           <div className="overflow-x-auto rounded-2xl border border-sage-200 dark:border-sage-800">
-            <table className="w-full min-w-[30rem] text-left text-sm tabular-nums">
+            <table className="w-full min-w-[34rem] text-left text-sm tabular-nums">
               <thead className="bg-sage-50 text-sage-600 dark:bg-sage-850 dark:text-sage-400">
                 <tr>
-                  {["Chunk", "Rank", "Dense rank", "Full-text rank", "Score"].map((heading) => (
+                  {["Chunk", "Rank", "Dense rank", "Full-text rank", "Score", "Similarity"].map((heading) => (
                     <th key={heading} scope="col" className="px-3 py-2 font-semibold">
                       {heading}
                     </th>
@@ -127,6 +193,9 @@ function Row({ row }: { row: LedgerRow }) {
                         "—"
                       )}
                     </td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {typeof hit.similarity === "number" ? hit.similarity.toFixed(3) : "not recorded"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -134,6 +203,11 @@ function Row({ row }: { row: LedgerRow }) {
           </div>
         )}
       </Part>
+      {row.retrieved.length > 0 && (
+        <Part title="Closeness to the question">
+          <Closeness hits={row.retrieved} />
+        </Part>
+      )}
       <Part title="Tool steps">
         {row.tools.length === 0 ? (
           <p>No tools were called.</p>

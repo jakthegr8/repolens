@@ -151,12 +151,12 @@ describe("WhyThisAnswer", () => {
     return { drawer, scale: drawer.querySelector<HTMLElement>("[data-similarity-scale]") };
   }
 
-  /** Each dot on the scale: its label, its row and its place along the scale. */
+  /** Each dot on the scale: its label, its row, and its place along the scale in percent. */
   const dots = (scale: HTMLElement | null) =>
     Array.from(scale?.querySelectorAll<HTMLElement>("[data-chunk]") ?? [], (dot) => [
       dot.textContent,
       dot.dataset.row,
-      dot.style.left,
+      parseFloat(dot.style.left),
     ]);
 
   it("shows how close each chunk is to the question", async () => {
@@ -165,8 +165,8 @@ describe("WhyThisAnswer", () => {
     // The table is what a screen reader reads; the scale repeats it as a picture.
     expect(scale).toHaveAttribute("aria-hidden", "true");
     expect(dots(scale)).toEqual([
-      ["1", "0", "81.23%"],
-      ["2", "0", "64.01%"],
+      ["1", "0", 81.23],
+      ["2", "0", 64.01],
     ]);
     // The question itself sits at 1.
     expect(scale?.querySelector<HTMLElement>("[data-question]")?.style.left).toBe("100%");
@@ -183,10 +183,10 @@ describe("WhyThisAnswer", () => {
 
     // The two at 0.8 would overlap, so the second goes up a row. A negative value sits at 0.
     expect(dots(scale)).toEqual([
-      ["1", "0", "80.00%"],
-      ["2", "1", "80.50%"],
-      ["3", "0", "40.00%"],
-      ["4", "0", "0.00%"],
+      ["1", "0", 80],
+      ["2", "1", 80.5],
+      ["3", "0", 40],
+      ["4", "0", 0],
     ]);
     // The table prints each value as it is.
     expect(within(drawer).getByRole("table")).toHaveTextContent("-0.050");
@@ -355,7 +355,7 @@ describe("WhyThisAnswer", () => {
   it("marks what a row leaves out", async () => {
     const row = {
       ...LEDGER_ROW,
-      // A hit with no ranks from either list and no score.
+      // A hit with no ranks from either list, no score and no similarity.
       retrieved: [{ handle: "S1", path: "README.md", start_line: 1, end_line: 5, rank: 1 }],
       // A model missing from the price table, with no text streamed and two counts not reported.
       usage: {
@@ -371,7 +371,7 @@ describe("WhyThisAnswer", () => {
     const drawer = openDrawer();
 
     const cells = Array.from((await within(drawer).findByRole("table")).querySelectorAll("td"), (cell) => cell.textContent);
-    expect(cells).toEqual(["README.md:1-5", "1", "—", "—", "—"]);
+    expect(cells).toEqual(["README.md:1-5", "1", "—", "—", "—", "not recorded"]);
     expect(drawer).toHaveTextContent(
       "claude-sonnet-5-5: 4 input, 373 output, unknown cache read and unknown cache write tokens",
     );
