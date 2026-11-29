@@ -545,16 +545,17 @@ RECURSION_LIMIT = 30  # a second fence behind the budgets
 
 
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")  # a list marker a reply may put before a question
-_QUOTES = "\"'`" + "".join(map(chr, (0x201C, 0x201D, 0x2018, 0x2019)))  # straight, back and curly quotes
+_QUOTES = "\"'" + "".join(map(chr, (0x201C, 0x201D, 0x2018, 0x2019)))  # straight and curly quotes
 
 
 def usable_suggestions(text: str, *, asked: Sequence[str], budgets: Budgets) -> list[str]:
     """The reply's lines that are clean questions (design decision 4): each ends with "?", fits the length
-    limit, holds no link, and repeats neither a question asked nor an earlier line, ignoring case."""
+    limit, holds no link, and repeats neither a question asked nor an earlier line, ignoring case. A question
+    shows as plain text, on a button and as the question asked, so Markdown's code backticks are dropped."""
     seen = {question.strip().casefold() for question in asked}
     kept: list[str] = []
     for line in text.splitlines():
-        question = _LIST_MARKER.sub("", line).strip().strip(_QUOTES).strip()
+        question = _LIST_MARKER.sub("", line).replace("`", "").strip().strip(_QUOTES).strip()
         key = question.casefold()
         if (
             not question.endswith("?")
