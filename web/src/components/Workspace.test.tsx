@@ -48,6 +48,7 @@ describe("Workspace", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string, init?: RequestInit) => {
+        if (input === "/api/example") return Response.json({ source: null });
         if (input === "/api/repos/current") return Response.json(served.report);
         if (input === "/api/repos") return Response.json({ id: 3, status: "indexing" }, { status: 202 });
         asked.push(JSON.parse(String(init?.body)));

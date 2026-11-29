@@ -16,6 +16,9 @@ function api(replies: Record<string, Reply[] | (() => Reply)>) {
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
       const key = `${init?.method ?? "GET"} ${input}`;
+      // The form asks for the operator's example once per load. Unless a test serves one there is none, and the call
+      // is not counted.
+      if (key === "GET /api/example" && !(key in replies)) return Response.json({ source: null });
       calls.push({ key, body: init?.body });
       const next = replies[key];
       const reply = typeof next === "function" ? next() : next?.shift();
@@ -339,8 +342,8 @@ describe("IngestPanel", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The web server could not be reached.");
     await settle();
-    // The failed submit starts no polling: one load, one submit.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The failed submit starts no polling: one load, one submit. The form's example is asked for besides.
+    expect(fetchMock.mock.calls.filter(([input]) => input !== "/api/example")).toHaveLength(2);
   });
 
   it("stops asking once it is removed", async () => {
@@ -357,19 +360,21 @@ describe("IngestPanel", () => {
 
     // Removed while a report is on its way: the late report starts no polling either.
     let arrive!: (response: Response) => void;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          arrive = resolve;
-        }),
+    const fetchMock = vi.fn((input: string) =>
+      input === "/api/example"
+        ? Promise.resolve(Response.json({ source: null }))
+        : new Promise<Response>((resolve) => {
+            arrive = resolve;
+          }),
     );
+    const reportsAsked = () => fetchMock.mock.calls.filter(([input]) => input !== "/api/example").length;
     vi.stubGlobal("fetch", fetchMock);
     const waiting = render(<IngestPanel pollMs={POLL_MS} />);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(reportsAsked()).toBe(1));
     waiting.unmount();
     arrive(Response.json({ index: null, last_attempt: running("embed") }));
     await settle();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(reportsAsked()).toBe(1);
   });
 
   describe("a replaced index's report", () => {
@@ -491,6 +496,56 @@ describe("IngestPanel", () => {
       expect(served()).toBeNull();
       expect(particles()).toBe(0);
       expect(animate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the operator's example", () => {
+    const EXAMPLE = "https://github.com/acme/tiny-shop";
+    const field = () => screen.getByLabelText<HTMLInputElement>("GitHub URL or folder name");
+    const posted = (fake: ReturnType<typeof api>) => fake.calls.filter((call) => call.key === "POST /api/repos");
+
+    it("fills the box with the operator's example, and indexes only on Index", async () => {
+      let report: Reply = NOTHING;
+      const fake = api({
+        "GET /api/example": [[200, { source: EXAMPLE }]],
+        "GET /api/repos/current": () => report,
+        "POST /api/repos": [[202, { id: 3, status: "indexing" }]],
+      });
+      render(<IngestPanel pollMs={POLL_MS} />);
+
+      fireEvent.click(await screen.findByRole("button", { name: EXAMPLE }));
+
+      // The box holds the example, the button has gone, and nothing was sent.
+      expect(field().value).toBe(EXAMPLE);
+      expect(screen.queryByRole("button", { name: EXAMPLE })).toBeNull();
+      await settle();
+      expect(posted(fake)).toHaveLength(0);
+
+      // Index sends it, as it sends anything typed there.
+      report = [200, { index: null, last_attempt: { ...running("fetch"), source: EXAMPLE } }];
+      fireEvent.click(screen.getByRole("button", { name: "Index" }));
+      await vi.waitFor(() => expect(posted(fake).map((call) => call.body)).toEqual([JSON.stringify({ source: EXAMPLE })]));
+
+      // The button comes back once the box holds something else.
+      fireEvent.change(field(), { target: { value: "tiny-shop" } });
+      expect(screen.getByRole("button", { name: EXAMPLE })).toBeInTheDocument();
+    });
+
+    it("shows no example when none is set or it cannot be read", async () => {
+      const unreadable: Reply[] = [
+        [200, { source: null }],
+        [200, { source: 7 }],
+        [200, "not JSON"],
+        [500, { detail: "the web server failed" }],
+      ];
+      for (const reply of unreadable) {
+        api({ "GET /api/example": [reply], "GET /api/repos/current": [NOTHING] });
+        const panel = render(<IngestPanel pollMs={POLL_MS} />);
+        await screen.findByText("No repository is indexed yet.");
+        await settle();
+        expect(screen.queryByText(/^Example/), JSON.stringify(reply)).toBeNull();
+        panel.unmount();
+      }
     });
   });
 
