@@ -9,16 +9,17 @@ the index, or says plainly why it has no cited answer.
 ### Requirement: Questions are answered over a server-sent event stream
 
 `POST /ask` SHALL take `{"question", "history", "mode"}` and answer with a `text/event-stream` of `step`,
-`token`, `reset`, `answer`, `usage` and `error` events. The last event SHALL always be `done`. Invalid input, a
-missing index, an embedder mismatch or an embedder that cannot load SHALL get the JSON errors `/search` returns,
-before any stream starts.
+`token`, `reset`, `answer`, `suggestions`, `usage` and `error` events. The last event SHALL always be `done`.
+Invalid input, a missing index, an embedder mismatch or an embedder that cannot load SHALL get the JSON errors
+`/search` returns, before any stream starts.
 
 #### Scenario: Event order in agent mode
 
-- **GIVEN** tiny-shop is indexed, and a scripted model calls `search_code` once and then answers citing a source
+- **GIVEN** tiny-shop is indexed, and a scripted model calls `search_code` once, answers citing a source, then
+  suggests follow-up questions
 - **WHEN** a question is asked
 - **THEN** the events arrive in the order `step` (retrieve), `step` (tool), one or more `token`, `answer`,
-  `usage`, `done`, and the answer's citation names `app/auth.py` with its lines
+  `suggestions`, `usage`, `done`, and the answer's citation names `app/auth.py` with its lines
 - **AND** `api/tests/answering/test_ask_api.py::test_event_order` proves it
 
 #### Scenario: Invalid request (negative)
@@ -647,3 +648,53 @@ longer the ready one, it SHALL answer 410.
 - **WHEN** the position is past the row's retrieved chunks, or no answer has the id
 - **THEN** the API answers 404
 - **AND** `api/tests/answering/test_closeness.py::test_unknown_chunk_is_404` proves it
+
+### Requirement: An answered question suggests follow-up questions
+
+When asked to, after an answer with outcome `answered`, the run SHALL make one call to the rewrite model with the
+question, the answer and its cited lines in a fenced context block, and send its usable lines as `suggestions`,
+`{"questions": [...]}`, before `usage`. A line is usable when it ends with "?", fits the length limit, holds no
+link and repeats neither the question nor an earlier line; at most three are sent. The call's tokens SHALL count
+in the usage. `/ask` SHALL ask for them.
+
+#### Scenario: Suggestions follow a cited answer
+
+- **GIVEN** a scripted model that answers citing a source, then replies with three questions
+- **WHEN** a question is asked with suggestions on
+- **THEN** a `suggestions` event with the three questions follows `answer` and comes before `usage`, and the usage
+  counts both calls and the rewrite model's tokens
+- **AND** `api/tests/answering/test_agent.py::test_suggestions_follow_a_cited_answer` proves it
+
+#### Scenario: The context is fenced as data
+
+- **GIVEN** a cited answer, and a question and cited lines that hold the token's first tag
+- **WHEN** the suggestions are requested
+- **THEN** the request goes to the rewrite model with the suggestion prompt, and the question, the answer and the
+  cited lines sit inside one `<context-TAG>` block whose tag no text holds, with hidden characters shown escaped
+- **AND** `api/tests/answering/test_agent.py::test_suggestion_context_is_fenced` proves it
+
+#### Scenario: Unusable lines are dropped (negative)
+
+- **GIVEN** a reply with list markers, quotes and Markdown backticks, lines with a URL, a `www.` host or a
+  Markdown link, one too long, one that is not a question, a repeat of the question asked, a repeat of an earlier
+  line, and more than three good questions
+- **WHEN** the suggestions are kept
+- **THEN** the markers, quotes and backticks are stripped, the unusable lines are dropped, and the first three
+  good questions are sent as plain text
+- **AND** `api/tests/answering/test_agent.py::test_unusable_suggestions_are_dropped` proves it
+
+#### Scenario: No suggestions without a cited answer (negative)
+
+- **GIVEN** a run whose outcome is `not_found`, or a run with suggestions off
+- **WHEN** it ends
+- **THEN** no suggestion call is made and no `suggestions` event is sent
+- **AND** `api/tests/answering/test_agent.py::test_no_suggestions_without_a_cited_answer` proves it
+
+#### Scenario: A failed call leaves the answer (negative)
+
+- **GIVEN** a cited answer, then a suggestion call that fails, times out or has no usable line, a context that
+  holds every tag the token function draws, or a suggestion step that raises
+- **WHEN** the run ends
+- **THEN** no `suggestions` event and no `step` or `reset` event follows the answer, and the answer, `usage` and
+  the ledger row are written as without suggestions
+- **AND** `api/tests/answering/test_agent.py::test_failed_suggestions_leave_the_answer` proves it
