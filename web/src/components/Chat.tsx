@@ -166,8 +166,9 @@ export function Chat({
   const answered = state.turns.flatMap((turn) => (turn.answer ? [turn.answer] : []));
   const cited = answered.some((answer) => answer.citations.length > 0);
   const asked = new Set(state.turns.map((turn) => turn.question));
-  const latest = state.turns.at(-1)?.suggestions ?? [];
-  const offered = (latest.length > 0 ? latest : suggestions).filter((suggestion) => !asked.has(suggestion));
+  const unasked = (questions: string[]) => questions.filter((question) => !asked.has(question));
+  const latest = unasked(state.turns.at(-1)?.suggestions ?? []);
+  const offered = latest.length > 0 ? latest : unasked(suggestions);
 
   return (
     <section aria-labelledby="chat-heading" className="flex flex-col gap-5 lg:col-span-2">

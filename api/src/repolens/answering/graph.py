@@ -561,6 +561,7 @@ def usable_suggestions(text: str, *, asked: Sequence[str], budgets: Budgets) -> 
             not question.endswith("?")
             or len(question) > budgets.suggestion_chars
             or "://" in question
+            or "](" in question  # a Markdown link
             or "www." in key
             or key in seen
         ):
