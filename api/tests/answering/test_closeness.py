@@ -55,7 +55,13 @@ def recorded(
     settings: Settings, repo_id: int, retrieved: list[dict[str, Any]], rewritten: str | None = None
 ) -> int:
     """A ledger row for an answer that retrieved these chunks from index `repo_id`: its id."""
-    row = {"trace_id": None, "repo_id": repo_id, "revision": None, "question": QUESTION, "history_turns": 0}
+    row: dict[str, Any] = {
+        "trace_id": None,
+        "repo_id": repo_id,
+        "revision": None,
+        "question": QUESTION,
+        "history_turns": 0,
+    }
     row |= {"rewritten": rewritten, "mode": "agent", "outcome": "answered", "stop_reason": "end_turn"}
     row |= {"error": None, "text": "From its lines.", "citations": [], "dropped": [], "retrieved": retrieved}
     row |= {"tools": [], "usage": None}

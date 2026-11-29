@@ -20,7 +20,7 @@ from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from repolens.answering import ledger
+from repolens.answering import closeness, ledger
 from repolens.answering.graph import Event, Models, Turn, answer, load_repository, search_answer
 from repolens.config import Settings
 from repolens.db import create_pool, database_ok
@@ -289,6 +289,31 @@ def create_app(
         if found is None:
             raise HTTPException(404, f"no answer has the id {answer_id}")
         return found
+
+    @app.get("/answers/{answer_id}/chunks/{position}")
+    async def answer_chunk(
+        answer_id: Annotated[int, PathParam(ge=1, le=2**63 - 1)],
+        position: Annotated[int, PathParam(ge=0, le=10_000)],
+    ) -> closeness.ChunkLines:
+        """A retrieved chunk's lines, by its place in the answer's record, each with its closeness."""
+        try:
+            loaded = await asyncio.to_thread(model.get)
+        except (ModelMissing, UnknownModel) as unavailable:
+            raise HTTPException(503, str(unavailable)) from unavailable
+        try:
+            async with pool.connection(timeout=config.db_check_timeout_s) as conn:
+                found = await ledger.read(conn, answer_id)
+                if found is None or position >= len(found.retrieved):
+                    raise HTTPException(404, f"answer {answer_id} has no retrieved chunk {position}")
+                return await closeness.chunk_lines(conn, loaded, found, found.retrieved[position])
+        except closeness.LinesGone as gone:
+            raise HTTPException(410, str(gone)) from gone
+        except EmbedderMismatch as mismatch:
+            raise HTTPException(409, str(mismatch)) from mismatch
+        except EmbeddingFailed as failed:
+            raise HTTPException(503, str(failed)) from failed
+        except (PoolTimeout, psycopg.OperationalError) as unavailable:
+            raise HTTPException(503, "the database is unavailable") from unavailable
 
     @app.post("/ask")
     async def ask(body: AskRequest, request: Request) -> StreamingResponse:
