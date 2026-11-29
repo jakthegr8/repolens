@@ -180,7 +180,8 @@ export function Chat({
         Questions
       </h2>
       <SearchModeBanner answers={answers} searchMode={state.turns.some((turn) => turn.answer?.mode === "search")} />
-      <AccountBanner code={state.turns.at(-1)?.error?.code} />
+      {/* The latest finished answer, so the banner stays up while the next question runs. */}
+      <AccountBanner code={state.turns.filter((turn) => turn.done).at(-1)?.error?.code} />
       <div className={`grid items-start gap-6 ${cited ? "lg:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
         <div className="flex min-w-0 flex-col gap-5">
           {state.turns.map((turn, i) => (

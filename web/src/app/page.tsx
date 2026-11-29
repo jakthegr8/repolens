@@ -17,7 +17,7 @@ const dollars = (amount: number) =>
     maximumFractionDigits: 2,
   });
 
-const NEAR_LIMIT = 0.8; // design parameter: the share of the limit at which the header warns (spend-alerts)
+const NEAR_LIMIT_PERCENT = 80; // design parameter: the share of the limit at which the header warns (spend-alerts)
 
 const SPEND_LOOKS = {
   ok: "border-sage-200 bg-white text-sage-900 dark:border-sage-800 dark:bg-sage-900 dark:text-sage-100",
@@ -28,8 +28,17 @@ const SPEND_LOOKS = {
 /** This month's spend, and against the limit when one is set, said in words as well as colour near and past it. */
 function MonthSpend({ month }: { month: Spend }) {
   const { month_usd: spent, limit_usd: limit } = month;
-  const share = limit ? spent / limit : 0;
-  const state = limit === null ? "ok" : share >= 1 ? "over" : share >= NEAR_LIMIT ? "near" : "ok";
+  // Compared in whole cents, so floating point cannot move a spend across a line: 2.4 is 80% of 3. A limit of 0
+  // is reached at any spend.
+  const cents = (amount: number) => Math.round(amount * 100);
+  const state =
+    limit === null
+      ? "ok"
+      : cents(spent) >= cents(limit)
+        ? "over"
+        : cents(spent) * 100 >= cents(limit) * NEAR_LIMIT_PERCENT
+          ? "near"
+          : "ok";
   const note = { ok: "", near: " · near the limit", over: " · limit reached" }[state];
   return (
     <span
