@@ -83,8 +83,8 @@ eval-retrieval: test-db tools ## Full run: every model and mode, demo repository
 	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
 		uv run --locked python -m repolens.evals retrieval && uv run --locked python -m repolens.evals report
 
-eval-chunking: test-db tools models ## Chunking sweep with bge-small: line windows and three syntax budgets, demo repository included (network)
-	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" HF_HUB_OFFLINE=1 \
+eval-chunking: test-db tools models ## Chunking sweep with every local model: line windows and three syntax budgets, demo repository included (network; fetches nomic and jina on first run)
+	cd api && PATH="$(TOOLS_BIN):$$PATH" HF_HUB_CACHE="$(MODELS_DIR)" \
 		uv run --locked python -m repolens.evals chunking $(ARGS) && uv run --locked python -m repolens.evals report
 
 eval-answers: test-db tools models ## Answer evals: every case, agent and single-shot, live (needs ANTHROPIC_API_KEY; estimate first, $2 cap)
