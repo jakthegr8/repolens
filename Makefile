@@ -57,7 +57,7 @@ spec: ## Validate every OpenSpec change and spec in strict mode
 	$(OPENSPEC) validate --all --strict
 
 secrets: ## Scan the full git history for secrets
-	docker run --rm -v "$(CURDIR):/repo" $(GITLEAKS_IMAGE) git /repo --redact --no-banner --no-color
+	GITLEAKS_IMAGE=$(GITLEAKS_IMAGE) scripts/secret-scan.sh
 
 secrets-selftest: ## Prove the secret scan fails on a planted credential
 	GITLEAKS_IMAGE=$(GITLEAKS_IMAGE) scripts/check-secret-scan.sh
