@@ -55,6 +55,10 @@ _LIMITS = {
 _FAILURES = {
     "upstream": "The model's API could not be reached.",
     "auth": "The Anthropic API key was rejected.",
+    "spend_limit": "The Anthropic account behind RepoLens has reached its monthly spend limit, so answers are"
+    " paused until its owner raises the limit or it resets.",
+    "billing": "The Anthropic account behind RepoLens has a billing problem, such as no credit left, so"
+    " answers are paused until its owner fixes it in the Anthropic console.",
 }
 
 
