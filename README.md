@@ -513,6 +513,15 @@ top is the local stack on one Azure VM, behind HTTPS and a password, set up as "
   repository": Markdown is cut at its headings, and other text falls back to line windows. Lines too long to embed
   are searchable by full text only. Recovery after a restart assumes one API process. The ledger keeps questions
   and answers with no time limit.
+- **Caching, once search is timed.** Answering calls to Claude already use prompt caching, with one breakpoint on
+  the system prompt and one on the growing conversation. One waste remains there: a run that ends in one call
+  writes a cache that nothing reads ([ADR-0006](docs/adr/0006-agent-default.md)). Answers are not reused: a
+  question asked twice calls the model twice. Search caches nothing. Each dense or hybrid search embeds its query
+  again, and so does each request for a chunk's lines in the "Why this answer" drawer. No committed result times
+  a search, so the first step is to time its parts in the retrieval eval. Then come a small in-process cache of
+  query vectors, and the query's embedding run beside the full-text query, which waits for it today. A cache of
+  whole search results stays out until those timings ask for it: it helps only a question asked again, word for
+  word.
 - **Next features, each behind a measurement.** A reranker behind a flag. The three tools as an MCP server. Then
   the production plan above, with auth and more than one repository.
 
