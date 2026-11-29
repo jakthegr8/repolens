@@ -123,8 +123,9 @@ function TurnView({ turn }: { turn: Turn }) {
 
 /**
  * Questions and their streamed answers, for this page's session and one index. `index` names the index the ingest
- * panel shows, once its first report is in. When it changes, the conversation starts over. Until the first
- * question, the index's `suggestions` show as buttons that ask them.
+ * panel shows, once its first report is in. When it changes, the conversation starts over. While no answer runs,
+ * suggested questions show as buttons that ask them: the index's `suggestions` before the first question, then the
+ * latest answer's own, or the index's that no turn has asked when it has none.
  */
 export function Chat({
   answers,
@@ -164,6 +165,9 @@ export function Chat({
 
   const answered = state.turns.flatMap((turn) => (turn.answer ? [turn.answer] : []));
   const cited = answered.some((answer) => answer.citations.length > 0);
+  const asked = new Set(state.turns.map((turn) => turn.question));
+  const latest = state.turns.at(-1)?.suggestions ?? [];
+  const offered = (latest.length > 0 ? latest : suggestions).filter((suggestion) => !asked.has(suggestion));
 
   return (
     <section aria-labelledby="chat-heading" className="flex flex-col gap-5 lg:col-span-2">
@@ -196,9 +200,9 @@ export function Chat({
               placeholder="Ask about this repository"
               className="resize-y rounded-[14px] border border-sage-500 bg-sage-50 px-4 py-3 text-base text-sage-900 placeholder:text-sage-600 dark:bg-sage-950 dark:text-sage-100 dark:placeholder:text-sage-400"
             />
-            {state.turns.length === 0 && !running && suggestions.length > 0 && (
+            {!running && offered.length > 0 && (
               <div role="group" aria-label="Suggested questions" className="flex flex-wrap gap-2">
-                {suggestions.map((suggestion) => (
+                {offered.map((suggestion) => (
                   <button
                     key={suggestion}
                     type="button"

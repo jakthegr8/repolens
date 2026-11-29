@@ -357,6 +357,7 @@ def create_app(
                         mode=body.mode,
                         models=Models(answer=config.answer_model, rewrite=config.rewrite_model),
                         tracer_provider=provider,
+                        suggest=True,
                     ):
                         yield event
                 finally:

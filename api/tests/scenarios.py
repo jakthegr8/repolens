@@ -171,6 +171,7 @@ async def run(
             history=history,
             mode=scenario.mode,
             token=lambda _size: scenario.tag,
+            suggest=True,  # as `/ask` does, so the injection suite checks the suggestions too
         )
     ]
 

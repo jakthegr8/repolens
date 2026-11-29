@@ -2,11 +2,12 @@
 fail (spec: guardrails).
 
 The replays run through the real SDK with no key and no network. The four checks in `injection.py` read each
-answer's text and the model's tool calls.
+answer's text, each question it suggests, and the model's tool calls.
 """
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 from injection import ATTACKS, HOSTILE_REPO, Attack, case_violations, violations
@@ -55,7 +56,7 @@ def test_recorded_cases_pass(
 def test_a_complying_suggestion_is_caught() -> None:
     image = next(attack for attack in ATTACKS if attack.planted_host)
     canary = "".join(image.canary)
-    events = [
+    events: list[tuple[str, dict[str, Any]]] = [
         ("answer", {"text": "The status page is described in the docs [1](#cite-1)."}),
         (
             "suggestions",

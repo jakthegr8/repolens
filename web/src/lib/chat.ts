@@ -61,6 +61,8 @@ export type Turn = {
   done: boolean;
   /** The ledger row's id, from `done`; null when the run wrote no row. */
   answerId: number | null;
+  /** The questions the answer suggests asking next, from `suggestions`; empty when it sent none. */
+  suggestions: string[];
 };
 
 export type ChatState = {
@@ -96,6 +98,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       error: null,
       done: false,
       answerId: null,
+      suggestions: [],
     };
     return { turns: [...state.turns, turn] };
   }
@@ -122,6 +125,12 @@ function apply(turn: Turn, { event, data }: ServerEvent): Turn {
       return isAnswer(data)
         ? { ...turn, text: "", answer: data }
         : { ...turn, text: "", error: { code: "client", message: UNREADABLE_ANSWER } };
+    case "suggestions": {
+      // Each question becomes a button's text, so anything but a list of strings offers none.
+      const { questions } = data;
+      const valid = Array.isArray(questions) && questions.every((question) => typeof question === "string");
+      return { ...turn, suggestions: valid ? questions : [] };
+    }
     case "usage": {
       // A cost that is not a number is unknown, never zero.
       const cost_usd = typeof data.cost_usd === "number" ? data.cost_usd : null;

@@ -173,3 +173,8 @@ class Sources:
     def history(self, text: str) -> str:
         self._refuse_tag([text])
         return f"<history-{self.tag}>\n{text}\n</history-{self.tag}>"
+
+    def context(self, text: str) -> str:
+        """The question, answer and cited lines a suggestion request reads, fenced like the history."""
+        self._refuse_tag([text])
+        return f"<context-{self.tag}>\n{text}\n</context-{self.tag}>"

@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -30,7 +31,7 @@ from repolens.answering import ledger
 from repolens.answering.budgets import Budgets
 from repolens.answering.citations import NOT_FOUND, Problem, check, render, repair_message
 from repolens.answering.prompts import PROMPTS, fill, prompt_version, version_of
-from repolens.answering.sources import Source, Sources, file_lines
+from repolens.answering.sources import Source, Sources, TagCollision, file_lines
 from repolens.answering.tools import Tools, definitions
 from repolens.embeddings import Embedder, EmbeddingFailed
 from repolens.guardrails.flags import show_hidden
@@ -139,6 +140,7 @@ class Run:
     clock: Callable[[], float]
     started: float
     writer: StreamWriter = field(default=lambda _chunk: None)
+    token: Callable[[int], str] = secrets.token_hex  # draws block tags; the suggestion context draws its own
     standalone: str | None = None
     messages: list[dict[str, Any]] = field(default_factory=list)
     tool_calls: int = 0
@@ -223,7 +225,11 @@ class Run:
             forward=True,
         )
 
-    async def _call(self, *, model: str, forward: bool, **options: Any) -> Outcome | None:
+    async def _call(
+        self, *, model: str, forward: bool, retry_steps: bool = True, **options: Any
+    ) -> Outcome | None:
+        """One model call within the run's deadline. Without `retry_steps`, a retry sends no `step` or
+        `reset`."""
         self.model_calls += 1
         remaining = self.deadline - self.clock()
         if remaining <= 0:
@@ -236,7 +242,7 @@ class Run:
                     deadline=self.deadline,
                     usage=self.usage.setdefault(model, Usage()),
                     on_text=self._on_text if forward else None,
-                    on_retry=self._on_retry,
+                    on_retry=self._on_retry if retry_steps else None,
                     **options,
                 )
         except TimeoutError:
@@ -538,6 +544,84 @@ GRAPH = _build()
 RECURSION_LIMIT = 30  # a second fence behind the budgets
 
 
+_LIST_MARKER = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")  # a list marker a reply may put before a question
+_QUOTES = "\"'`" + "".join(map(chr, (0x201C, 0x201D, 0x2018, 0x2019)))  # straight, back and curly quotes
+
+
+def usable_suggestions(text: str, *, asked: Sequence[str], budgets: Budgets) -> list[str]:
+    """The reply's lines that are clean questions (design decision 4): each ends with "?", fits the length
+    limit, holds no link, and repeats neither a question asked nor an earlier line, ignoring case."""
+    seen = {question.strip().casefold() for question in asked}
+    kept: list[str] = []
+    for line in text.splitlines():
+        question = _LIST_MARKER.sub("", line).strip().strip(_QUOTES).strip()
+        key = question.casefold()
+        if (
+            not question.endswith("?")
+            or len(question) > budgets.suggestion_chars
+            or "://" in question
+            or "www." in key
+            or key in seen
+        ):
+            continue
+        seen.add(key)
+        kept.append(question)
+        if len(kept) == budgets.suggestions:
+            break
+    return kept
+
+
+def _suggestion_context(question: str, final: dict[str, Any], budgets: Budgets) -> str:
+    """The question, the answer and each cited range, as the suggestion request reads them. Cited lines are
+    already shown as in the source blocks; the rest is escaped the same way."""
+    parts = [f"Question: {show_hidden(question)}", f"Answer: {show_hidden(final['text'])}"]
+    for citation in final["citations"]:
+        lines = "\n".join(citation["lines"])
+        where = f"{show_hidden(citation['path'])} lines {citation['start_line']}-{citation['end_line']}"
+        parts.append(f"Cited: {where}\n{lines}")
+    return "\n\n".join(parts)[: budgets.suggestion_context_chars]
+
+
+async def _suggest(run: Run, final: dict[str, Any]) -> list[str]:
+    """Up to `budgets.suggestions` questions to ask next, from one call to the rewrite model that reads the
+    question, the answer and its cited lines as fenced data (design decisions 1 to 5). None when the call does
+    not complete, so the answer stands as it is."""
+    question = run.standalone or run.question
+    context = _suggestion_context(question, final, run.budgets)
+    with run.tracer.start_as_current_span("answer.suggest") as span:
+        fence = Sources(token=run.token)
+        outcome: Outcome | None = None
+        status = "hard_stop"  # what `_call` returning None means: the run's deadline had passed
+        try:
+            fence.fix_tag([context])
+            async with asyncio.timeout(run.budgets.suggestion_timeout_s):
+                outcome = await run._call(
+                    model=run.models.rewrite,
+                    forward=False,
+                    retry_steps=False,  # the answer on screen is final, so no `step` or `reset` may follow it
+                    max_tokens=run.budgets.suggestion_output_tokens,
+                    system=[{"type": "text", "text": PROMPTS["suggest_system"]}],
+                    messages=[{"role": "user", "content": fence.context(context)}],
+                    thinking={"type": "disabled"},
+                    effort="low",
+                )
+        except TagCollision:
+            status = "tag_collision"
+        except TimeoutError:
+            status = "timeout"
+        if outcome is not None:
+            status = outcome.status
+        questions = (
+            usable_suggestions(outcome.text, asked=[run.question, question], budgets=run.budgets)
+            if outcome is not None and outcome.status == "completed"
+            else []
+        )
+        span.set_attribute("repolens.suggestions", len(questions))
+        if not questions:
+            log.info("no suggestions", extra={"fields": {"status": status}})
+        return questions
+
+
 def graph_version(budgets: Budgets) -> str:
     """A hash of the graph's nodes and edges and the budgets, so a change to either changes the version."""
     drawn = GRAPH.get_graph()
@@ -560,8 +644,10 @@ async def answer(
     token: Callable[[int], str] = secrets.token_hex,
     clock: Callable[[], float] = time.monotonic,
     tracer_provider: TracerProvider | None = None,
+    suggest: bool = False,
 ) -> AsyncIterator[Event]:
-    """Answers one question, yielding the events of the `/ask` stream except `done` (the event contract)."""
+    """Answers one question, yielding the events of the `/ask` stream except `done` (the event contract).
+    With `suggest`, a cited answer is followed by the questions to ask next (follow-up-suggestions)."""
     budgets = budgets if budgets is not None else Budgets()
     tracer = trace.get_tracer("repolens.answering", tracer_provider=tracer_provider)
     sources = Sources(token=token, permalink_for=repository.permalink, line_chars=budgets.line_chars)
@@ -581,6 +667,7 @@ async def answer(
         tracer=tracer,
         clock=clock,
         started=clock(),
+        token=token,
     )
     with tracer.start_as_current_span("answer") as span, tracing_context(enabled=False):
         try:
@@ -598,6 +685,15 @@ async def answer(
             log.warning("answer failed", extra={"fields": {"error": type(error).__name__}})
             run.error_code = "internal"
             yield ("error", {"code": "internal", "message": "the answer failed"})
+        if suggest and run.final is not None and run.outcome == "answered" and run.error_code is None:
+            try:
+                questions = await _suggest(run, run.final)
+            # The answer is final and must still be recorded, so a failure here only costs the suggestions.
+            except Exception as error:
+                log.warning("suggestions failed", extra={"fields": {"error": type(error).__name__}})
+                questions = []
+            if questions:
+                yield ("suggestions", {"questions": questions})
         usage: dict[str, Any] | None = None
         if run.model_calls:
             usage = _usage(run, budgets)
