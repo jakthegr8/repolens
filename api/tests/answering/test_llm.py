@@ -185,6 +185,16 @@ def test_spend_limit_not_retried() -> None:
     assert len(stub.requests) == 1
 
 
+def test_billing_failure_not_retried() -> None:
+    stub = ModelStub(Failure(402, "billing_error"))
+
+    outcome = call(claude(stub))
+
+    assert outcome.status == "failed"
+    assert outcome.failure == "billing"
+    assert len(stub.requests) == 1
+
+
 def test_auth_failure_not_retried() -> None:
     stub = ModelStub(Failure(401, "authentication_error"))
 

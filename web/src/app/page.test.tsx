@@ -89,6 +89,25 @@ describe("Home", () => {
     expect(unlimited).not.toContain(" of $");
   });
 
+  it("marks the spend near and over the limit", async () => {
+    const header = async (month_usd: number) => {
+      api(async () => report({}), async () => Response.json({ month_usd, limit_usd: 5 }));
+      return /<header[^>]*>([\s\S]*?)<\/header>/.exec(await render())?.[1] ?? "";
+    };
+
+    const near = await header(4.1);
+    expect(near).toContain("$4.10 of $5 this month · near the limit");
+    expect(near).toContain("bg-amber-50");
+
+    const over = await header(5.2);
+    expect(over).toContain("$5.20 of $5 this month · limit reached");
+    expect(over).toContain("bg-rose-50");
+
+    const under = await header(1);
+    expect(under).toContain("$1 of $5 this month");
+    expect(under).not.toMatch(/near the limit|limit reached|bg-amber-50|bg-rose-50/);
+  });
+
   it("shows no spend when it cannot be read", async () => {
     api(async () => report({}), async () => new Response("unavailable", { status: 503 }));
     expect(await render()).not.toContain("this month");

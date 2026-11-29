@@ -496,6 +496,20 @@ def spy_on_search(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return queries
 
 
+def test_account_failures_say_why(index: Index) -> None:
+    spend = run(index, Failure(429, "rate_limit_error", error_code="enforced_spend_limit_reached"))
+    billing = run(index, Failure(402, "billing_error"))
+
+    ((spent,), (billed,)) = (spend.of("error"), billing.of("error"))
+    assert spent["code"] == "spend_limit"
+    assert billed["code"] == "billing"
+    for error, cause in ((spent, "spend limit"), (billed, "billing")):
+        assert "answers are paused" in error["message"]
+        assert cause in error["message"]
+        assert "enforced_spend_limit_reached" not in error["message"]
+        assert "HTTP" not in error["message"]
+
+
 SUGGESTED = ["How is the hash checked?", "Where are passwords stored?", "What calls hash_password?"]
 OTHER_TAG, THIRD_TAG = "0123456789abcdef", "fedcba9876543210"
 
