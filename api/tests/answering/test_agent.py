@@ -555,7 +555,7 @@ def test_unusable_suggestions_are_dropped(index: Index) -> None:
     reply = suggesting(
         "1. How is the hash checked?",
         "- Where is the salt kept?",
-        '"What calls hash_password?"',
+        '"What calls `hash_password`?"',
         "See https://example.com/docs, what is it?",
         "Is www.example.com used?",
         "Why " + "x" * 150 + "?",
