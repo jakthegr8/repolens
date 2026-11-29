@@ -82,5 +82,6 @@ versions changed.
 
 ### 1.4, open
 
-The README describes the event, the step and the chat page. The Security section is in PR #83; once that merges,
-it gains a line on the suggestions.
+The README describes the event, the step and the chat page. The Security section, merged in PR #83, gains a
+bullet on how the suggestions are fenced and filtered, and the injection suite's bullet says it checks them.
+`make check` waits on 1.3.
