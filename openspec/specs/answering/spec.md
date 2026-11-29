@@ -377,6 +377,13 @@ text SHALL emit `reset`.
 - **THEN** exactly one attempt is made, and the error code is `spend_limit`
 - **AND** `api/tests/answering/test_llm.py::test_spend_limit_not_retried` proves it
 
+#### Scenario: Billing problem (negative)
+
+- **GIVEN** a 402 `billing_error`, such as an account with no credit left
+- **WHEN** the call runs
+- **THEN** exactly one attempt is made, and the error code is `billing`
+- **AND** `api/tests/answering/test_llm.py::test_billing_failure_not_retried` proves it
+
 #### Scenario: Rejected key (negative)
 
 - **GIVEN** a 401
@@ -698,3 +705,17 @@ in the usage. `/ask` SHALL ask for them.
 - **THEN** no `suggestions` event and no `step` or `reset` event follows the answer, and the answer, `usage` and
   the ledger row are written as without suggestions
 - **AND** `api/tests/answering/test_agent.py::test_failed_suggestions_leave_the_answer` proves it
+
+### Requirement: An account that stops answering says why
+
+When a run fails because the account reached its spend limit or has a billing problem, its `error` event SHALL
+carry the code `spend_limit` or `billing` and a plain message that says answers are paused, and why, never the
+API's raw error code.
+
+#### Scenario: Spend limit and billing, in plain words
+
+- **GIVEN** a model that answers 429 `enforced_spend_limit_reached`, or 402 `billing_error`
+- **WHEN** a question is asked
+- **THEN** the stream carries `error` with the code `spend_limit` or `billing`, and a message that says answers
+  are paused, names the spend limit or the billing problem, and does not hold the raw code
+- **AND** `api/tests/answering/test_agent.py::test_account_failures_say_why` proves it
