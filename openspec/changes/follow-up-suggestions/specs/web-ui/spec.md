@@ -26,11 +26,11 @@ has asked. A click SHALL ask that question. The question box's placeholder SHALL
 
 #### Scenario: The index's unasked suggestions when an answer has none
 
-- **GIVEN** an answer whose stream carries no suggestions, after the reader asked one of the index's
+- **GIVEN** an answer whose stream carries no suggestions, or only questions already asked
 - **WHEN** it ends
-- **THEN** the index's other suggestions show, and the one asked does not
+- **THEN** the index's suggestions that no turn has asked show, and no question already asked does
 - **AND** `web/src/components/Chat.test.tsx` ("offers the index's unasked suggestions after an answer without its
-  own") proves it
+  own" and "offers the index's unasked suggestions when an answer's own were all asked") proves it
 
 #### Scenario: A click asks the question
 

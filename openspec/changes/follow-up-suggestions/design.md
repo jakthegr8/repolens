@@ -47,7 +47,8 @@ Each citation contributes its path, its line range and its lines. The context st
 
 From the reply, the server strips a leading list marker, Markdown's code backticks and surrounding quotes from
 each line, since a question shows as plain text on its button and as the question asked. It keeps a line
-when it ends with "?", is at most `suggestion_chars` (150) characters, holds no `://` and no `www.`, and differs,
+when it ends with "?", is at most `suggestion_chars` (150) characters, holds no `://`, no `www.` and no Markdown
+link (`](`), and differs,
 ignoring case, from the question asked and from every question kept before it. It keeps at most `suggestions`
 (3). The call's output limit is `suggestion_output_tokens` (200), and it has `suggestion_timeout_s` (10 s). All
 are design parameters.

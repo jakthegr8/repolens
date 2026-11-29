@@ -54,6 +54,25 @@ One group, one pull request.
   a click asked one with the conversation, which the rewrite step used. After the backtick fix, a question about
   code got three suggestions in plain text.
 
+### Review
+
+The reviewer agent found no blockers, two should-fix and notes. Fixed, each with a test that failed first or,
+for the two paths the code already handled, a test that passed on its first run:
+- A timed-out suggestion call and a context that holds every drawn tag now have tests: each leaves the answer,
+  `usage` and the ledger row as they were. Both passed on their first run.
+- A Markdown link (`](`) now counts as a link and is dropped. It failed first: a question holding a Markdown link
+  to `/docs/setup` was kept.
+- When every suggestion of the latest answer has been asked, the chat offers the index's unasked ones instead of
+  nothing. It failed first: `Unable to find role="button" and name "What does this repository do, and where does
+  it start?"`.
+- The README, the proposal and the spec no longer say "one question" or "repeats no earlier question": the server
+  checks that a line ends with "?", and that it repeats neither the question asked nor an earlier line; the chat
+  also leaves out questions any turn has asked.
+
+Not changed: a call skipped because the run's deadline had passed still counts in `model_calls`, as every call
+of the run does; and the broad catch around the suggestion step logs the error's type only, as the graph's own
+catch does.
+
 ### 1.3, open
 
 The injection checks now read the suggestions (`case_violations`). The nine recordings are not yet made again:

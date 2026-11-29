@@ -13,8 +13,8 @@ them), they chose the model.
   rewrite model, Claude Haiku 5.5, reads the question, the answer and the cited lines, fenced as data, and writes
   up to three short questions. They arrive in a new `suggestions` event, after `answer` and before `usage`. The
   call's tokens count in the answer's usage, its cost and its ledger row.
-- **Only clean questions pass.** The server keeps a line only when it is one question ending in "?", within a
-  length limit, with no link, and repeats neither the question asked nor an earlier suggestion. It keeps at most
+- **Only clean questions pass.** The server keeps a line only when it ends in "?", is within a length limit,
+  holds no link, and repeats neither the question asked nor an earlier suggestion. It keeps at most
   three, as plain text: list markers, quotes and Markdown's code backticks are stripped. A failed call, or one with no usable line, sends no event, and the answer stands.
 - **The chat offers them.** After an answer, the composer shows that answer's suggestions as buttons. When an
   answer has none (no key, not found, a failed call), it shows the index's suggestions that have not been asked

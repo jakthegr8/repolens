@@ -191,10 +191,10 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   must answer without tools, and the run stops at 90 s. A run cut short says which limit stopped it.
 - **Suggested follow-up questions.** After an answer that cites the code, one more call to Claude Haiku 5.5
   reads the question, the answer and the cited lines, fenced as data like every source block, and writes up to
-  three questions to ask next. The server keeps a line only when it is one question of at most 150 characters,
-  with no link, that repeats no earlier question. A failed call, or one with no usable line, leaves the answer as
-  it is. The call's tokens count in the answer's usage and cost. The limits are parameters
-  ([test_agent.py](api/tests/answering/test_agent.py)).
+  three questions to ask next. The server keeps a line only when it ends with a question mark, is at most 150
+  characters, holds no link, and repeats neither the question asked nor an earlier line, and it shows each as
+  plain text. A failed call, or one with no usable line, leaves the answer as it is. The call's tokens count in
+  the answer's usage and cost. The limits are parameters ([test_agent.py](api/tests/answering/test_agent.py)).
 - **Checked citations.** The model cites the source blocks it was shown, as `[S3:12-18]`. The server accepts
   only blocks it handed out for this question, with lines inside the block, and checks any quoted code against
   those lines. Invalid citations get one repair, then are dropped and counted. After a normal end, an answer
