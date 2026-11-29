@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ANSWER_EVENTS, eventStream, LEDGER_ROW, sse } from "@/lib/events.fixture";
+import { ANSWER_EVENTS, CHUNK_LINES, eventStream, LEDGER_ROW, sse } from "@/lib/events.fixture";
 
 import { Chat } from "./Chat";
 import { WhyThisAnswer } from "./WhyThisAnswer";
@@ -142,54 +142,57 @@ describe("WhyThisAnswer", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  /** Opens the drawer on a row with these chunks, and returns the drawer and its similarity scale. */
-  async function drawerWith(retrieved: object[]) {
-    stubFetch({ "GET /api/answers/12": () => Response.json({ ...LEDGER_ROW, retrieved }) });
+  /** Opens the drawer on a row with these chunks, and returns the drawer, its similarity strip and the fetch stub. */
+  async function drawerWith(retrieved: object[], replies: Record<string, () => Response> = {}) {
+    const fetchMock = stubFetch({ "GET /api/answers/12": () => Response.json({ ...LEDGER_ROW, retrieved }), ...replies });
     render(<WhyThisAnswer answerId={12} />);
     const drawer = openDrawer();
     await within(drawer).findByRole("table");
-    return { drawer, scale: drawer.querySelector<HTMLElement>("[data-similarity-scale]") };
+    return { drawer, strip: drawer.querySelector<HTMLElement>("[data-similarity-scale]"), fetchMock };
   }
 
-  /** Each dot on the scale: its label, its row, and its place along the scale in percent. */
-  const dots = (scale: HTMLElement | null) =>
-    Array.from(scale?.querySelectorAll<HTMLElement>("[data-chunk]") ?? [], (dot) => [
-      dot.textContent,
-      dot.dataset.row,
-      parseFloat(dot.style.left),
+  /** Each chunk on the strip, top to bottom: its rank, and its dot's place along the strip in percent. */
+  const dots = (strip: HTMLElement | null) =>
+    Array.from(strip?.querySelectorAll<HTMLElement>("[data-chunk]") ?? [], (row) => [
+      row.dataset.chunk,
+      parseFloat(row.querySelector<HTMLElement>("[data-dot]")?.style.left ?? ""),
     ]);
+
+  const ticks = (strip: HTMLElement | null) =>
+    Array.from(strip?.querySelectorAll<HTMLElement>("[data-tick]") ?? [], (tick) => tick.textContent);
 
   it("shows how close each chunk is to the question", async () => {
-    const { scale } = await drawerWith(LEDGER_ROW.retrieved);
+    const { strip } = await drawerWith(LEDGER_ROW.retrieved);
 
-    // The table is what a screen reader reads; the scale repeats it as a picture.
-    expect(scale).toHaveAttribute("aria-hidden", "true");
-    expect(dots(scale)).toEqual([
-      ["1", "0", 81.23],
-      ["2", "0", 64.01],
+    // 0.8123 and 0.6401: the strip runs between the ticks around them, at the smallest step with 8 or fewer gaps.
+    expect(ticks(strip)).toEqual(["0.60", "0.65", "0.70", "0.75", "0.80", "0.85"]);
+    expect(dots(strip)).toEqual([
+      ["1", 84.92],
+      ["2", 16.04],
     ]);
-    // The question itself sits at 1.
-    expect(scale?.querySelector<HTMLElement>("[data-question]")?.style.left).toBe("100%");
+    // Each row is a button named by its chunk and similarity, and 1 is no longer on the strip.
+    const rows = within(strip!).getAllByRole("button");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "app/orders.py:12-13, similarity 0.812",
+      "app/main.py:40-43, similarity 0.640",
+    ]);
+    expect(rows.map((row) => row.getAttribute("aria-pressed"))).toEqual(["false", "false"]);
+    expect(strip?.querySelector("[data-question]")).toBeNull();
   });
 
-  it("keeps close dots apart", async () => {
+  it("gives every chunk its own row", async () => {
     const [first, second] = LEDGER_ROW.retrieved;
-    const { drawer, scale } = await drawerWith([
+    const { strip } = await drawerWith([
       { ...first, rank: 1, similarity: 0.8 },
       { ...second, rank: 2, similarity: 0.805 },
-      { ...second, rank: 3, similarity: 0.4 },
-      { ...second, rank: 4, similarity: -0.05 },
     ]);
 
-    // The two at 0.8 would overlap, so the second goes up a row. A negative value sits at 0.
-    expect(dots(scale)).toEqual([
-      ["1", "0", 80],
-      ["2", "1", 80.5],
-      ["3", "0", 40],
-      ["4", "0", 0],
+    // Closest first, each on its own row, on a strip zoomed so far that their dots sit half of it apart.
+    expect(ticks(strip)).toEqual(["0.80", "0.81"]);
+    expect(dots(strip)).toEqual([
+      ["2", 50],
+      ["1", 0],
     ]);
-    // The table prints each value as it is.
-    expect(within(drawer).getByRole("table")).toHaveTextContent("-0.050");
   });
 
   it("says when a chunk's similarity was not recorded", async () => {
@@ -199,15 +202,59 @@ describe("WhyThisAnswer", () => {
       delete row.similarity;
       return row;
     });
-    const { drawer, scale } = await drawerWith(older);
+    const { drawer, strip } = await drawerWith(older);
 
     const last = within(within(drawer).getByRole("table"))
       .getAllByRole("row")
       .slice(1)
       .map((row) => row.querySelector("td:last-child")?.textContent);
     expect(last).toEqual(["not recorded", "not recorded"]);
-    expect(dots(scale)).toEqual([]);
+    expect(dots(strip)).toEqual([]);
     expect(drawer).toHaveTextContent("Not recorded for this answer.");
+  });
+
+  it("opens a chunk's lines with their closeness", async () => {
+    const { drawer, strip, fetchMock } = await drawerWith(LEDGER_ROW.retrieved, {
+      "GET /api/answers/12/chunks/1": () => Response.json(CHUNK_LINES),
+    });
+
+    const row = within(strip!).getByRole("button", { name: "app/main.py:40-43, similarity 0.640" });
+    fireEvent.click(row);
+
+    const panel = await within(drawer).findByRole("region", { name: "Lines of app/main.py:40-43" });
+    await waitFor(() => expect(panel.querySelectorAll("[data-line]")).toHaveLength(4));
+    expect(row).toHaveAttribute("aria-pressed", "true");
+    expect(fetchMock).toHaveBeenCalledWith("/api/answers/12/chunks/1", expect.anything());
+    expect(panel).toHaveTextContent(`Compared with: ${LEDGER_ROW.rewritten}`);
+    // Each line's number and similarity, and its shade: from the chunk's least similar line, 0, to its most, 1.
+    const lines = Array.from(panel.querySelectorAll<HTMLElement>("[data-line]"), (line) => [
+      line.dataset.line,
+      line.querySelector("[data-similarity]")?.textContent,
+      line.dataset.shade,
+    ]);
+    expect(lines).toEqual([
+      ["40", "0.52", "0.36"],
+      ["41", "0.61", "1.00"],
+      ["42", "—", undefined],
+      ["43", "0.47", "0.00"],
+    ]);
+    // The words a line shares with the compared text, inside identifiers too, and ignoring case and a final "s".
+    const marked = new Set(Array.from(panel.querySelectorAll("mark"), (mark) => mark.textContent));
+    expect(marked).toEqual(new Set(["discount", "order", "code", "DISCOUNTS"]));
+    expect(panel).toHaveTextContent("return order.total_cents * (1 - DISCOUNTS[code])");
+  });
+
+  it("says when a chunk's lines are gone", async () => {
+    const detail = "the index answer 12 used was replaced, and its chunks with it";
+    const { drawer, strip } = await drawerWith(LEDGER_ROW.retrieved, {
+      "GET /api/answers/12/chunks/0": () => Response.json({ detail }, { status: 410 }),
+    });
+
+    fireEvent.click(within(strip!).getByRole("button", { name: "app/orders.py:12-13, similarity 0.812" }));
+
+    const panel = await within(drawer).findByRole("region", { name: "Lines of app/orders.py:12-13" });
+    expect(await within(panel).findByText("These lines are no longer in the index: a later ingest replaced it.")).toBeInTheDocument();
+    expect(panel.querySelectorAll("[data-line]")).toHaveLength(0);
   });
 
   it("offers nothing without an answer id", async () => {
