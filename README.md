@@ -20,9 +20,11 @@ an API key, RepoLens still searches, and cites every result.
 ![An answer about the tiny-shop fixture, with one citation opened to its lines](docs/screenshots/web-keyed-chip.jpg)
 
 Each answer opens a drawer that shows how it was made: the rewritten question, the retrieved chunks with their
-ranks and scores, the tool steps, the tokens, cost and latency, and any dropped citations.
+ranks, scores and similarity to the question, the tool steps, the tokens, cost and latency, and any dropped
+citations. A strip zoomed to the answer's range places each chunk by its similarity, and opens its lines, each
+line shaded by its own similarity to the question.
 
-![The "Why this answer" drawer for a first answer](docs/screenshots/drawer-first-answer.jpg)
+![The "Why this answer" drawer: each chunk on a strip by its similarity to the question, and one chunk's lines](docs/screenshots/drawer-closeness.jpg)
 
 ## Quickstart
 
@@ -55,8 +57,8 @@ curl -X POST localhost:8000/search -H 'content-type: application/json' \
   -d '{"q": "access token", "mode": "hybrid"}'
 ```
 
-`POST /search` returns the ranked hits, each with its path, lines, symbol, ranks and score, and a permalink to
-the lines for a GitHub source. `mode` is `hybrid`, the default, `dense`, or `fts` for full-text. The same search
+`POST /search` returns the ranked hits, each with its path, lines, symbol, ranks and score, its cosine
+similarity to the query in `hybrid` and `dense` mode, and a permalink to the lines for a GitHub source. `mode` is `hybrid`, the default, `dense`, or `fts` for full-text. The same search
 runs in the API container as `docker compose exec api repolens search "access token"`.
 
 The sources root is this checkout, unless you start the stack with `REPOLENS_SOURCES` set to another folder,
@@ -87,13 +89,13 @@ is git-ignored, and compose passes it to the API only.
 |---|---|
 | No key | Nothing, apart from cloning a GitHub repository you choose to index. ONNX Runtime, which runs the local model, would send Microsoft usage telemetry, so RepoLens turns that off before it loads ([test_embeddings.py](api/tests/test_embeddings.py)). |
 | `ANTHROPIC_API_KEY` | To Anthropic: each question, the conversation so far, and the code the answer reads. |
-| `VOYAGE_API_KEY`, with `REPOLENS_EMBEDDER=voyage-code-4` | To Voyage: every chunk at ingest, and every search query. |
+| `VOYAGE_API_KEY`, with `REPOLENS_EMBEDDER=voyage-code-4` | To Voyage: every chunk at ingest, every search query, and the question with a chunk's lines when the drawer opens them. |
 
 ## Where to look
 
 | Concern | Code | Evidence |
 |---|---|---|
-| Chunking | `api/src/repolens/ingest/chunker.py` | [test_chunker.py](api/tests/ingest/test_chunker.py), [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py), [ADR-0002](docs/adr/0002-ast-chunking.md) |
+| Chunking | `api/src/repolens/ingest/chunker.py` | [test_chunker.py](api/tests/ingest/test_chunker.py), [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py), [ADR-0002](docs/adr/0002-ast-chunking.md), [chunking.md](evals/results/chunking.md) from `make eval-chunking` |
 | Embedding model choice | `api/src/repolens/embeddings.py` | [ADR-0005](docs/adr/0005-embeddings.md), [Results](#results), [test_embeddings.py](api/tests/test_embeddings.py) |
 | Retrieval | `api/src/repolens/retrieval/` | [test_search.py](api/tests/retrieval/test_search.py), [test_fusion.py](api/tests/retrieval/test_fusion.py), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md), [Results](#results) |
 | Prompts | [prompt_texts/](api/src/repolens/answering/prompt_texts/), versioned by content hash in `prompts.py` | [test_prompts.py](api/tests/answering/test_prompts.py), [test_recordings.py](api/tests/answering/test_recordings.py) |
@@ -103,7 +105,7 @@ is git-ignored, and compose passes it to the API only.
 | Answer quality | `api/src/repolens/evals/`, [golden.yaml](evals/golden.yaml) | [Results](#results), [ADR-0006](docs/adr/0006-agent-default.md), [test_answer_checks.py](api/tests/evals/test_answer_checks.py) |
 | Observability | `api/src/repolens/telemetry.py`, `answering/ledger.py` | [test_request_id.py](api/tests/test_request_id.py), [test_answer_tracing.py](api/tests/answering/test_answer_tracing.py), [test_ledger.py](api/tests/answering/test_ledger.py) |
 | Operations | [docker-compose.yml](docker-compose.yml) | [RUNBOOK.md](RUNBOOK.md), [compose-smoke.sh](scripts/compose-smoke.sh) |
-| Tests and CI | [Makefile](Makefile), [ci.yml](.github/workflows/ci.yml) | `make check` runs every CI gate; [test_no_network.py](api/tests/test_no_network.py) keeps tests offline; [vitest.config.test.ts](web/vitest.config.test.ts) and [test_coverage_gate.py](api/tests/tooling/test_coverage_gate.py) check the web and API coverage gates, and the floors this README states |
+| Tests and CI | [Makefile](Makefile), [ci.yml](.github/workflows/ci.yml) | `make check` runs every CI gate except the two compose smokes; [test_no_network.py](api/tests/test_no_network.py) keeps tests offline; [vitest.config.test.ts](web/vitest.config.test.ts) and [test_coverage_gate.py](api/tests/tooling/test_coverage_gate.py) check the web and API coverage gates, and the floors this README states |
 | The AI-assisted workflow | [AGENTS.md](AGENTS.md), [openspec/](openspec/) | [CONTRIBUTING.md](CONTRIBUTING.md), [reviewer.md](.claude/agents/reviewer.md), each pull request's Review section |
 
 ## Architecture
@@ -194,9 +196,11 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   matches its recording, so a prompt change needs `make record-answers`
   ([test_recordings.py](api/tests/answering/test_recordings.py)).
 - **The chat page.** At http://localhost:3000: index a repository and watch its progress, ask questions and
-  follow-ups, watch each answer stream in, open each citation's lines, highlighted, and read the session's
-  estimated cost. The page reaches the API through the web app's own `/api/` routes. The tests sit beside each
-  component in `web/src/`.
+  follow-ups, or one of the questions suggested for the index, watch each answer stream in, open each
+  citation's lines, highlighted, and read the session's estimated cost. Indexing another repository, or a new
+  revision, starts a new conversation. With answers on, the header shows this month's spend from `GET /spend`.
+  A button plays the demo video, and `WEB_EXAMPLE_SOURCE` can offer an example repository. The page reaches
+  the API through the web app's own `/api/` routes. The tests sit beside each component in `web/src/`.
 - **Cost.** Every answer reports its tokens and an estimated cost, from list prices dated in the code
   ([test_llm.py](api/tests/answering/test_llm.py)).
 
@@ -351,8 +355,10 @@ Generated by `python -m repolens.evals report` from `answers.json`. Do not edit 
   ([test_answer_tracing.py](api/tests/answering/test_answer_tracing.py)).
 - **An answer ledger, and "Why this answer".** Every answer, keyless and failed ones included, is written once to
   an append-only table, and a database trigger refuses any change to it
-  ([test_ledger_append_only.py](api/tests/db/test_ledger_append_only.py)). `GET /answers/{id}` serves a row, and
-  each answer in the chat opens its row in a drawer
+  ([test_ledger_append_only.py](api/tests/db/test_ledger_append_only.py)). `GET /answers/{id}` serves a row, with each
+  retrieved chunk's similarity, and `GET /answers/{id}/chunks/{position}` gives a retrieved chunk's lines, each
+  with its own similarity, until a re-index replaces them (410). Each answer in the chat opens its row in a
+  drawer
   ([WhyThisAnswer.test.tsx](web/src/components/WhyThisAnswer.test.tsx)). The ledger keeps questions, tool inputs
   and answers with no time limit: there is no retention yet.
 - **When something fails,** [RUNBOOK.md](RUNBOOK.md) names every error code and status, where to look and the
@@ -426,10 +432,11 @@ Azure VM behind HTTPS and a password, as "Deploying the demo" in [RUNBOOK.md](RU
 | `web/` | The Next.js 16 app (TypeScript, Tailwind, ESLint, vitest). |
 | `evals/` | The golden questions, the fixture repositories they ask about, thresholds, and measured results. |
 | `openspec/` | Specs and changes. Each piece of work starts as a change with a proposal, spec deltas, a design and tasks. |
-| `docs/adr/` | Architecture decision records. |
+| `docs/` | Architecture decision records in `adr/`, and the screenshots this README shows in `screenshots/`. |
 | `.github/` | The CI workflow and the pull-request template. |
 | `.claude/` | A read-only reviewer agent, and a hook that keeps coding agents out of `.env` files. |
 | `scripts/` | Helper scripts used by `make` and CI. |
+| `deploy/` | The demo deployment's Caddy configuration and cloud-init file. |
 | `LICENSE` | The MIT licence. |
 
 ## Development

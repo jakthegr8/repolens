@@ -13,7 +13,8 @@ and the server validates each citation. The tree today holds:
 - `docs/adr/`: decision records;
 - `.github/`: CI;
 - `.claude/`: the reviewer agent and the secret-file guard;
-- `scripts/`: helper scripts.
+- `scripts/`: helper scripts;
+- `deploy/`: the demo deployment's Caddy configuration and cloud-init file.
 
 ## Workflow
 

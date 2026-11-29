@@ -88,3 +88,9 @@ measured again. From `evals/results/retrieval.json`, golden set `f51dcd1`:
 
 The decision stands. No model is ahead in both modes, and bge-small keeps the tie-breakers. Whether retrieval
 differences of this size change answers is still open: the answer evals ran with bge-small only.
+
+## Since
+
+- 2026-11-29, `chunking-sweep` ([chunking.md](../../evals/results/chunking.md)): with the default syntax chunks,
+  hybrid's MRR@10 on the demo was 0.44 against dense's 0.50; with line windows of 1,500 it was 0.58 against
+  0.49. One run on 16 questions, so that whether fusion pays depends on the chunking is a lead, not a finding.

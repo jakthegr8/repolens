@@ -59,3 +59,8 @@ Postgres 17 with pgvector holds everything: files, chunks, vectors and full-text
   embedding model.
 - Multi-tenant or very large corpora. Then move to Azure AI Search, which offers hybrid retrieval with a
   semantic reranker.
+
+## Since
+
+- 2026-11-29: the chunk count is recorded. [chunking.md](../../evals/results/chunking.md), measured at chunker
+  version 2 with the default chunking, gives 804 chunks for the demo repository and 14 for tiny-shop.
