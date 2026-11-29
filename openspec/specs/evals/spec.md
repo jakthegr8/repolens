@@ -360,17 +360,32 @@ aggregates.
 
 ### Requirement: The chunking eval compares chunk budgets and methods
 
-`python -m repolens.evals chunking` SHALL ingest every target once per chunking variant with one embedding
-model, score every answerable case in each search mode, and write each variant's hit@5, MRR@10, chunk count and
-ingest time to `chunking.json`. The report SHALL render `chunking.md` from it, and `--check` SHALL fail when that
-table is stale or was measured against another golden set.
+`python -m repolens.evals chunking` SHALL ingest every target once per chunking variant and local model, by
+default every local model, score every answerable case in each search mode, and write to `chunking.json` each
+run's model, variant, hit@5, MRR@10, chunks and ingest time, and each model's revision. It SHALL refuse a
+hosted model. The report SHALL render `chunking.md`, one table per target and model, and `--check` SHALL fail
+on a stale table or one measured against another golden set.
 
 #### Scenario: A run writes every variant
 
-- **GIVEN** two variants and one fixture target
+- **GIVEN** two models with different input limits, two variants and one fixture target
 - **WHEN** the chunking eval runs
-- **THEN** the results hold one row per variant and mode, each with its chunk count
-- **AND** `api/tests/evals/test_chunking_run.py::test_chunking_run_writes_every_variant` proves it
+- **THEN** the results hold one row per model, variant and mode, each with its chunk count, and each model's
+  revision
+- **AND** the model with the smaller input cuts more chunks
+- **AND** `api/tests/evals/test_chunking_run.py::test_chunking_run_writes_every_model_and_variant` proves it
+
+#### Scenario: Every local model by default
+
+- **WHEN** the chunking command names no model
+- **THEN** it measures every local model: bge-small, nomic and jina
+- **AND** `api/tests/evals/test_chunking_run.py::test_chunking_measures_every_local_model_by_default` proves it
+
+#### Scenario: A hosted model (negative)
+
+- **WHEN** the chunking command names voyage-code-4
+- **THEN** it exits before it loads a model, so no chunk is sent to Voyage
+- **AND** `api/tests/evals/test_chunking_run.py::test_chunking_refuses_a_hosted_model` proves it
 
 #### Scenario: An unknown variant (negative)
 
@@ -380,8 +395,9 @@ table is stale or was measured against another golden set.
 
 #### Scenario: The table is generated
 
-- **WHEN** the report runs on chunking results
-- **THEN** `chunking.md` gives each target's variants with their chunk counts and scores per mode
+- **WHEN** the report runs on chunking results for two models
+- **THEN** `chunking.md` gives, under each target, one table per model, naming its revision, with each variant's
+  chunk count and scores per mode
 - **AND** `api/tests/evals/test_report.py::test_chunking_table_rendered` proves it
 
 #### Scenario: A stale table (negative)
