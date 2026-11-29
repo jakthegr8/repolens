@@ -165,6 +165,31 @@ def test_line_too_long_file_skipped(
     assert rows(database_url, "SELECT detail FROM skipped_files WHERE path = 'app/auth.py'") == [("line 1",)]
 
 
+def test_a_chunking_variant_is_named_in_its_index(
+    database_url: str, sources: Path, fake_embedder: Embedder
+) -> None:
+    # Imported here, so the module's other tests still load without it.
+    from repolens.ingest.chunker import CHUNKER_VERSION, Chunking
+
+    config = Settings(database_url=database_url, sources_root=sources)
+    variant = Chunking(budget=750, syntax=False)
+
+    report = pipeline.ingest(
+        config, "tiny-shop", embedder=fake_embedder, scanner=GitleaksScanner(), chunking=variant
+    )
+
+    assert report.index is not None
+    assert report.index.chunker_version == f"{CHUNKER_VERSION}+lines-750"
+    kinds = rows(
+        database_url,
+        "SELECT DISTINCT c.kind FROM chunks c JOIN files f ON f.id = c.file_id"
+        " WHERE c.repo_id = %s AND f.path = %s",
+        report.index.id,
+        "app/orders.py",
+    )
+    assert kinds == [("window",)]
+
+
 def test_report_lists_the_suggestions(database_url: str, sources: Path, fake_embedder: Embedder) -> None:
     report = ingest(database_url, sources, fake_embedder)
 

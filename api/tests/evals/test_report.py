@@ -71,6 +71,10 @@ def report(tmp_path: Path, *extra: str) -> list[str]:
         str(tmp_path / "answers.json"),
         "--answers-table",
         str(tmp_path / "answers.md"),
+        "--chunking-results",
+        str(tmp_path / "chunking.json"),
+        "--chunking-table",
+        str(tmp_path / "chunking.md"),
         "--readme",
         str(tmp_path / "README.md"),
         *extra,
@@ -242,3 +246,73 @@ def test_bad_readme_marker_fails(
     assert readme.read_text() == BAD_MARKERS[fault]  # nothing written
     assert not (tmp_path / "retrieval.md").exists()
     assert not (tmp_path / "answers.md").exists()
+
+
+def chunked(variant: str, mode: str, chunks: int, hit: float, mrr: float) -> dict[str, Any]:
+    return {
+        "target": DEMO,
+        "variant": variant,
+        "chunker_version": "2" if variant == "syntax:1500" else f"2+{variant.replace(':', '-')}",
+        "mode": mode,
+        "cases": 16,
+        "chunks": chunks,
+        "hit_at_5": hit,
+        "mrr_at_10": mrr,
+        "ingest_seconds": 35.4,
+        "first_ranks": {"demo-login-flow": 1},
+    }
+
+
+CHUNKING: dict[str, Any] = {
+    "golden_hash": CURRENT,
+    "chunker_version": "2",
+    "embedder": "BAAI/bge-small-en-v1.5",
+    "model_revision": "a" * 40,
+    "measured_on": "2026-11-29",
+    "targets": {DEMO: {"revision": "7" * 40, "cases": 16}},
+    "variants": ["lines:1500", "syntax:1500"],
+    "runs": [
+        chunked("lines:1500", "hybrid", 650, 0.69, 0.44),
+        chunked("lines:1500", "dense", 650, 0.75, 0.5),
+        chunked("lines:1500", "fts", 650, 0.44, 0.3),
+        chunked("syntax:1500", "hybrid", 806, 0.75, 0.51),
+        chunked("syntax:1500", "dense", 806, 0.81, 0.55),
+        chunked("syntax:1500", "fts", 806, 0.5, 0.36),
+    ],
+}
+
+
+def test_chunking_table_rendered() -> None:
+    # Imported here, so the module's other tests still load without it.
+    from repolens.evals.report import render_chunking
+
+    table = render_chunking(CHUNKING)
+
+    assert table.startswith("# Chunking results\n")
+    assert "- Embedder: BAAI/bge-small-en-v1.5 at aaaaaaa" in table
+    assert "## fastapi/full-stack-fastapi-template at 7777777, 16 answerable cases" in table
+    header = (
+        "| Variant | Chunks | Hybrid hit@5 | Hybrid MRR@10 | Dense hit@5 | Dense MRR@10 | Full-text hit@5"
+        " | Full-text MRR@10 | Ingest (s) |"
+    )
+    assert header in table
+    assert "| lines:1500 | 650 | 0.69 | 0.44 | 0.75 | 0.50 | 0.44 | 0.30 | 35 |" in table
+    assert "| syntax:1500 | 806 | 0.75 | 0.51 | 0.81 | 0.55 | 0.50 | 0.36 | 35 |" in table
+
+
+def test_stale_chunking_table_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Imported here, so the module's other tests still load without it.
+    from repolens.evals.report import render_chunking
+
+    (tmp_path / "retrieval.json").write_text(json.dumps({**RESULTS, "golden_hash": CURRENT}))
+    (tmp_path / "chunking.json").write_text(json.dumps(CHUNKING))
+    table = tmp_path / "chunking.md"
+    arguments = report(tmp_path)
+
+    assert main(arguments) == 0
+    assert table.read_text() == render_chunking(CHUNKING)
+    assert main([*arguments, "--check"]) == 0
+    table.write_text(table.read_text().replace("0.69", "0.99"))
+
+    assert main([*arguments, "--check"]) == 1
+    assert str(table) in capsys.readouterr().err

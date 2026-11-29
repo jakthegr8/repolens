@@ -95,6 +95,32 @@ def test_oversized_function_split(make_counter: MakeCounter, assert_covers: Asse
     assert_covers(text, chunks)
 
 
+def test_code_in_line_windows_when_syntax_is_off(
+    make_counter: MakeCounter, assert_covers: AssertCovers
+) -> None:
+    text = (TINY_SHOP / "app/orders.py").read_text(encoding="utf-8")
+
+    windows = chunk_file("app/orders.py", text, make_counter(512), budget=300, syntax=False)
+    default = chunk_file("app/orders.py", text, make_counter(512), budget=300)
+
+    assert {chunk.kind for chunk in windows} == {"window"}
+    assert all(chunk.symbols == () and chunk.parent is None for chunk in windows)
+    assert_covers(text, windows)
+    # The default still follows the file's classes and functions.
+    assert {"class", "method"} & {chunk.kind for chunk in default}
+    assert "window" not in {chunk.kind for chunk in default}
+
+
+def test_only_the_default_chunking_keeps_the_plain_version() -> None:
+    # Imported here, so the module's other tests still load without it.
+    from repolens.ingest.chunker import CHUNKER_VERSION, Chunking
+
+    assert Chunking().version == CHUNKER_VERSION
+    assert Chunking(budget=BUDGET, syntax=True).version == CHUNKER_VERSION
+    assert Chunking(budget=BUDGET - 1).version == f"{CHUNKER_VERSION}+syntax-{BUDGET - 1}"
+    assert Chunking(syntax=False).version == f"{CHUNKER_VERSION}+lines-{BUDGET}"
+
+
 def test_unparsable_file_falls_back(
     make_counter: MakeCounter, assert_covers: AssertCovers, caplog: pytest.LogCaptureFixture
 ) -> None:
