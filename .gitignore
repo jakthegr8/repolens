@@ -40,3 +40,6 @@ next-env.d.ts
 
 # A stopped answer-eval run keeps its finished cases here, for inspection; only a complete run is committed.
 evals/results/answers.partial.json
+
+# A code graph that the graphify tool builds from this checkout, kept local
+graphify-out/
