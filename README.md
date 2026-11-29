@@ -178,8 +178,8 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   embeddings; full-text, matching any word of the query; and hybrid, the default, which fuses the two by
   reciprocal rank. Results from GitHub sources link to their exact lines at the indexed commit.
 - **Answers.** `POST /ask` streams server-sent events: the run's steps, the answer's text as it arrives, then
-  the answer with its citations, its usage, and `done`. There are two modes
-  ([test_agent.py](api/tests/answering/test_agent.py)):
+  the answer with its citations, the questions it suggests asking next, its usage, and `done`. There are two
+  modes ([test_agent.py](api/tests/answering/test_agent.py)):
   - agent, the default. Claude Sonnet 5.5 reads the top search results, and can call three tools that read only
     the index: search the code, open a file's lines, and list a directory.
   - single-shot: one answering call over the search results, with no tools and at most one repair, the
@@ -189,6 +189,12 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
 
   Budgets, which are parameters: after 6 tool calls, 60 s, or a projected prompt of 60,000 tokens, the model
   must answer without tools, and the run stops at 90 s. A run cut short says which limit stopped it.
+- **Suggested follow-up questions.** After an answer that cites the code, one more call to Claude Haiku 5.5
+  reads the question, the answer and the cited lines, fenced as data like every source block, and writes up to
+  three questions to ask next. The server keeps a line only when it is one question of at most 150 characters,
+  with no link, that repeats no earlier question. A failed call, or one with no usable line, leaves the answer as
+  it is. The call's tokens count in the answer's usage and cost. The limits are parameters
+  ([test_agent.py](api/tests/answering/test_agent.py)).
 - **Checked citations.** The model cites the source blocks it was shown, as `[S3:12-18]`. The server accepts
   only blocks it handed out for this question, with lines inside the block, and checks any quoted code against
   those lines. Invalid citations get one repair, then are dropped and counted. After a normal end, an answer
@@ -202,7 +208,8 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
   matches its recording, so a prompt change needs `make record-answers`
   ([test_recordings.py](api/tests/answering/test_recordings.py)).
 - **The chat page.** At http://localhost:3000: index a repository and watch its progress, ask questions and
-  follow-ups, or one of the questions suggested for the index, watch each answer stream in, open each
+  follow-ups, or a suggested question (the index's before the first question, then each answer's own, or the
+  index's not yet asked when an answer has none), watch each answer stream in, open each
   citation's lines, highlighted, and read the session's estimated cost. Indexing another repository, or a new
   revision, starts a new conversation. With answers on, the header shows this month's spend from `GET /spend`.
   A button plays the demo video, and `WEB_EXAMPLE_SOURCE` can offer an example repository. The page reaches
