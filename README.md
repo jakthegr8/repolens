@@ -4,10 +4,8 @@
 
 Ask questions about a codebase and get answers that cite the exact files and lines they come from.
 
-**Status: answers with checked citations, measured against a golden set; a chat page; keyless search.** This
-README describes what exists, apart from the production plan, which says that it is a plan. Six sections are
-notes still to be written, marked `[ARUN: …]`: RAG decisions, production on Azure, key decisions, standards,
-how AI tools were used, and what comes next.
+**Status: answers with checked citations, measured against a golden set; a chat page; keyless search.** This README
+describes what exists, apart from the production plan, which says that it is a plan.
 
 ## What it is
 
@@ -218,26 +216,53 @@ Solid lines are built, and `docker compose` runs them. Dashed lines are the prod
 
 ## RAG decisions
 
-- [ARUN: Chunking. tree-sitter cuts Python, TypeScript and JavaScript along functions, classes and methods,
-  split then merged after cAST, and no chunk exceeds the embedder's input as its own tokenizer counts it. A
-  property test checks that a file's chunks cover it exactly. Pointers: [ADR-0002](docs/adr/0002-ast-chunking.md),
-  [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py). Say why syntax-tree chunks over line
-  windows, and what the budget of 1,500 non-whitespace characters, a parameter, trades.]
-- [ARUN: Embeddings. bge-small runs locally with no key. Three local models were measured, and no model was ahead
-  in both search modes, so bge-small won on speed and size. voyage-code-4 is opt-in and unmeasured, because
-  Voyage's limits for an account without a payment method stopped the run. Pointers:
-  [ADR-0005](docs/adr/0005-embeddings.md), [Results](#results). Say what would make you switch.]
-- [ARUN: Retrieval. Dense search is an exact cosine scan with no ANN index, and full-text search splits
-  identifiers into words; reciprocal rank fusion (k = 60) joins them. With bge-small on the demo repository,
-  dense alone beat hybrid, and full-text was weak. Pointers: [ADR-0003](docs/adr/0003-postgres-hybrid-search.md),
-  [Results](#results). Say what that means for keeping hybrid as the default.]
-- [ARUN: Context. The model sees the top search results as tagged source blocks, and its tools read only the
-  index. The budgets above are parameters. History is trimmed to a token budget, oldest turns first. Pointers:
-  `api/src/repolens/answering/budgets.py`, [test_agent.py](api/tests/answering/test_agent.py). Say how you
-  chose them, and what you would measure next.]
-- [ARUN: Citations by source handle rather than by path, so the model cannot cite a file it never read.
-  Pointers: [test_citations.py](api/tests/answering/test_citations.py), and the not-found wording that the
-  answer evals measured, in [ADR-0006](docs/adr/0006-agent-default.md).]
+- **Chunking.** tree-sitter cuts the supported languages along functions, classes and methods, split and merged
+  after cAST, and no chunk is longer than the embedder's input, as its own tokenizer counts it. I chose syntax
+  chunks so that a citation points at one whole definition. A sweep then measured the choice, and it does not show
+  that syntax chunks retrieve better than line windows ([chunking results](evals/results/chunking.md)). So this is
+  a choice for readable citations, not for retrieval, and line windows are a lead worth following on a larger
+  golden set. With bge-small, the sweep suggests that the budget of 1,500 non-whitespace characters is not what
+  limits a chunk: doubling it changed neither the chunk count nor any score, which is consistent with the model's
+  input cap of 512 tokens, and halving it gave more chunks and mixed results at these counts. A property test
+  checks that a file's chunks cover it exactly ([ADR-0002](docs/adr/0002-ast-chunking.md),
+  [test_chunk_invariant.py](api/tests/ingest/test_chunk_invariant.py)).
+- **Embeddings.** I put a search that needs no key ahead of the best possible retrieval. bge-small runs on the
+  machine, and it stayed the default after a sweep across three local models and four chunkings
+  ([ADR-0005](docs/adr/0005-embeddings.md)). With the default chunking on the demo repository, jina ranked an
+  expected file higher in hybrid search (MRR@10 +0.17, with a 95% interval of +0.01 to +0.33), but that was one
+  lead among about 20 comparisons and may be chance. It did worse in dense search, and took about four times as
+  long to embed each chunk. nomic's differences were all within chance. What I gave up against a hosted model is
+  unknown: voyage-code-4 is opt-in and unmeasured, because Voyage's limits for an account without a payment method
+  stopped the run. Measuring it is the first thing I would do with a paid account.
+- **Model.** Claude Sonnet 5.5 writes the answers, with adaptive thinking at medium effort, and Claude Haiku 5.5
+  rewrites follow-up questions. I rejected Opus at twice the list price. I also rejected high effort, which spends
+  more thinking on every step of a loop that already reasons through its tool calls. One module talks to Claude,
+  and a lint rule keeps it so.
+- **Vector store.** One Postgres with pgvector holds the vectors, the full-text index and the metadata. Dense
+  search is an exact cosine scan with no approximate index: recall is perfect, and at one repository it is cheap. A
+  dedicated vector database, such as Qdrant or Weaviate, would be a second store to run and keep in step
+  ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)).
+- **Retrieval.** Full-text search splits identifiers into words, and reciprocal rank fusion (k = 60) joins it with
+  dense search. The evals do not back hybrid as the default: with bge-small and syntax chunks, dense search alone
+  was ahead on both corpora, and full-text search was the weak half ([Results](#results)). With other models and
+  chunkings, hybrid led on some measures ([chunking results](evals/results/chunking.md)), so which mode wins
+  depends on the setup. I kept hybrid as a design choice, for questions that name an identifier. That is a
+  judgment, not a result. The counts are small, so I would first add identifier questions to the golden set and
+  repair full-text search, then measure again.
+- **Loop.** LangGraph runs the answering loop, and the official SDK makes every call. Each step is a node that can
+  be tested on its own, with its own trace span. I also weighed a hand-written loop, LangChain's chat models, the
+  SDK's tool runner, Claude Managed Agents and Microsoft Agent Framework
+  ([ADR-0004](docs/adr/0004-agent-framework.md)).
+- **Prompts and context.** Every fixed prompt text is versioned by its content, and each answer records the prompt,
+  graph and model versions behind it. The model sees the top search results as tagged source blocks, and its tools
+  read only the index. I chose the budgets above by reasoning about a person who is waiting, and measured none of
+  them. History is trimmed to a token budget, oldest turns first (`api/src/repolens/answering/budgets.py`,
+  [test_agent.py](api/tests/answering/test_agent.py)). The ledger keeps each run's stop reason, so the next step is
+  to count how often each budget stops a run.
+- **Citations.** The model cites the blocks it was shown, by handle, and the server checks every one. So the model
+  cannot cite a file it never read, which a citation by path would allow
+  ([test_citations.py](api/tests/answering/test_citations.py)). [ADR-0006](docs/adr/0006-agent-default.md) has the
+  not-found wording that the answer evals measured.
 
 ## Results
 
@@ -374,60 +399,118 @@ Generated by `python -m repolens.evals report` from `answers.json`. Do not edit 
 Nothing here is deployed. The dashed part of the diagram is the plan. A demo of the local stack can run on one
 Azure VM behind HTTPS and a password, as "Deploying the demo" in [RUNBOOK.md](RUNBOOK.md) shows.
 
-- [ARUN: Hosting. The two images on Azure Container Apps or App Service, Azure Database for PostgreSQL with the
-  pgvector extension, and Key Vault for the keys. Say which host you would pick, and why.]
-- [ARUN: Proposed, and in no ADR yet. Identity and secrets: GitHub Actions deploys through OIDC federation to an
-  Entra workload identity, so no cloud key is stored, and the app reads its keys as Key Vault references.]
-- [ARUN: Proposed, and in no ADR yet. Infrastructure as code that ignores the image tag, so applying it never
-  rolls back a deploy, and a budget alert on the resource group.]
-- [ARUN: Scale. ADR-0003's thresholds, both parameters: past about 100,000 chunks, or a p95 search above
-  50 ms, add an HNSW index
-  ([ADR-0003](docs/adr/0003-postgres-hybrid-search.md)). Auth and more than one repository come before any
-  real use.]
-- [ARUN: Proposed, and in no ADR yet. AWS, in one paragraph: the same shape on ECS Fargate or App Runner, RDS for
-  PostgreSQL with pgvector, Secrets Manager, and GitHub OIDC to an IAM role.]
+- **Hosting.** I would run the two images on Azure Container Apps, with Azure Database for PostgreSQL and its
+  pgvector extension, and Key Vault for the keys. Container Apps gives revisions to roll back to, scaling on HTTP
+  load, and jobs. The one-shot `migrate` service becomes a job, and it already takes a lock, so two cannot clash.
+  App Service would also work, and AKS is more than two containers need.
+- **What must change before a second replica.** Ingest runs inside the API process, recovery after a restart
+  assumes one process, and each process answers a fixed number of questions at once. So ingest moves to a queue and
+  a worker first. Auth and more than one repository come before any real use.
+- **The model.** Today the app calls Anthropic's API with a key. Where an organisation buys its models through
+  Azure AI Foundry, the change stays inside the one module that talks to Claude.
+  [ADR-0004](docs/adr/0004-agent-framework.md) names the switch to Microsoft Agent Framework if the deployment
+  standardises on Foundry agents.
+- **Identity and secrets.** Proposed, and in no ADR yet. GitHub Actions deploys through OIDC federation to an Entra
+  workload identity, so no cloud key is stored, and the app reads its keys as Key Vault references.
+- **Infrastructure and cost.** Proposed, and in no ADR yet. Infrastructure as code that ignores the image tag, so
+  applying it never rolls back a deploy, and a budget alert on the resource group. The cost of one answer is in
+  [Results](#results).
+- **Observability and audit.** Traces already leave over OTLP, so a collector can send them to Azure Monitor and
+  Application Insights with no code change. The ledger is the audit trail of every answer, and it needs a retention
+  rule before real use.
+- **Scale.** [ADR-0003](docs/adr/0003-postgres-hybrid-search.md) has two thresholds, both parameters: past about
+  100,000 chunks, or a p95 search above 50 ms, add an HNSW index.
+- **AWS.** Proposed, and in no ADR yet. The same shape: ECS Fargate or App Runner, RDS for PostgreSQL with
+  pgvector, Secrets Manager, and GitHub OIDC to an IAM role.
 
 ## Key decisions
 
-- [ARUN: One Postgres for vectors, full-text search and metadata:
-  [ADR-0001](docs/adr/0001-stack.md), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md).]
-- [ARUN: Syntax-tree chunks fitted to the embedder: [ADR-0002](docs/adr/0002-ast-chunking.md).]
-- [ARUN: LangGraph for the loop, the official SDK for every call:
-  [ADR-0004](docs/adr/0004-agent-framework.md).]
-- [ARUN: bge-small by default, Voyage opt-in: [ADR-0005](docs/adr/0005-embeddings.md).]
-- [ARUN: Agent mode as the default, on the answer evals: [ADR-0006](docs/adr/0006-agent-default.md).]
-- [ARUN: Citations by source handle, validated by the server:
-  [the m2-answers design](openspec/changes/archive/2026-11-26-m2-answers/design.md).]
+- **One Postgres for vectors, full-text search and metadata.** One store to run and back up, and an index swap is
+  one transaction. A second store waits until the thresholds in the record are crossed
+  ([ADR-0001](docs/adr/0001-stack.md), [ADR-0003](docs/adr/0003-postgres-hybrid-search.md)).
+- **Syntax-tree chunks fitted to the embedder.** Definitions stay whole, and exact line ranges make every citation
+  checkable. The chunker is a small module of this repository, written to be explained line by line
+  ([ADR-0002](docs/adr/0002-ast-chunking.md)).
+- **LangGraph for the loop, the official SDK for every call.** A hand-written loop was less code on the day. I
+  chose the graph because each stop condition becomes a node I can test and trace, and I kept LangChain's model
+  wrappers out, so nothing sits between the code and the request fields it depends on. If a deployment standardised
+  on Azure AI Foundry agents, Microsoft Agent Framework would host the same steps
+  ([ADR-0004](docs/adr/0004-agent-framework.md)).
+- **bge-small by default, Voyage opt-in.** Anyone can clone the repository and search with no account, and a sweep
+  across three local models and four chunkings left it the default ([ADR-0005](docs/adr/0005-embeddings.md)).
+- **Agent mode as the default, on the answer evals.** The agent stated more of the key facts than a single call
+  did, for a little more cost and about the same latency ([Results](#results)). The evidence is thin: one judge
+  model, no human labels, and small counts. One wording change also missed the bar I set for it before the run. I
+  kept it as measured, and the record says so ([ADR-0006](docs/adr/0006-agent-default.md)).
+- **Citations by source handle, validated by the server.** The citation rule is the product, so the server enforces
+  it and the prompt only asks for it ([the m2-answers
+  design](openspec/changes/archive/2026-11-26-m2-answers/design.md)).
+- **What I kept simple on purpose.** One repository, one user, one API process, an exact search and no reranker.
+  The exact search has its thresholds in [ADR-0003](docs/adr/0003-postgres-hybrid-search.md), the reranker waits
+  for an eval that asks for it, and the production plan above says what changes before a second process or user.
 
 ## Standards followed and skipped
 
-- [ARUN: Followed: OpenTelemetry for traces; OpenSpec for every change; Conventional Commits; CI actions pinned
-  by commit SHA, with read-only permissions and gitleaks over the full history; non-root images with ports on
-  127.0.0.1; WCAG AA contrast, tested on the theme's colours ([contrast.test.ts](web/src/lib/contrast.test.ts)).
-  Check each against [ci.yml](.github/workflows/ci.yml) and the code before you keep it.]
-- [ARUN: Skipped, and why: auth and more than one user; private repositories; retention for the ledger; true
-  BM25; a reranker; incremental re-indexing; a live deployment.]
+- **Followed.** A spec before nearly every change, with OpenSpec, and a failing test committed before the code,
+  with the exceptions written in each change's tasks. Conventional Commits. Decision records for the choices that
+  could have gone another way. OpenTelemetry for traces. Coverage floors that fail CI, on the web app and the API.
+  CI actions pinned by commit SHA, with read-only permissions and gitleaks over the full history. Images that run
+  as non-root, with ports on 127.0.0.1. WCAG AA contrast, tested on the theme's colours
+  ([ci.yml](.github/workflows/ci.yml), [contrast.test.ts](web/src/lib/contrast.test.ts)).
+- **Skipped, and why.**
+  - *By scope:* auth and more than one user, private repositories, and more than one repository at a time. This is
+    a single-user tool.
+  - *Until an eval asks for it:* true BM25, a reranker and incremental re-indexing.
+  - *Not done, and it should be:* retention for the ledger, which keeps questions and answers with no time limit;
+    and browser end-to-end tests, where component tests, a curl smoke test and checks by hand stand in.
+  - *A rule kept by process, not by the platform:* a pull request merges only when CI is green. GitHub's free plan
+    gives a private repository, as this one was while it was built, no branch protection.
+  - *A production deployment:* the demo is one VM behind a password.
 
 ## How AI tools were used
 
-- [ARUN: The workflow in [AGENTS.md](AGENTS.md) and the review standard in [CONTRIBUTING.md](CONTRIBUTING.md):
-  a spec first, a failing test committed before the code, and a read-only reviewer agent
-  ([reviewer.md](.claude/agents/reviewer.md)) on every pull request, whose findings go in its description.]
-- [ARUN: The guards around coding agents: a hook keeps them out of environment files
-  ([test_block_env_read.py](api/tests/tooling/test_block_env_read.py)), and `make check` runs every CI gate
-  locally.]
-- [ARUN: The golden questions about the demo repository were written by agents that had not read the retrieval
-  code.]
-- [ARUN: Where the tools fell short, and what you checked by hand.]
+- **Who did what.** Coding agents wrote nearly all of this code. My part was the decisions: what to build and in
+  what order, which trade-offs to take, and what counts as done. I reviewed the work at the end of each milestone
+  before the next began.
+- **The workflow.** [AGENTS.md](AGENTS.md) and the review standard in [CONTRIBUTING.md](CONTRIBUTING.md): a spec
+  first, a failing test committed before the code, and `make check` before every push, which runs every CI gate
+  except the two compose smoke tests. A read-only reviewer agent ([reviewer.md](.claude/agents/reviewer.md))
+  reviews each change before its pull request opens, and its findings go in the description with what it could not
+  verify. When it did not run, as on the archive moves, the description says so.
+- **The guards.** A hook keeps agents out of environment files
+  ([test_block_env_read.py](api/tests/tooling/test_block_env_read.py)). Fixtures and golden cases may not be edited
+  to make a check pass. The agents that wrote the golden questions about the demo repository had not read the
+  retrieval code.
+- **Do.** Give the agent a spec and a failing test, not a wish. Make it show the failure before the fix. Make every
+  claim point at a test or a committed result. Keep one agent that only reads.
+- **Don't.** Let an agent grade its own work. Take "the tests pass" for "it works". Let it near secrets, fixtures
+  or a merged migration. Merge a line I cannot explain.
+- **Where the tools fell short.** A cold read of this README by fresh agents found wrong claims, unbacked claims
+  and steps that failed, and each was fixed or removed. A made-up quote passed the citation check until a review
+  caught it, and the check now compares quoted code with the cited lines. A model runtime's telemetry surfaced only
+  in a run on a clean clone, which led to a fix. A stubbed browser API hid an animation bug that the reviewer
+  caught. I checked the pages by hand and sent work back: the embedded demo video became a button and a pop-up, a
+  canned placeholder became suggested questions, and the closeness view was redrawn from mockups I chose.
+- **These notes.** The reference parts of this README are generated or tested: the results tables come from the
+  results files, and a test checks every relative link. The decision notes are mine: I drafted them with the agent
+  from the decision records, then picked and edited them.
 
 ## What comes next
 
-- [ARUN: The weak spots the evals measured: full-text search, and the not-found wording in
-  [ADR-0006](docs/adr/0006-agent-default.md); one judge with no human labels; small question counts.]
-- [ARUN: Retention for the ledger, which keeps questions and answers with no time limit today.]
-- [ARUN: A reranker behind a flag, measured in the evals; the three tools as an MCP server; voyage-code-4
-  measured once an account allows it.]
-- [ARUN: The production plan above, with auth and more than one repository.]
+- **What I would do differently.** Measure voyage-code-4 before choosing an embedder, instead of shipping it
+  unmeasured. Add questions that name an identifier to the golden set before making hybrid search the default. Give
+  the compose project a name that a second checkout cannot share: today, two checkouts on one machine share its
+  containers and volumes.
+- **First, the measurement.** One judge model with no human labels, and small question counts. More cases and a
+  second judge come before any new feature, because every later choice rests on them.
+- **Then the weak spots it found.** Full-text search, and the not-found wording in
+  [ADR-0006](docs/adr/0006-agent-default.md).
+- **Known limits.** One repository at a time. Syntax-tree chunks only for the languages listed under "Indexing a
+  repository": Markdown is cut at its headings, and other text falls back to line windows. Lines too long to embed
+  are searchable by full text only. Recovery after a restart assumes one API process. The ledger keeps questions
+  and answers with no time limit.
+- **Next features, each behind a measurement.** A reranker behind a flag. The three tools as an MCP server. Then
+  the production plan above, with auth and more than one repository.
 
 ## Repository map
 
