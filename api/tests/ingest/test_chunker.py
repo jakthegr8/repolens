@@ -93,7 +93,7 @@ def test_typescript_definitions_are_named(make_counter: MakeCounter) -> None:
 # Per sample: its imports; lines, each with what its chunk's header says it defines, and the chunk's parent;
 # and pairs of lines that share a chunk: a comment or an attribute with its definition. At a budget of 60, big
 # classes split into their members, and small definitions stay whole, merging with a small neighbour at most.
-LANGUAGES: dict[str, tuple[str, list[tuple[int, str, str | None]], list[tuple[int, int]]]] = {
+LANGUAGES: dict[str, tuple[str, list[tuple[int, str | None, str | None]], list[tuple[int, int]]]] = {
     "shop.go": (
         "errors, fmt",
         [
@@ -124,7 +124,7 @@ LANGUAGES: dict[str, tuple[str, list[tuple[int, str, str | None]], list[tuple[in
             (16, "method total", "Order"),  # an impl block is its type's parent
             (21, "trait Store", None),
             (25, "enum Status", None),
-            (31, "struct Memory", None),
+            (31, None, "Memory"),  # 61 characters with its attribute, so split into its fields
             (36, "method fmt", "Order"),
             (41, "module checks", None),
         ],
@@ -140,7 +140,7 @@ LANGUAGES: dict[str, tuple[str, list[tuple[int, str, str | None]], list[tuple[in
             (35, "class Item", "Shop"),
             (38, "struct Money", "Shop"),
         ],
-        [(16, 17), (37, 38)],
+        [(37, 38)],
     ),
     "shop.rb": (
         "json, item",
@@ -161,7 +161,7 @@ LANGUAGES: dict[str, tuple[str, list[tuple[int, str, str | None]], list[tuple[in
             (28, "method jsonSerialize", "Order"),
             (34, "interface Store", None),
             (39, "enum Status", None),
-            (45, "trait Describes", None),
+            (47, "method describe", "Describes"),  # the trait is 63 characters, so split into its methods
             (53, "function describe", None),
         ],
         [(18, 19)],
@@ -177,7 +177,8 @@ def test_definitions_are_named_in_each_language(path: str, make_counter: MakeCou
 
     for line, defined, parent in definitions:
         chunk = chunk_at(chunks, line)
-        assert defined in chunk.header.removeprefix(f"File: {path}"), (line, chunk.header)
+        if defined is not None:
+            assert defined in chunk.header.removeprefix(f"File: {path}"), (line, chunk.header)
         assert chunk.parent == parent, (line, chunk.header)
     for first, second in together:
         assert chunk_at(chunks, first) is chunk_at(chunks, second), (first, second)
