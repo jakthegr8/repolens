@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { DemoVideo } from "@/components/DemoVideo";
 import { HealthBadge } from "@/components/HealthBadge";
 import { Logo } from "@/components/Logo";
+import { SiteFooter } from "@/components/SiteFooter";
 import { Spinner } from "@/components/Spinner";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Workspace } from "@/components/Workspace";
@@ -124,6 +125,7 @@ export default function Home() {
           <Ready health={health} />
         </Suspense>
       </main>
+      <SiteFooter />
     </div>
   );
 }
