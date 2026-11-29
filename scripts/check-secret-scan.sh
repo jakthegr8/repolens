@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Proves the secret scan catches a credential: plants a freshly generated, credential-shaped token in a
-# throwaway repository and expects gitleaks to fail on it. The token is never written into this repository.
+# throwaway repository and expects the scan to fail on it. The token is never written into this repository.
+# It runs scripts/secret-scan.sh, the scan that make secrets runs.
 set -euo pipefail
 
-image="${GITLEAKS_IMAGE:-ghcr.io/gitleaks/gitleaks:v8.30.1}"
+export GITLEAKS_IMAGE="${GITLEAKS_IMAGE:-ghcr.io/gitleaks/gitleaks:v8.30.1}"
+scan="$(dirname "$0")/secret-scan.sh"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
@@ -13,7 +15,7 @@ printf 'GITHUB_TOKEN=%s\n' "$token" >"$scratch/config.txt"
 git -C "$scratch" add config.txt
 git -C "$scratch" -c user.name=selftest -c user.email=selftest@example.invalid commit -q -m "plant token"
 
-if output="$(docker run --rm -v "$scratch:/repo" "$image" git /repo --no-banner --no-color --redact 2>&1)"; then
+if output="$("$scan" "$scratch" 2>&1)"; then
   echo "FAIL: the secret scan passed a repository that contains a credential" >&2
   exit 1
 fi
