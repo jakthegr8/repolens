@@ -16,6 +16,10 @@ file's top-level statements. Comments that precede a node go with it, because `_
 **Non-Goals:**
 - Fields, properties and constants as named definitions.
 - Per-language tuning of the budget.
+- Import names exactly as written: a Rust `use a::{b, c}` keeps its braces, and a Rust or C# alias stays in
+  its name.
+- Grouped Go type declarations, file-scoped C# namespaces and braced PHP namespaces as containers: their
+  members are chunked as plain code.
 
 ## Decisions
 

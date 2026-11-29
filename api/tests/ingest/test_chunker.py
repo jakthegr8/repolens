@@ -185,6 +185,25 @@ def test_definitions_are_named_in_each_language(path: str, make_counter: MakeCou
     assert all(f"Imports: {imports}" in chunk.header for chunk in chunks)
 
 
+@pytest.mark.parametrize(
+    ("path", "text", "imports"),
+    [
+        # A group, a function, and an alias, each named as what it imports.
+        (
+            "uses.php",
+            "<?php\nuse A\\B\\{C, D as E};\nuse function X\\f;\nuse A\\E as F;\n\nfunction g() {}\n",
+            "A\\B\\C, A\\B\\D, X\\f, A\\E",
+        ),
+        # A name built at run time is not a module's name.
+        ("requires.rb", 'require "json"\nrequire "a#{b}"\n\ndef g\nend\n', "json"),
+    ],
+)
+def test_imports_are_named_as_imported(path: str, text: str, imports: str, make_counter: MakeCounter) -> None:
+    chunks = chunk_file(path, text, make_counter(512))
+
+    assert all(chunk.header.endswith(f"Imports: {imports}") for chunk in chunks), [c.header for c in chunks]
+
+
 def test_unparsable_go_falls_back(
     make_counter: MakeCounter, assert_covers: AssertCovers, caplog: pytest.LogCaptureFixture
 ) -> None:

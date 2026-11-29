@@ -331,7 +331,7 @@ def _imported_modules(root: Node) -> list[str]:
         elif node.type == "using_directive" and node.named_children:
             found.append(_text(node.named_children[-1]))  # C#, the name after any alias
         elif node.type == "namespace_use_declaration":  # PHP
-            found += [_text(c) for c in node.named_children if c.type == "namespace_use_clause"]
+            found += _php_uses(node)
         elif node.type == "call" and (required := _required(node)):  # Ruby
             found.append(required)
     return list(dict.fromkeys(found))
@@ -343,7 +343,26 @@ def _required(call: Node) -> str | None:
     if method is None or _text(method) not in ("require", "require_relative") or arguments is None:
         return None
     first = arguments.named_children[0] if arguments.named_children else None
-    return _text(first).strip("'\"") if first is not None and first.type == "string" else None
+    if (
+        first is None
+        or first.type != "string"
+        or any(c.type == "interpolation" for c in first.named_children)
+    ):
+        return None  # a name built at run time names no module
+    return _text(first).strip("'\"")
+
+
+def _php_uses(node: Node) -> list[str]:
+    """What a PHP `use` imports: each clause's name, after any group's prefix, without an alias."""
+    prefix = next(
+        (_text(child) + "\\" for child in node.named_children if child.type == "namespace_name"), ""
+    )
+    clauses = (node.child_by_field_name("body") or node).named_children
+    return [
+        prefix + _text(clause.named_children[0])
+        for clause in clauses
+        if clause.type == "namespace_use_clause" and clause.named_children
+    ]
 
 
 def _members(node: Node) -> list[Node]:
