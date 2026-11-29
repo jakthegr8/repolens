@@ -77,3 +77,14 @@ RepoLens has its own chunker over tree-sitter, following the split-then-merge ap
   `tree-sitter-rust`, `tree-sitter-c-sharp`, `tree-sitter-ruby` and `tree-sitter-php`, pinned by hash in
   `uv.lock`) and its node types in the chunker's tables. The chunker version became 3. Other text still
   falls back to line windows.
+- 2026-11-29, `chunking-models`: the sweep was measured again with nomic and jina too, which read up to 1,024
+  tokens here (`MAX_INPUT_TOKENS`, a parameter) where bge-small reads 512
+  ([chunking.md](../../evals/results/chunking.md)). For them, unlike bge-small, 3,000 gave other chunks than
+  1,500: on the demo, 506 against 637 with nomic, and 470 against 637 with jina. In hybrid mode on the demo,
+  nomic's MRR@10 was 0.51 at both budgets, with hit@5 0.69 against 0.62; jina's fell from 0.61 to 0.52, lower
+  on 5 questions and higher on 1, with the same hit@5. bge-small's lead for line windows did not carry over: in
+  hybrid mode on the demo, line windows against syntax chunks at 1,500 gave MRR@10 0.58 against 0.44 with
+  bge-small, 0.52 against 0.51 with nomic and 0.55 against 0.61 with jina, each with the same hit@5. In dense
+  mode, line windows lost nomic four questions from the top 5, hit@5 0.44 against 0.69, and gained jina two,
+  0.62 against 0.50. One run per model on 8 and 16 questions, so these are leads, not findings. The default
+  stays syntax chunks at 1,500.

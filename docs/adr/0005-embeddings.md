@@ -94,3 +94,11 @@ differences of this size change answers is still open: the answer evals ran with
 - 2026-11-29, `chunking-sweep` ([chunking.md](../../evals/results/chunking.md)): with the default syntax chunks,
   hybrid's MRR@10 on the demo was 0.44 against dense's 0.50; with line windows of 1,500 it was 0.58 against
   0.49. One run on 16 questions, so that whether fusion pays depends on the chunking is a lead, not a finding.
+- 2026-11-29, `chunking-models` ([chunking.md](../../evals/results/chunking.md)): the chunking sweep was
+  measured with all three local models. With the default chunking, each model gave every case the same rank, in
+  every mode on both targets, as its rows in `retrieval.json`. On the demo, no model led in hybrid mode with
+  every variant: bge-small had the highest MRR@10 with line windows (0.58) and at a budget of 750 (0.57), jina
+  at 1,500 (0.61) and 3,000 (0.52). jina's hybrid hit@5 was the highest, or tied for it, with every variant. In
+  dense mode bge-small's hit@5 was 0.75 with every variant, which only jina matched, at 750. With nomic and
+  jina, hybrid's MRR@10 was above dense's with every variant; with bge-small, only with line windows. One run
+  on 16 questions, so these are leads, not findings. The decision stands.
