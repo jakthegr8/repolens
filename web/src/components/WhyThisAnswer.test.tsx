@@ -117,9 +117,9 @@ describe("WhyThisAnswer", () => {
       .getAllByRole("row")
       .map((row) => Array.from(row.querySelectorAll("th, td"), (cell) => cell.textContent));
     expect(cells).toEqual([
-      ["Chunk", "Rank", "Dense rank", "Full-text rank", "Score"],
-      ["app/orders.py:12-13", "1", "2", "1", "0.0325"],
-      ["app/main.py:40-43", "2", "1", "—", "0.0164"],
+      ["Chunk", "Rank", "Dense rank", "Full-text rank", "Score", "Similarity"],
+      ["app/orders.py:12-13", "1", "2", "1", "0.0325", "0.812"],
+      ["app/main.py:40-43", "2", "1", "—", "0.0164", "0.640"],
     ]);
     expect(within(drawer).getByText('search_code {"query":"discount codes","mode":"hybrid","k":6}')).toBeInTheDocument();
     expect(within(drawer).getByText('open_file {"path":"app/billing.py"} (failed)')).toBeInTheDocument();
@@ -140,6 +140,74 @@ describe("WhyThisAnswer", () => {
     fireEvent.click(screen.getByRole("button", WHY));
     expect(within(screen.getByRole("region", WHY)).getByRole("table")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  /** Opens the drawer on a row with these chunks, and returns the drawer and its similarity scale. */
+  async function drawerWith(retrieved: object[]) {
+    stubFetch({ "GET /api/answers/12": () => Response.json({ ...LEDGER_ROW, retrieved }) });
+    render(<WhyThisAnswer answerId={12} />);
+    const drawer = openDrawer();
+    await within(drawer).findByRole("table");
+    return { drawer, scale: drawer.querySelector<HTMLElement>("[data-similarity-scale]") };
+  }
+
+  /** Each dot on the scale: its label, its row and its place along the scale. */
+  const dots = (scale: HTMLElement | null) =>
+    Array.from(scale?.querySelectorAll<HTMLElement>("[data-chunk]") ?? [], (dot) => [
+      dot.textContent,
+      dot.dataset.row,
+      dot.style.left,
+    ]);
+
+  it("shows how close each chunk is to the question", async () => {
+    const { scale } = await drawerWith(LEDGER_ROW.retrieved);
+
+    // The table is what a screen reader reads; the scale repeats it as a picture.
+    expect(scale).toHaveAttribute("aria-hidden", "true");
+    expect(dots(scale)).toEqual([
+      ["1", "0", "81.23%"],
+      ["2", "0", "64.01%"],
+    ]);
+    // The question itself sits at 1.
+    expect(scale?.querySelector<HTMLElement>("[data-question]")?.style.left).toBe("100%");
+  });
+
+  it("keeps close dots apart", async () => {
+    const [first, second] = LEDGER_ROW.retrieved;
+    const { drawer, scale } = await drawerWith([
+      { ...first, rank: 1, similarity: 0.8 },
+      { ...second, rank: 2, similarity: 0.805 },
+      { ...second, rank: 3, similarity: 0.4 },
+      { ...second, rank: 4, similarity: -0.05 },
+    ]);
+
+    // The two at 0.8 would overlap, so the second goes up a row. A negative value sits at 0.
+    expect(dots(scale)).toEqual([
+      ["1", "0", "80.00%"],
+      ["2", "1", "80.50%"],
+      ["3", "0", "40.00%"],
+      ["4", "0", "0.00%"],
+    ]);
+    // The table prints each value as it is.
+    expect(within(drawer).getByRole("table")).toHaveTextContent("-0.050");
+  });
+
+  it("says when a chunk's similarity was not recorded", async () => {
+    // A row written before chunks kept their similarity.
+    const older = LEDGER_ROW.retrieved.map((hit) => {
+      const row: Record<string, unknown> = { ...hit };
+      delete row.similarity;
+      return row;
+    });
+    const { drawer, scale } = await drawerWith(older);
+
+    const last = within(within(drawer).getByRole("table"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.querySelector("td:last-child")?.textContent);
+    expect(last).toEqual(["not recorded", "not recorded"]);
+    expect(dots(scale)).toEqual([]);
+    expect(drawer).toHaveTextContent("Not recorded for this answer.");
   });
 
   it("offers nothing without an answer id", async () => {

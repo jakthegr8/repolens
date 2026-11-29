@@ -13,12 +13,14 @@ from model_stub import ModelStub, cite
 from test_ask_api import QUESTION, events_of, factory, keyed, open_auth
 
 from repolens.answering import graph, ledger
-from repolens.answering.graph import answer, load_repository
+from repolens.answering.graph import _retrieved, answer, load_repository
+from repolens.answering.sources import Source
 from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
 from repolens.ingest.secrets import GitleaksScanner
 from repolens.llm import Claude
+from repolens.retrieval.search import Hit
 
 TINY_SHOP = Path(__file__).resolve().parents[3] / "evals" / "fixtures" / "tiny-shop"
 MakeApi = Callable[..., TestClient]
@@ -117,8 +119,11 @@ def test_one_row_per_answer(make_api: MakeApi, shop: Settings, fake_embedder: Em
     assert tool["result_chars"] > 0
     first = agent_row["retrieved"][0]
     assert set(first) == {"handle", "path", "start_line", "end_line", "rank", "dense_rank", "fts_rank"} | {
-        "score"
+        "score",
+        "similarity",
     }
+    # The answer's first search is hybrid, so it embeds the question.
+    assert isinstance(first["similarity"], float)
     assert first["handle"] == "S1"
     assert (keyless_row["mode"], keyless_row["outcome"]) == ("search", "search_only")
     assert keyless_row["retrieved"]
@@ -236,3 +241,38 @@ def test_non_integer_id_is_422(make_api: MakeApi, shop: Settings, fake_embedder:
 
 def test_answer_without_database_is_503(client_without_db: TestClient) -> None:
     assert client_without_db.get("/answers/1").status_code == 503
+
+
+def shown_hit(similarity: float | None) -> tuple[Source, Hit]:
+    """A hybrid hit and the block that showed it, as the answer loop records them."""
+    source = Source(handle="S1", path="app/auth.py", start_line=18, lines=("def hash_password():", "    ..."))
+    hit = Hit(
+        chunk_id=7,
+        path="app/auth.py",
+        start_line=18,
+        end_line=19,
+        symbol="hash_password",
+        kind="function",
+        flags=[],
+        permalink=None,
+        rank=1,
+        score=0.0325,
+        dense_rank=2,
+        fts_rank=1,
+        similarity=similarity,
+    )
+    return source, hit
+
+
+def test_retrieved_keeps_the_similarity() -> None:
+    entry = _retrieved(*shown_hit(0.8125))
+
+    assert entry["similarity"] == 0.8125
+    assert (entry["handle"], entry["dense_rank"], entry["fts_rank"], entry["score"]) == ("S1", 2, 1, 0.0325)
+
+
+def test_retrieved_keeps_a_missing_similarity_as_null() -> None:
+    entry = _retrieved(*shown_hit(None))
+
+    assert "similarity" in entry
+    assert entry["similarity"] is None
