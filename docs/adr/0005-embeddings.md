@@ -1,6 +1,7 @@
 # ADR-0005: Embed locally with bge-small, chosen on the demo repository
 
-Status: accepted, 2026-11-26
+Status: accepted, 2026-11-26. Confirmed as final on 2026-11-29, after the chunking sweep across models: see
+"Decision after the model sweep" below.
 
 ## Context
 
@@ -103,3 +104,63 @@ differences of this size change answers is still open: the answer evals ran with
   which only jina matched, at 750. With nomic and jina, hybrid's MRR@10 was above dense's with every variant;
   with bge-small, only with line windows. One run on 16 questions, so these are leads, not findings. The
   decision stands.
+
+## Decision after the model sweep, 2026-11-29: bge-small, final
+
+bge-small stays the default embedder, as the final decision for RepoLens as it stands. The maintainer decided it
+on the sweep across models ([chunking.md](../../evals/results/chunking.md)), for these reasons.
+
+- **Hybrid search, which every answer starts with.** With the default chunking, jina ranked an expected file
+  higher than bge-small, MRR@10 0.61 against 0.44, but found one in the top 5 as often: hit@5 0.69 for both.
+  Paired by question, the difference is +0.17, with a 95% interval from +0.01 to +0.33. It is one of about 20
+  such comparisons, so it may be chance. bge-small with line windows of 1,500 came within +0.03 of it (-0.12 to
+  +0.18).
+- **Dense search.** jina's hit@5 was 0.50 against bge-small's 0.75, a difference of -0.25 (-0.50 to 0.00).
+- **nomic** led bge-small in none of these: each interval, in hybrid and dense mode, includes zero.
+- **Cost**, from the same table, at syntax:1500 on the demo: ingest took about 49 s per 1,000 chunks with
+  bge-small (39 s for 804 chunks), 105 s with nomic (67 s for 637) and 195 s with jina (124 s for 637).
+  bge-small's vectors have 384 dimensions, against 768 for the others, so they take half the storage. Its model
+  file is 0.067 GB, against 0.13 GB for nomic and 0.64 GB for jina, by fastembed's model list.
+- **Answers.** The answer evals ran with bge-small only, so no measurement says another model would change what
+  a reader is told.
+
+On larger repositories, every one of these costs grows with the number of chunks, and all three models run on
+the API's CPU, so bge-small stays the cheapest to run. More chunks also means more near misses, where ranking
+precision could matter more than it does here: the golden set asks about one repository of about 800 chunks, so
+that is not measured.
+
+Would change if: an answer eval with jina states more key facts, or cites more expected files, than with
+bge-small; jina's hybrid lead holds on a larger golden set; or the repositories grow past what one CPU embeds in
+an acceptable time, when a hosted model (voyage-code-4, supported and unmeasured) or ADR-0003's managed search
+applies.
+
+The paired numbers re-run from the committed results, at the repository root:
+
+```python
+import json, random
+
+data = json.load(open("evals/results/chunking.json"))
+demo = next(target for target in data["targets"] if target.startswith("github:"))
+
+
+def ranks(model, variant, mode):
+    return next(run["first_ranks"] for run in data["runs"]
+                if (run["target"], run["embedder"], run["variant"], run["mode"]) == (demo, model, variant, mode))
+
+
+def paired(a, b, mode, score):
+    first, second = ranks(*a, mode), ranks(*b, mode)
+    diffs = [score(first[case]) - score(second[case]) for case in sorted(second)]
+    rng = random.Random(20261129)
+    means = sorted(sum(rng.choice(diffs) for _ in diffs) / len(diffs) for _ in range(10_000))
+    return round(sum(diffs) / len(diffs), 2), round(means[249], 2), round(means[9749], 2)
+
+
+mrr = lambda rank: 1 / rank if rank and rank <= 10 else 0.0
+hit = lambda rank: 1.0 if rank and rank <= 5 else 0.0
+bge, nomic, jina = "BAAI/bge-small-en-v1.5", "nomic-ai/nomic-embed-text-v1.5-Q", "jinaai/jina-embeddings-v2-base-code"
+print(paired((jina, "syntax:1500"), (bge, "syntax:1500"), "hybrid", mrr))
+print(paired((jina, "syntax:1500"), (bge, "lines:1500"), "hybrid", mrr))
+print(paired((jina, "syntax:1500"), (bge, "syntax:1500"), "dense", hit))
+print(paired((nomic, "syntax:1500"), (bge, "syntax:1500"), "hybrid", mrr))
+```
