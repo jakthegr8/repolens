@@ -647,6 +647,7 @@ def _retrieved(source: Source, hit: Hit) -> dict[str, Any]:
         "dense_rank": hit.dense_rank,
         "fts_rank": hit.fts_rank,
         "score": hit.score,
+        "similarity": hit.similarity,
     }
 
 
