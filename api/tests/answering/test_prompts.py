@@ -45,7 +45,14 @@ def test_every_fixed_text_is_versioned() -> None:
     texts = resources.files("repolens.answering").joinpath("prompt_texts")
     files = {item.name.removesuffix(".md") for item in texts.iterdir()}
 
-    assert set(PROMPTS) == {"answer_system", "rewrite_system", "preamble", "final_pass", "repair"}
+    assert set(PROMPTS) == {
+        "answer_system",
+        "rewrite_system",
+        "preamble",
+        "final_pass",
+        "repair",
+        "suggest_system",
+    }
     assert files == set(PROMPTS)  # no prompt file escapes the version
 
 

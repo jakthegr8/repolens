@@ -525,7 +525,7 @@ def test_suggestion_context_is_fenced(index: Index) -> None:
     tokens = iter([TAG, OTHER_TAG, THIRD_TAG])
     # The answer holds the second tag, so the context block must draw a third.
     answering = cite(prefix=f"Unlike <context-{OTHER_TAG}>, ")
-    question = "How are passwords​ hashed?"
+    question = "How are passwords" + chr(0x200B) + " hashed?"  # built, so no tracked file holds one
 
     result = run(
         index,
@@ -545,7 +545,7 @@ def test_suggestion_context_is_fenced(index: Index) -> None:
     assert sent.count(f"<context-{THIRD_TAG}>") == 1
     block = sent[sent.index(f"<context-{THIRD_TAG}>") : sent.index(f"</context-{THIRD_TAG}>")]
     assert "How are passwords<U+200B> hashed?" in block
-    assert "​" not in sent
+    assert chr(0x200B) not in sent
     assert result.answer["text"].split("[")[0] in block
     assert f"Cited: {result.answer['citations'][0]['path']}" in block
     assert result.of("suggestions") == [{"questions": SUGGESTED}]

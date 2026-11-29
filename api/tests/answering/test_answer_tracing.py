@@ -81,7 +81,8 @@ def open_auth() -> Reply:
 
 
 def test_answer_spans(make_api: MakeApi, indexed: Settings, fake_embedder: Embedder) -> None:
-    spans = ask(make_api, indexed, fake_embedder, ModelStub(open_auth(), cite("app/auth.py")))
+    suggesting = Reply(model="claude-haiku-5-5", text="How is the hash checked?")
+    spans = ask(make_api, indexed, fake_embedder, ModelStub(open_auth(), cite("app/auth.py"), suggesting))
 
     names = [span.name for span in spans]
     (root,) = [span for span in spans if span.name == "answer"]
@@ -92,17 +93,21 @@ def test_answer_spans(make_api: MakeApi, indexed: Settings, fake_embedder: Embed
         "answer.finish",
         "answer.model",
         "answer.retrieve",
+        "answer.suggest",
         "answer.tools",
         "answer.validate",
     ]  # no history, so no rewrite
     assert under.count("answer.model") == 2
     assert names.count("answer.tool") == 1
+    (suggest,) = [span for span in spans if span.name == "answer.suggest"]
+    assert suggest.attributes is not None
+    assert dict(suggest.attributes) == {"repolens.suggestions": 1}  # a count, and no question text
     sdk = [span for span in spans if span.name.startswith("anthropic.")]
-    assert len(sdk) == 2
+    assert len(sdk) == 3
     assert all(span.attributes and span.attributes.get("gen_ai.usage.input_tokens") == 100 for span in sdk)
     assert all(span.attributes and "gen_ai.usage.output_tokens" in span.attributes for span in sdk)
     assert root.attributes is not None
-    assert root.attributes["repolens.model_calls"] == 2
+    assert root.attributes["repolens.model_calls"] == 3
     assert root.attributes["repolens.outcome"] == "answered"
     assert root.attributes["repolens.prompt_version"]
 
