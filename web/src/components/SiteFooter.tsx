@@ -11,7 +11,8 @@ const LINKS = [
   { href: `${REPOSITORY}/blob/main/LICENSE`, label: "MIT licence" },
 ];
 
-const LINK = "underline-offset-2 hover:text-sage-900 hover:underline dark:hover:text-sage-100";
+// Hover underlines only: the text keeps the footer's colours, whose contrast the theme's test already checks.
+const LINK = "underline-offset-2 hover:underline";
 
 /** Who built RepoLens, how to reach him, and the rights. Each link opens in a new tab, so the demo stays open. */
 export function SiteFooter() {
@@ -29,8 +30,8 @@ export function SiteFooter() {
             {label}
           </a>
         ))}
-        <span>{`© 2026 ${AUTHOR}`}</span>
       </nav>
+      <p>{`© 2026 ${AUTHOR}`}</p>
     </footer>
   );
 }
