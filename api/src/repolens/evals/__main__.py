@@ -3,7 +3,7 @@
 - `smoke` validates the golden set, then gates keyless retrieval on the fixtures against the thresholds.
 - `retrieval` measures every answerable case, for each embedding model and search mode, and writes the
   results file.
-- `chunking` measures the same cases with one local model, once per chunking variant, and writes its own
+- `chunking` measures the same cases with each local model, once per chunking variant, and writes its own
   results file. It changes no default.
 - `answers` asks every golden case in agent and single-shot mode against the live model, scores the answers,
   and writes their results file. It needs `ANTHROPIC_API_KEY`, and stops at its cost cap.
@@ -50,7 +50,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name, purpose in (
         ("smoke", "validate the golden set, then gate retrieval on the fixtures"),
         ("retrieval", "measure retrieval for every model and mode, and write the results"),
-        ("chunking", "measure retrieval for each chunking variant with one model, and write the results"),
+        ("chunking", "measure retrieval for each chunking variant and local model, and write the results"),
         ("answers", "ask every case in both modes against the live model, and write the results"),
     ):
         command = commands.add_parser(name, help=purpose)
@@ -63,7 +63,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--out", type=Path, default=EVALS / "results" / "retrieval.json"
     )
     chunking = commands.choices["chunking"]
-    chunking.add_argument("--embedder", choices=LOCAL_MODELS, default="BAAI/bge-small-en-v1.5")
+    chunking.add_argument(
+        "--embedder",
+        action="append",
+        choices=LOCAL_MODELS,
+        help=f"a local model; repeat it for more (default: {', '.join(LOCAL_MODELS)})",
+    )
     chunking.add_argument(
         "--variant",
         action="append",
@@ -119,7 +124,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.golden,
                 args.fixtures,
                 database_url=args.database_url,
-                embedder=load_embedder(args.embedder),
+                # Every model is loaded before anything is fetched, so a missing one stops the run first.
+                embedders=[
+                    load_embedder(model_id) for model_id in dict.fromkeys(args.embedder or LOCAL_MODELS)
+                ],
                 variants=args.variant or list(VARIANTS),
                 out=args.out,
             )

@@ -128,7 +128,6 @@ _CHUNKING_MODES = (("hybrid", "Hybrid"), ("dense", "Dense"), ("fts", "Full-text"
 
 
 def render_chunking(results: dict[str, Any]) -> str:
-    revision = results["model_revision"]
     lines = [
         "# Chunking results",
         "",
@@ -136,11 +135,11 @@ def render_chunking(results: dict[str, Any]) -> str:
         "",
         f"- Golden set: `{results['golden_hash'][:12]}`",
         f"- Chunker version: {results['chunker_version']}",
-        f"- Embedder: {results['embedder']}" + (f" at {revision[:7]}" if revision else ""),
         f"- Measured on: {results['measured_on']}",
         "- Variants: `syntax:N` follows the syntax tree, as every index does, and `lines:N` cuts code into"
         " line windows, as other text already is. Both cut Markdown at its headings. N is the budget in"
-        " non-whitespace characters, and every chunk also fits the model's input.",
+        " non-whitespace characters, and every chunk also fits the model's input, as its own tokenizer counts"
+        " it, so one variant can cut each model's chunks differently.",
         "- hit@5: an expected file is among the top 5 chunks.",
         "- MRR@10: 1 / the rank of the first chunk from an expected file, within the top 10.",
         "- One case moves a target's hit@5 by 1 / its number of cases, so a small difference can be noise.",
@@ -148,24 +147,27 @@ def render_chunking(results: dict[str, Any]) -> str:
     ]
     columns = " | ".join(f"{label} hit@5 | {label} MRR@10" for _, label in _CHUNKING_MODES)
     for target, about in results["targets"].items():
-        lines += [
-            f"## {_title(target)}, {about['cases']} answerable cases",
-            "",
-            f"| Variant | Chunks | {columns} | Ingest (s) |",
-            "|---" * (3 + 2 * len(_CHUNKING_MODES)) + "|",
-        ]
-        for variant in results["variants"]:
-            runs = {
-                run["mode"]: run
-                for run in results["runs"]
-                if (run["target"], run["variant"]) == (target, variant)
-            }
-            scores = " | ".join(
-                f"{runs[mode]['hit_at_5']:.2f} | {runs[mode]['mrr_at_10']:.2f}" for mode, _ in _CHUNKING_MODES
-            )
-            first = runs[_CHUNKING_MODES[0][0]]  # every mode of a variant shares its ingest
-            lines.append(f"| {variant} | {first['chunks']} | {scores} | {first['ingest_seconds']:.0f} |")
-        lines.append("")
+        lines += [f"## {_title(target)}, {about['cases']} answerable cases", ""]
+        for model, revision in results["models"].items():
+            lines += [
+                f"### {model}" + (f" at {revision[:7]}" if revision else ""),
+                "",
+                f"| Variant | Chunks | {columns} | Ingest (s) |",
+                "|---" * (3 + 2 * len(_CHUNKING_MODES)) + "|",
+            ]
+            for variant in results["variants"]:
+                runs = {
+                    run["mode"]: run
+                    for run in results["runs"]
+                    if (run["target"], run["embedder"], run["variant"]) == (target, model, variant)
+                }
+                scores = " | ".join(
+                    f"{runs[mode]['hit_at_5']:.2f} | {runs[mode]['mrr_at_10']:.2f}"
+                    for mode, _ in _CHUNKING_MODES
+                )
+                first = runs[_CHUNKING_MODES[0][0]]  # every mode of a variant shares its ingest
+                lines.append(f"| {variant} | {first['chunks']} | {scores} | {first['ingest_seconds']:.0f} |")
+            lines.append("")
     return "\n".join(lines)
 
 
