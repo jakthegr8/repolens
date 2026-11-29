@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 from repolens.ingest.chunker import BUDGET, Chunk, TokenCounter, chunk_file
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+SAMPLES = Path(__file__).resolve().parent / "samples"  # one small program per language
 
 MakeCounter = Callable[[int], TokenCounter]
 AssertCovers = Callable[[str, Sequence[Chunk]], None]
@@ -33,6 +34,21 @@ def tracked_texts() -> dict[str, str]:
         if b"\0" not in data[:8192] and data.strip():
             texts[name.decode()] = data.decode("utf-8")
     return texts
+
+
+@pytest.mark.parametrize("budget", [BUDGET, 60])
+@pytest.mark.parametrize("path", sorted(sample.name for sample in SAMPLES.iterdir()))
+def test_chunks_cover_the_language_samples_exactly(
+    path: str, budget: int, make_counter: MakeCounter, assert_covers: AssertCovers
+) -> None:
+    text = (SAMPLES / path).read_text(encoding="utf-8")
+    counter = make_counter(512)
+
+    chunks = chunk_file(path, text, counter, budget=budget)
+
+    assert_covers(text, chunks)
+    assert all(counter.count_tokens(chunk.document) <= 512 for chunk in chunks)
+    assert "window" not in {chunk.kind for chunk in chunks}  # every sample parses
 
 
 @pytest.mark.parametrize("budget", [BUDGET, 200])
