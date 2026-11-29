@@ -1,7 +1,15 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ANSWER_EVENTS, ANSWER_TEXT, ERROR_EVENTS, eventStream, sse } from "@/lib/events.fixture";
+import {
+  ANSWER_EVENTS,
+  ANSWER_TEXT,
+  ERROR_EVENTS,
+  eventStream,
+  SUGGESTED,
+  SUGGESTING_EVENTS,
+  sse,
+} from "@/lib/events.fixture";
 
 import { Chat } from "./Chat";
 
@@ -41,15 +49,63 @@ describe("Chat", () => {
   const SUGGESTIONS = ["What does this repository do, and where does it start?", "How does authentication work?"];
 
   it("offers the index's suggestions until the first question", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => eventStream(ANSWER_EVENTS)));
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(SUGGESTING_EVENTS)));
     render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
 
     for (const suggestion of SUGGESTIONS) expect(screen.getByRole("button", { name: suggestion })).toBeInTheDocument();
 
     ask("How are passwords hashed?");
 
-    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: SUGGESTED[0] })).toBeInTheDocument();
     for (const suggestion of SUGGESTIONS) expect(screen.queryByRole("button", { name: suggestion })).toBeNull();
+    for (const suggestion of SUGGESTED) expect(screen.getByRole("button", { name: suggestion })).toBeInTheDocument();
+  });
+
+  it("asks an answer's suggestion with the conversation so far", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => eventStream(SUGGESTING_EVENTS))
+      .mockImplementationOnce(async () => eventStream(ANSWER_EVENTS));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Chat answers="enabled" />);
+
+    ask("How are passwords hashed?");
+    fireEvent.click(await screen.findByRole("button", { name: SUGGESTED[1] }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.question).toBe(SUGGESTED[1]);
+    expect(body.history).toEqual([{ question: "How are passwords hashed?", answer: ANSWER_TEXT }]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "app/auth.py:18-24" })).toHaveLength(2));
+  });
+
+  it("offers the index's unasked suggestions after an answer without its own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => eventStream(ANSWER_EVENTS)));
+    render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
+
+    fireEvent.click(screen.getByRole("button", { name: SUGGESTIONS[1] }));
+
+    expect(await screen.findByRole("button", { name: "app/auth.py:18-24" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: SUGGESTIONS[0] })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: SUGGESTIONS[1] })).toBeNull();
+  });
+
+  it("offers no suggestions while an answer runs", async () => {
+    const stream = openStream();
+    vi.stubGlobal("fetch", vi.fn(async () => stream.response));
+    render(<Chat answers="enabled" suggestions={SUGGESTIONS} />);
+
+    ask("How are passwords hashed?");
+    stream.send(SUGGESTING_EVENTS.slice(0, 5));
+
+    expect(await screen.findByRole("button", { name: "Answering" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Suggested questions" })).toBeNull();
+
+    stream.send(SUGGESTING_EVENTS.slice(5));
+    stream.close();
+
+    expect(await screen.findByRole("group", { name: "Suggested questions" })).toBeInTheDocument();
   });
 
   it("refreshes the page after an answer", async () => {
