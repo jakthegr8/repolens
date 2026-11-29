@@ -47,7 +47,8 @@ None.
 
 - The four default variants answer the question: `syntax:1500` against `syntax:3000` shows whether the budget
   matters once the input allows 1,024 tokens, and `lines:1500` against `syntax:1500` compares the methods.
-- The three models fit in memory together, so the eval loads them all before it fetches or ingests anything.
+- The three models fit in memory together, so the eval loads them all before it fetches a target or ingests
+  anything.
 
 ## Impact
 

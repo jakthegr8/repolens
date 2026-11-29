@@ -24,12 +24,13 @@ a model already in `.tools/models`. `retrieval.json` already records several mod
 ### 1. A list of embedders, loaded before anything is fetched
 
 `chunking_run` takes `embedders`, a list, and measures each model, variant and target in turn. The command
-loads every model it names before calling it, so a model missing from the cache stops the run before the
-demo repository is fetched or anything is ingested. A model named twice is loaded and measured once.
+fetches every model it names if the cache lacks it, and loads them all before calling it, so a model that
+cannot be fetched or loaded stops the run before the demo repository is fetched or anything is ingested. A
+model named twice is loaded and measured once.
 
 - Rejected: loading each model in its turn, as the retrieval eval does. It would keep one model in memory
-  instead of three, but a missing third model would stop the run after the first two had measured, and the
-  run writes nothing until the end. Loaded together, the three took the process to a peak of about 1 GB
+  instead of three, but a third model that failed to load would stop the run after the first two had
+  measured, and the run writes nothing until the end. Loaded together, the three took the process to a peak of about 1 GB
   here, on a 16 GB machine: `uv run --locked python -c` with `resource.getrusage` after `load_embedder` for
   each, from `api/` with `HF_HUB_CACHE=../.tools/models`.
 - Rejected: a loader passed into `chunking_run`. The tests pass fake embedders directly, as they do today.

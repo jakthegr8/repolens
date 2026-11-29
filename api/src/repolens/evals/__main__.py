@@ -124,7 +124,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.golden,
                 args.fixtures,
                 database_url=args.database_url,
-                # Every model is loaded before anything is fetched, so a missing one stops the run first.
+                # Each model is fetched if missing and loaded before any target, so a failure stops the run
+                # before anything is ingested.
                 embedders=[
                     load_embedder(model_id) for model_id in dict.fromkeys(args.embedder or LOCAL_MODELS)
                 ],
