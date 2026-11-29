@@ -169,6 +169,11 @@ on_vm 'cd repolens && . ~/.profile && git --git-dir=../repolens.git --work-tree=
   docker compose up --build --wait && docker compose restart caddy && docker image prune -f'
 ```
 
+If an image fails to build, the second command stops with an error. By then the push and the checkout have
+succeeded, so the VM's work tree shows the new commit while the old containers keep serving. Judge an update by the
+containers, not by the commit: `docker compose ps` on the VM shows each service whose image changed as started
+moments ago.
+
 To take it down, first delete any CNAME you pointed at the VM: once the resource group is gone, anyone can claim
 the Azure name it points to. Then delete the resource group, and revoke the key in the Anthropic console.
 
@@ -180,7 +185,8 @@ az group delete -n repolens-demo --yes
 |---|---|---|
 | The browser warns about the certificate, or Caddy logs "too many certificates" | `docker compose logs caddy` on the VM. `cloudapp.azure.com` is not on the Public Suffix List, so every Azure name shares one Let's Encrypt limit, for `azure.com`. | Leave Caddy to retry. If it keeps failing, point a domain you own at the VM with a CNAME, and set it as `REPOLENS_DOMAIN`. Or add a global `email` to `deploy/Caddyfile`, which lets Caddy fall back to ZeroSSL. |
 | 401 with the right password | `deploy/demo.conf`. Unquoted, the hash's `$` signs are read as variables. | Run the `hash=` and `printf` lines of step 4 again, which reuse `~/demo-password`, then rebuild as for an update. |
-| SSH times out | Your address changed, so the SSH rule no longer matches it. | `az network nsg rule update -g repolens-demo --nsg-name repolens-demoNSG -n ssh --source-address-prefixes <new IP>/32` |
+| SSH times out | Your address changed, so the SSH rule no longer matches it. | `az network nsg rule update -g repolens-demo --nsg-name repolens-demoNSG -n ssh --source-address-prefixes <new IP>/32`. If the Azure CLI's sign-in is refused, change the `ssh` rule's source in the Azure portal: `repolens-demoNSG`, Inbound security rules. |
+| The `api` image fails to build on the VM: `uv sync` ends with `operation timed out` on a package download | `on_vm 'cd repolens && . ~/.profile && docker compose build --progress=plain api'` names the download that failed. It happened once, on 29 November 2026: several builds in a row failed over about ten minutes, while the VM itself reached the package host. The cause was not found, and later that day a build's container reached that host normally. | Run the update's second command again. If the build keeps failing, `on_vm 'cd repolens && docker build --network host -t repolens-api ./api'` builds on the VM's own network, which worked that day. Then run the update's second command again: Compose reuses those layers for `api` and `migrate`. |
 | An ingest of a large repository ends `failed`, or the API restarts during one | `docker compose logs api` on the VM. The demo caps a clone at 100 MB and 60 s, and at 5,000 files, and the API at 2 GiB of memory. | Index a smaller repository. The previous index stays in place. The caps bound size, not time: to end a long ingest sooner, run `docker compose restart api`, which marks it `interrupted` and keeps the served index. |
 
 ## Rolling back a bad deploy
