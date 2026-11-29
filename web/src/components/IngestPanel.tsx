@@ -240,6 +240,26 @@ export function IngestPanel({
   const [conflict, setConflict] = useState(false);
   // Bumped after starting an ingest, or finding one running, to load the report again and poll it.
   const [watch, setWatch] = useState(0);
+  // The operator's example source, once the web app has said there is one.
+  const [example, setExample] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    async function load() {
+      try {
+        const response = await fetch("/api/example", { cache: "no-store" });
+        const body: unknown = response.ok ? await response.json() : null;
+        const offered = typeof body === "object" && body !== null ? (body as { source?: unknown }).source : null;
+        if (!stopped && typeof offered === "string" && offered !== "") setExample(offered);
+      } catch {
+        // No example is a fine state: the form works without one, so a failed read shows nothing.
+      }
+    }
+    load();
+    return () => {
+      stopped = true;
+    };
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -348,6 +368,18 @@ export function IngestPanel({
               className="h-12 rounded-[14px] border border-sage-500 bg-sage-50 px-4 font-mono text-sm text-sage-900 placeholder:text-sage-600 dark:bg-sage-950 dark:text-sage-100 dark:placeholder:text-sage-400"
             />
           </label>
+          {example && example !== source.trim() && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-sage-600 dark:text-sage-400">
+              Example:
+              <button
+                type="button"
+                onClick={() => setSource(example)}
+                className="cursor-pointer rounded-full bg-lens-50 px-3 py-1 text-left font-mono text-xs font-semibold text-lens-800 transition [overflow-wrap:anywhere] hover:bg-lens-100 dark:bg-lens-950 dark:text-lens-300 dark:hover:bg-lens-900"
+              >
+                {example}
+              </button>
+            </p>
+          )}
           {running ? (
             <button
               type="submit"

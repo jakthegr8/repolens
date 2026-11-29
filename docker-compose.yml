@@ -48,6 +48,8 @@ services:
     build: ./web
     environment:
       API_URL: http://api:8000
+      # An example source the ingest form offers, such as a public GitHub URL. Blank means none.
+      WEB_EXAMPLE_SOURCE: ${REPOLENS_EXAMPLE_SOURCE:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
