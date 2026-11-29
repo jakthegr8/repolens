@@ -52,6 +52,7 @@ class Hit(BaseModel):
     score: float
     dense_rank: int | None = None  # set in hybrid mode, when the chunk is in the dense list
     fts_rank: int | None = None  # set in hybrid mode, when the chunk is in the full-text list
+    similarity: float | None = None  # cosine similarity to the query; None in fts mode, which embeds nothing
 
 
 class SearchResults(BaseModel):
@@ -105,13 +106,20 @@ async def search(
         )
 
     depth = CANDIDATES if request.mode == "hybrid" else request.k
-    dense = await _dense(conn, embedder, repo_id, request.q, depth) if request.mode != "fts" else []
+    vector = None
+    if request.mode != "fts":  # model inference, off the event loop
+        vector = await asyncio.to_thread(embedder.embed_query, request.q)
+    dense = await _dense(conn, vector, repo_id, depth) if vector is not None else []
     fts = await _fts(conn, repo_id, request.q, depth) if request.mode != "dense" else []
     # Each list carries its chunks' details, so an index swap between the queries cannot leave a hit without.
     details = {row.chunk_id: row for row in [*dense, *fts]}
+    similarity = {row.chunk_id: row.score for row in dense}  # a dense row's score is its cosine similarity
     if request.mode == "hybrid":
         fused = fuse(dense=[row.chunk_id for row in dense], fts=[row.chunk_id for row in fts])
         ranked = [(hit.chunk_id, hit.score, hit.dense_rank, hit.fts_rank) for hit in fused[: request.k]]
+        missing = [chunk_id for chunk_id, *_ in ranked if chunk_id not in similarity]
+        if missing and vector is not None:  # chunks only full-text search found
+            similarity |= await _similarities(conn, vector, repo_id, missing)
     else:
         ranked = [(row.chunk_id, row.score, None, None) for row in dense or fts]
 
@@ -138,6 +146,7 @@ async def search(
                 score=score,
                 dense_rank=dense_rank,
                 fts_rank=fts_rank,
+                similarity=similarity.get(chunk_id),
             )
         )
     return SearchResults(mode=request.mode, hits=hits)
@@ -154,8 +163,7 @@ class _Row(NamedTuple):
     score: float
 
 
-async def _dense(conn: AsyncConnection, embedder: Embedder, repo_id: int, q: str, depth: int) -> list[_Row]:
-    vector = await asyncio.to_thread(embedder.embed_query, q)  # model inference, off the event loop
+async def _dense(conn: AsyncConnection, vector: list[float], repo_id: int, depth: int) -> list[_Row]:
     rows = await (
         await conn.execute(
             "SELECT c.id, f.path, c.start_line, c.end_line, c.symbol, c.kind, c.flags,"
@@ -166,6 +174,19 @@ async def _dense(conn: AsyncConnection, embedder: Embedder, repo_id: int, q: str
         )
     ).fetchall()
     return [_Row._make((*row[:-1], 1 - row[-1])) for row in rows]  # the score is cosine similarity
+
+
+async def _similarities(
+    conn: AsyncConnection, vector: list[float], repo_id: int, ids: list[int]
+) -> dict[int, float]:
+    """The cosine similarity to `vector` of the given chunks, from that index only."""
+    rows = await (
+        await conn.execute(
+            "SELECT c.id, c.embedding <=> %s::vector FROM chunks c WHERE c.repo_id = %s AND c.id = ANY(%s)",
+            (vector_literal(vector), repo_id, ids),
+        )
+    ).fetchall()
+    return {chunk_id: 1 - distance for chunk_id, distance in rows}  # as the dense list computes it
 
 
 async def _fts(conn: AsyncConnection, repo_id: int, q: str, depth: int) -> list[_Row]:
