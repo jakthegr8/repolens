@@ -33,15 +33,18 @@ Anthropic console."). The event keeps its code, so a client can tell the cases a
 
 ### 3. A banner while the latest answer is paused
 
-`AccountBanner` shows above the conversation while the latest turn's error code is `spend_limit` or `billing`,
-with a sentence for each, and `role="status"`, so a screen reader hears it once. It uses the rose pair the
-contrast check already lists for a health badge that is unavailable. A later answer that succeeds removes it.
+`AccountBanner` shows above the conversation while the latest finished turn's error code is `spend_limit` or
+`billing`, with a sentence for each, and `role="status"`, so a screen reader hears it once. Following the latest
+finished turn keeps it up while the reader asks again; a later answer that succeeds removes it. It uses the rose
+pair the contrast check already lists for a health badge that is unavailable.
 
 ### 4. The header's spend near and over its limit
 
 With a limit set, a spend of at least 80% of it adds "· near the limit" and the amber pair of the health badge's
-degraded state; at least 100% adds "· limit reached" and the rose pair. 80% is a design parameter. Without a
-limit, the header is as it was.
+degraded state; at least 100% adds "· limit reached" and the rose pair. 80% is a design parameter. The page
+compares whole cents, as integers, so floating point cannot move a spend across a line (2.4 is 80% of 3), and a
+limit of $0 is reached at any spend, since `REPOLENS_SPEND_LIMIT_USD` may be 0. Without a limit, the header is as
+it was.
 
 ### 5. The runbook
 
