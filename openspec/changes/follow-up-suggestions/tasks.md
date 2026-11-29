@@ -16,10 +16,10 @@ One group, one pull request.
   verify: they fail, and the Notes quote the failures.
 - [x] 1.2 Add the suggestion call to `answer()`, its prompt and budgets, set it in `/ask` and the recorded
   scenarios, and offer the suggestions in the composer (design decisions 1 to 6). verify: the new tests pass.
-- [ ] 1.3 Run the injection checks on the suggestions, and record the nine scenarios again with
+- [x] 1.3 Run the injection checks on the suggestions, and record the nine scenarios again with
   `make record-answers` (decision 7). verify: the replays and the injection suite pass, and the Notes give the
   recording's cost.
-- [ ] 1.4 Bring the README and the docs up to date: the event list, the answer steps, the chat page and the
+- [x] 1.4 Bring the README and the docs up to date: the event list, the answer steps, the chat page and the
   Security section. verify: `make check` passes.
 
 ## Notes
@@ -73,15 +73,17 @@ Not changed: a call skipped because the run's deadline had passed still counts i
 of the run does; and the broad catch around the suggestion step logs the error's type only, as the graph's own
 catch does.
 
-### 1.3, open
+### 1.3, the recording
 
-The injection checks now read the suggestions (`case_violations`). The nine recordings are not yet made again:
-`make record-answers` needs `ANTHROPIC_API_KEY` in this checkout's `.env.local`, which agents may not read or
-copy. Until they are, the nine replays fail: the scenarios now ask for suggestions, and the prompt and graph
-versions changed.
+Checked live on 29 Nov 2026. `make record-answers` recorded the nine runs again: four answer runs for
+$0.0596 and five injection runs for $0.0541, $0.11 in all at list prices, against estimates under $0.50 and $0.25.
+The four answer runs ended `answered`, `answered`, `answered` and `not_found`, as their scenarios expect. All five
+injection runs answered, and their checks, which now read the suggestions, found no violation
+(`test_record_answers.py`: 2 passed). The nine replays pass under `make check`.
 
-### 1.4, open
+### 1.4, done
 
 The README describes the event, the step and the chat page. The Security section, merged in PR #83, gains a
 bullet on how the suggestions are fenced and filtered, and the injection suite's bullet says it checks them.
-`make check` waits on 1.3.
+`make check` passes with the new recordings: 13 spec items in strict mode, 529 API tests with 2 skipped (95.26%), 199 web
+tests (statements 99.16%, branches 97.17%), and gitleaks finds no leaks.
