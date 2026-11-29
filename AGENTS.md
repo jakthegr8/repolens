@@ -49,8 +49,8 @@ and the server validates each citation. The tree today holds:
 | `make help` | Lists every target. |
 | `make check` | Runs every CI gate except the two compose smokes. |
 | `make spec` | Validates OpenSpec changes and specs in strict mode. |
-| `make secrets` | Scans the full git history with gitleaks. |
-| `make secrets-selftest` | Proves the scan fails on a planted credential. |
+| `make secrets` | Scans the full git history with gitleaks, from a clone or a git worktree, and fails if gitleaks scanned no commits. |
+| `make secrets-selftest` | Proves the scan fails on a planted credential, in a repository and in a worktree of it, and on a repository with no commits. |
 | `make test-db` | Starts the test Postgres on 127.0.0.1:5433. |
 | `make api-lint` | Runs ruff check and ruff format --check. |
 | `make api-types` | Runs mypy in strict mode. |
