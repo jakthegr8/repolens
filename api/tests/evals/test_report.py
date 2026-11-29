@@ -248,11 +248,12 @@ def test_bad_readme_marker_fails(
     assert not (tmp_path / "answers.md").exists()
 
 
-def chunked(variant: str, mode: str, chunks: int, hit: float, mrr: float) -> dict[str, Any]:
+def chunked(embedder: str, variant: str, mode: str, chunks: int, hit: float, mrr: float) -> dict[str, Any]:
     return {
         "target": DEMO,
+        "embedder": embedder,
         "variant": variant,
-        "chunker_version": "2" if variant == "syntax:1500" else f"2+{variant.replace(':', '-')}",
+        "chunker_version": "3" if variant == "syntax:1500" else f"3+{variant.replace(':', '-')}",
         "mode": mode,
         "cases": 16,
         "chunks": chunks,
@@ -263,21 +264,27 @@ def chunked(variant: str, mode: str, chunks: int, hit: float, mrr: float) -> dic
     }
 
 
+BGE, NOMIC = "BAAI/bge-small-en-v1.5", "nomic-ai/nomic-embed-text-v1.5-Q"
 CHUNKING: dict[str, Any] = {
     "golden_hash": CURRENT,
-    "chunker_version": "2",
-    "embedder": "BAAI/bge-small-en-v1.5",
-    "model_revision": "a" * 40,
+    "chunker_version": "3",
+    "models": {BGE: "a" * 40, NOMIC: "b" * 40},
     "measured_on": "2026-11-29",
     "targets": {DEMO: {"revision": "7" * 40, "cases": 16}},
     "variants": ["lines:1500", "syntax:1500"],
     "runs": [
-        chunked("lines:1500", "hybrid", 650, 0.69, 0.44),
-        chunked("lines:1500", "dense", 650, 0.75, 0.5),
-        chunked("lines:1500", "fts", 650, 0.44, 0.3),
-        chunked("syntax:1500", "hybrid", 806, 0.75, 0.51),
-        chunked("syntax:1500", "dense", 806, 0.81, 0.55),
-        chunked("syntax:1500", "fts", 806, 0.5, 0.36),
+        chunked(BGE, "lines:1500", "hybrid", 650, 0.69, 0.44),
+        chunked(BGE, "lines:1500", "dense", 650, 0.75, 0.5),
+        chunked(BGE, "lines:1500", "fts", 650, 0.44, 0.3),
+        chunked(BGE, "syntax:1500", "hybrid", 806, 0.75, 0.51),
+        chunked(BGE, "syntax:1500", "dense", 806, 0.81, 0.55),
+        chunked(BGE, "syntax:1500", "fts", 806, 0.5, 0.36),
+        chunked(NOMIC, "lines:1500", "hybrid", 520, 0.62, 0.48),
+        chunked(NOMIC, "lines:1500", "dense", 520, 0.69, 0.43),
+        chunked(NOMIC, "lines:1500", "fts", 520, 0.5, 0.31),
+        chunked(NOMIC, "syntax:1500", "hybrid", 610, 0.56, 0.47),
+        chunked(NOMIC, "syntax:1500", "dense", 610, 0.62, 0.4),
+        chunked(NOMIC, "syntax:1500", "fts", 610, 0.44, 0.29),
     ],
 }
 
@@ -286,15 +293,27 @@ def test_chunking_table_rendered() -> None:
     table = render_chunking(CHUNKING)
 
     assert table.startswith("# Chunking results\n")
-    assert "- Embedder: BAAI/bge-small-en-v1.5 at aaaaaaa" in table
-    assert "## fastapi/full-stack-fastapi-template at 7777777, 16 answerable cases" in table
+    assert "- Chunker version: 3\n" in table
+    target = table.index("## fastapi/full-stack-fastapi-template at 7777777, 16 answerable cases\n")
+    bge = table.index("### BAAI/bge-small-en-v1.5 at aaaaaaa\n")
+    nomic = table.index("### nomic-ai/nomic-embed-text-v1.5-Q at bbbbbbb\n")
+    assert target < bge < nomic
     header = (
         "| Variant | Chunks | Hybrid hit@5 | Hybrid MRR@10 | Dense hit@5 | Dense MRR@10 | Full-text hit@5"
         " | Full-text MRR@10 | Ingest (s) |"
     )
-    assert header in table
-    assert "| lines:1500 | 650 | 0.69 | 0.44 | 0.75 | 0.50 | 0.44 | 0.30 | 35 |" in table
-    assert "| syntax:1500 | 806 | 0.75 | 0.51 | 0.81 | 0.55 | 0.50 | 0.36 | 35 |" in table
+    assert table.count(header) == 2  # a table per model
+    rule = "|---|---|---|---|---|---|---|---|---|"
+    assert (
+        f"{header}\n{rule}\n"
+        "| lines:1500 | 650 | 0.69 | 0.44 | 0.75 | 0.50 | 0.44 | 0.30 | 35 |\n"
+        "| syntax:1500 | 806 | 0.75 | 0.51 | 0.81 | 0.55 | 0.50 | 0.36 | 35 |\n"
+    ) in table[bge:nomic]
+    assert (
+        f"{header}\n{rule}\n"
+        "| lines:1500 | 520 | 0.62 | 0.48 | 0.69 | 0.43 | 0.50 | 0.31 | 35 |\n"
+        "| syntax:1500 | 610 | 0.56 | 0.47 | 0.62 | 0.40 | 0.44 | 0.29 | 35 |\n"
+    ) in table[nomic:]
 
 
 def test_stale_chunking_table_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
