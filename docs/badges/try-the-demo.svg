@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="32" viewBox="0 0 154 32" role="img" aria-label="Try the demo">
+  <title>Try the demo</title>
+  <style>
+    .mark { animation: blink 1.6s ease-in-out infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
+  </style>
+  <rect x="0.5" y="0.5" width="153" height="31" rx="8" fill="#0a2826" stroke="#08bdb8"/>
+  <!-- The RepoLens mark from web/src/app/icon.svg, at 20 px. -->
+  <g class="mark" transform="translate(9 6) scale(0.625)" fill="none">
+    <circle cx="13.5" cy="13.5" r="9.5" fill="#e6f4f3" stroke="#008c85" stroke-width="3"/>
+    <path d="M10.6 10.2L7.7 13.5L10.6 16.8M16.4 10.2L19.3 13.5L16.4 16.8" stroke="#08bdb8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8.3 9.4A6.3 6.3 0 0 1 11.2 7.3" stroke="#ffcf36" stroke-width="2" stroke-linecap="round"/>
+    <path d="M21.2 21.2L27.6 27.6" stroke="#ff7f1f" stroke-width="3.6" stroke-linecap="round"/>
+  </g>
+  <text x="37" y="20.5" fill="#ffffff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="13" font-weight="bold" textLength="104" lengthAdjust="spacingAndGlyphs">Try the demo</text>
+</svg>
