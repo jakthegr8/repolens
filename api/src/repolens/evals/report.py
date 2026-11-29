@@ -139,8 +139,8 @@ def render_chunking(results: dict[str, Any]) -> str:
         f"- Embedder: {results['embedder']}" + (f" at {revision[:7]}" if revision else ""),
         f"- Measured on: {results['measured_on']}",
         "- Variants: `syntax:N` follows the syntax tree, as every index does, and `lines:N` cuts code into"
-        " line windows. N is the budget in non-whitespace characters, and every chunk also fits the model's"
-        " input.",
+        " line windows, as other text already is. Both cut Markdown at its headings. N is the budget in"
+        " non-whitespace characters, and every chunk also fits the model's input.",
         "- hit@5: an expected file is among the top 5 chunks.",
         "- MRR@10: 1 / the rank of the first chunk from an expected file, within the top 10.",
         "- One case moves a target's hit@5 by 1 / its number of cases, so a small difference can be noise.",

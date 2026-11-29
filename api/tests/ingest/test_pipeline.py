@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 from repolens.config import Settings
 from repolens.embeddings import Embedder
 from repolens.ingest import pipeline
+from repolens.ingest.chunker import CHUNKER_VERSION, Chunking
 from repolens.ingest.secrets import GitleaksScanner
 from repolens.ingest.sources import parse_source
 from repolens.retrieval.search import vector_literal
@@ -35,6 +36,7 @@ def test_ingest_builds_the_index(database_url: str, sources: Path, fake_embedder
     assert report.index is not None
     assert report.last_attempt is None
     assert (report.index.status, report.index.embedder, report.index.provider) == ("ready", "fake", "local")
+    assert report.index.chunker_version == CHUNKER_VERSION  # the defaults keep the plain version
     assert (report.index.files, report.index.skipped, report.index.skips_by_reason) == (10, 0, {})
     assert report.index.chunks >= report.index.files
     assert len(report.index.revision) == 64  # a local source is identified by a hash of its files
@@ -168,9 +170,6 @@ def test_line_too_long_file_skipped(
 def test_a_chunking_variant_is_named_in_its_index(
     database_url: str, sources: Path, fake_embedder: Embedder
 ) -> None:
-    # Imported here, so the module's other tests still load without it.
-    from repolens.ingest.chunker import CHUNKER_VERSION, Chunking
-
     config = Settings(database_url=database_url, sources_root=sources)
     variant = Chunking(budget=750, syntax=False)
 

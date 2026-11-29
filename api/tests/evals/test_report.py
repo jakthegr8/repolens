@@ -10,7 +10,7 @@ import pytest
 
 from repolens.evals.__main__ import EVALS, main
 from repolens.evals.golden import golden_hash
-from repolens.evals.report import render, render_answers
+from repolens.evals.report import render, render_answers, render_chunking
 
 DEMO = "github:fastapi/full-stack-fastapi-template@" + "7" * 40
 
@@ -283,9 +283,6 @@ CHUNKING: dict[str, Any] = {
 
 
 def test_chunking_table_rendered() -> None:
-    # Imported here, so the module's other tests still load without it.
-    from repolens.evals.report import render_chunking
-
     table = render_chunking(CHUNKING)
 
     assert table.startswith("# Chunking results\n")
@@ -301,9 +298,6 @@ def test_chunking_table_rendered() -> None:
 
 
 def test_stale_chunking_table_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # Imported here, so the module's other tests still load without it.
-    from repolens.evals.report import render_chunking
-
     (tmp_path / "retrieval.json").write_text(json.dumps({**RESULTS, "golden_hash": CURRENT}))
     (tmp_path / "chunking.json").write_text(json.dumps(CHUNKING))
     table = tmp_path / "chunking.md"
@@ -316,3 +310,26 @@ def test_stale_chunking_table_fails(tmp_path: Path, capsys: pytest.CaptureFixtur
 
     assert main([*arguments, "--check"]) == 1
     assert str(table) in capsys.readouterr().err
+
+
+def test_chunking_results_from_another_golden_set_rejected(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = "b" * 64
+    (tmp_path / "retrieval.json").write_text(json.dumps({**RESULTS, "golden_hash": CURRENT}))
+    (tmp_path / "chunking.json").write_text(json.dumps({**CHUNKING, "golden_hash": other}))
+    assert main(report(tmp_path)) == 0  # writing the tables
+
+    assert main(report(tmp_path, "--check")) == 1
+    error = capsys.readouterr().err
+    assert str(tmp_path / "chunking.json") in error
+    assert other[:12] in error
+
+
+def test_chunking_table_without_results_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "retrieval.json").write_text(json.dumps({**RESULTS, "golden_hash": CURRENT}))
+    assert main(report(tmp_path)) == 0
+    (tmp_path / "chunking.md").write_text("# Chunking results\n")
+
+    assert main(report(tmp_path, "--check")) == 1
+    assert str(tmp_path / "chunking.json") in capsys.readouterr().err

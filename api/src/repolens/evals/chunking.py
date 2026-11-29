@@ -53,8 +53,6 @@ def chunking_run(
     """Measure every answerable case for each variant and mode, and write the results to `out`. Every variant
     is checked before anything is fetched or ingested."""
     chunkings = {variant: parse_variant(variant) for variant in variants}
-    if not chunkings:
-        raise EvalError("no chunking variant was given")
     cases_by_target = by_target(load_golden(golden, fixtures))
     with tempfile.TemporaryDirectory(prefix="repolens-eval-") as scratch:
         folders = checkouts(cases_by_target, fixtures, Path(scratch), remote)

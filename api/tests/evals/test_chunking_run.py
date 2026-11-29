@@ -4,11 +4,11 @@ the tiny-shop fixture with the fake embedder and a scanner that finds nothing, s
 import json
 import re
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from repolens.embeddings import Embedder
+from repolens.evals.chunking import chunking_run
 from repolens.evals.retrieval import EvalError
 from repolens.ingest.chunker import CHUNKER_VERSION
 
@@ -20,13 +20,6 @@ class NoSecrets:
 
     def scan(self, root: Path) -> dict[str, str]:
         return {}
-
-
-def chunking_run(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    # Imported here, so this module loads, and its tests fail one by one, until the eval exists.
-    from repolens.evals.chunking import chunking_run as run
-
-    return run(*args, **kwargs)
 
 
 def two_case_golden(tmp_path: Path) -> Path:
