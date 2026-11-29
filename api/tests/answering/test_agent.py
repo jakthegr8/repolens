@@ -547,7 +547,7 @@ def test_suggestion_context_is_fenced(index: Index) -> None:
     assert "How are passwords<U+200B> hashed?" in block
     assert "​" not in sent
     assert result.answer["text"].split("[")[0] in block
-    assert "app/auth.py" in block
+    assert f"Cited: {result.answer['citations'][0]['path']}" in block
     assert result.of("suggestions") == [{"questions": SUGGESTED}]
 
 
@@ -582,14 +582,20 @@ def test_no_suggestions_without_a_cited_answer(index: Index) -> None:
     assert not_found.answer["outcome"] == "not_found"
 
 
-def test_failed_suggestions_leave_the_answer(index: Index) -> None:
+def test_failed_suggestions_leave_the_answer(index: Index, monkeypatch: pytest.MonkeyPatch) -> None:
     failed = run(index, cite(), Failure(400, "invalid_request_error"), mode="single_shot", suggest=True)
     unusable = run(index, cite(), suggesting("Nothing to add."), mode="single_shot", suggest=True)
     retried = run(
         index, cite(), Failure(529, "overloaded_error"), suggesting(), mode="single_shot", suggest=True
     )
 
-    for result in (failed, unusable):
+    async def broken(*_arguments: Any) -> list[str]:
+        raise RuntimeError("a bug in the suggestion step")
+
+    monkeypatch.setattr(graph, "_suggest", broken)
+    crashed = run(index, cite(), mode="single_shot", suggest=True)
+
+    for result in (failed, unusable, crashed):
         assert result.answer["outcome"] == "answered"
         assert names_after_answer(result) == ["usage", "recorded"]
         (recorded,) = result.of("recorded")

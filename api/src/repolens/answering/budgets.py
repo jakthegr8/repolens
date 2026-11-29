@@ -26,3 +26,9 @@ class Budgets:
     listing_entries: int = 200
     history_tokens: int = 6_000
     chars_per_token: int = 3  # a deliberate over-estimate of tokens for code
+    # The questions suggested after a cited answer (follow-up-suggestions, design decisions 3 and 4).
+    suggestions: int = 3
+    suggestion_chars: int = 150
+    suggestion_output_tokens: int = 200
+    suggestion_context_chars: int = 6_000
+    suggestion_timeout_s: float = 10.0

@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from importlib import resources
 from typing import Any
 
-_NAMES = ("answer_system", "rewrite_system", "preamble", "final_pass", "repair")
+_NAMES = ("answer_system", "rewrite_system", "preamble", "final_pass", "repair", "suggest_system")
 
 PROMPTS: dict[str, str] = {
     name: resources.files(__package__)
