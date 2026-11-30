@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
 const DISSOLVE_MS = 800;
@@ -62,7 +62,9 @@ export function Dissolve({ gone, children }: { gone: boolean; children: ReactNod
   const [over, setOver] = useState(gone);
   if (!gone && over) setOver(false);
 
-  useEffect(() => {
+  // A layout effect, so the particles go and the fade is undone in the commit that brings the children back, before
+  // the browser paints: no frame shows particles over children that are back.
+  useLayoutEffect(() => {
     const card = box.current;
     if (!gone || !card || instant()) return;
     const layer = scatter(card.getBoundingClientRect());
