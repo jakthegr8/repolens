@@ -12,7 +12,7 @@ top layer.
 
 ### 1. CSS sticky positioning on the header
 
-The header gets `sm:sticky sm:top-3 sm:z-30`: sticky from 640 px wide. It stays in the page's flow, so nothing
+The header gets `lg:sticky lg:top-3 lg:z-30`: sticky from 1024 px wide. It stays in the page's flow, so nothing
 below it moves, and it needs no script.
 
 - Rejected: `position: fixed`. It takes the header out of the flow, so the page would need a spacer of the header's
@@ -35,7 +35,7 @@ of sliding under it.
 
 ### 4. Scroll padding on the root
 
-`<html>` gets `sm:scroll-pt-24`: from 640 px wide, where the header sticks, the browser stops 96 px below the
+`<html>` gets `lg:scroll-pt-24`: from 1024 px wide, where the header sticks, the browser stops 96 px below the
 window's top when it scrolls to a focused control or an in-page link, clear of the header. Keyboard focus then never
 lands hidden behind it (WCAG 2.2, 2.4.11).
 
@@ -49,3 +49,9 @@ lands hidden behind it (WCAG 2.2, 2.4.11).
   still. The header now sticks only from 640 px wide, where it is one row of 54 px, and scrolls with the page on a
   phone; the scroll padding applies from 640 px too.
   - Rejected: a larger padding on phones. The header would still cover a sixth of the screen or more.
+- 2026-11-30, from the review: the 54 px above was measured with the API unavailable, which hides two of the header's
+  pills. Measured again against a stand-in API with answers on and the spend near its limit, the longest text the
+  header shows: 138 px tall at 640 and 768 px wide, 100 px at 900 px, and one row of 54 px from 1024 px up. At
+  `sm` the header would have overrun the 96 px of room left under it. It now sticks from 1024 px (`lg`), as the
+  Sources panel already did, and the scroll padding applies from there too.
+

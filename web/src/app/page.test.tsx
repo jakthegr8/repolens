@@ -70,10 +70,10 @@ describe("Home", () => {
     const html = await render();
     const classes = (/<header class="([^"]*)"/.exec(html)?.[1] ?? "").split(" ");
 
-    // From 640 px wide: sticky, a little below the window's top edge, and above the page's cards; the dissolve's
-    // particles (40) and the demo's modal dialog still pass over it. On a phone the header wraps to three rows or
-    // more, so it scrolls with the page there.
-    expect(classes).toEqual(expect.arrayContaining(["sm:sticky", "sm:top-3", "sm:z-30"]));
+    // From 1024 px wide, where the header fits one row: sticky, a little below the window's top edge, and above the
+    // page's cards; the dissolve's particles (40) and the demo's modal dialog still pass over it. Narrower, the header
+    // wraps to two or three rows, so it scrolls with the page there.
+    expect(classes).toEqual(expect.arrayContaining(["lg:sticky", "lg:top-3", "lg:z-30"]));
     expect(classes).not.toContain("sticky");
   });
 

@@ -23,10 +23,10 @@ describe("RootLayout", () => {
   it("leaves room under the sticky header", () => {
     const html = renderToStaticMarkup(<RootLayout params={Promise.resolve({})}>the page</RootLayout>);
 
-    // From 640 px wide, where the header is sticky, scrolling to a focused control or an in-page link stops this far
-    // below the top, clear of it.
+    // From 1024 px wide, where the header is sticky, scrolling to a focused control or an in-page link stops 96 px
+    // below the top, clear of the header's one row, whose bottom is at 66 px.
     const root = (/<html [^>]*class="([^"]*)"/.exec(html)?.[1] ?? "").split(" ");
-    expect(root).toContain("sm:scroll-pt-24");
+    expect(root).toContain("lg:scroll-pt-24");
   });
 
   it("runs the theme script before the body", () => {
