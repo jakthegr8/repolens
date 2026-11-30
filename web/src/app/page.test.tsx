@@ -70,9 +70,11 @@ describe("Home", () => {
     const html = await render();
     const classes = (/<header class="([^"]*)"/.exec(html)?.[1] ?? "").split(" ");
 
-    // Sticky, a little below the window's top edge, and above the page's cards; the dissolve's particles (40) and
-    // the demo's modal dialog still pass over it.
-    expect(classes).toEqual(expect.arrayContaining(["sticky", "top-3", "z-30"]));
+    // From 640 px wide: sticky, a little below the window's top edge, and above the page's cards; the dissolve's
+    // particles (40) and the demo's modal dialog still pass over it. On a phone the header wraps to three rows or
+    // more, so it scrolls with the page there.
+    expect(classes).toEqual(expect.arrayContaining(["sm:sticky", "sm:top-3", "sm:z-30"]));
+    expect(classes).not.toContain("sticky");
   });
 
   it("shows the theme switch in the header", async () => {
