@@ -8,8 +8,8 @@ a long answer pushes it far out of sight.
 
 ## What Changes
 
-- **The header sticks to the top of the window** while the page scrolls, on screens at least 640 px wide, above
-  the page's content. On a phone it scrolls with the page, as today. It keeps its
+- **The header sticks to the top of the window** while the page scrolls, on screens at least 1024 px wide, above
+  the page's content. On a narrower screen it scrolls with the page, as today. It keeps its
   translucent, blurred background, so content passing under it stays faintly visible and its text stays readable.
 - **The Sources panel's own sticky offset moves below the header** on wide screens, where that panel is sticky too.
 - **The page leaves room under the header** when the browser scrolls to a focused control or an in-page link, so
@@ -28,8 +28,8 @@ a long answer pushes it far out of sight.
 
 ## Assumptions
 
-- The header sticks from 640 px wide (Tailwind's `sm`). Below that it wraps to three rows or more, a sixth of a
-  phone's screen or more, so pinning it would cost more than it gives (see the design's note found while building).
+- The header sticks from 1024 px wide (Tailwind's `lg`), where it fits one row. Below that it wraps to two or three
+  rows, up to 138 px tall, so pinning it would cost more than it gives (see the design's notes found while building).
 
 ## Impact
 
