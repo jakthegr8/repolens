@@ -29,8 +29,9 @@ while such an ingest runs SHALL show no served report and no particles.
 - **THEN** the served report comes back, not faded, even when the failure arrives during the dissolve, and the
   particles go in the same commit that brings it back
 - **AND** `web/src/components/IngestPanel.test.tsx` ("brings the served report back when the new ingest fails" and
-  "brings the report back whole when the ingest fails mid-dissolve") and `web/src/components/Dissolve.test.tsx`
-  ("drops its particles in the same commit that brings its children back") prove it
+  "brings the report back whole when the ingest fails mid-dissolve") proves the report comes back, and
+  `web/src/components/Dissolve.test.tsx` ("drops its particles in the same commit that brings its children back")
+  proves the particles go in that commit
 
 #### Scenario: Reduced motion
 
