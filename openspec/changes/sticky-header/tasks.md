@@ -10,8 +10,8 @@ The failing tests are committed before the code that makes them pass.
   the Notes quote the failures.
 - [ ] 1.2 Make the header sticky, move the Sources panel's offset below it, and set the root's scroll padding (design
   decisions 1 to 4). verify: `make check` passes, and in a browser the header stays in view while the page scrolls,
-  in light and dark, on a wide and a narrow screen, with the Sources panel below it and a focused control clear of
-  it.
+  in light and dark on a wide screen, with the Sources panel below it and a focused control clear of it, and on a
+  phone-width screen it scrolls with the page.
 
 ## Workflow follow-up
 

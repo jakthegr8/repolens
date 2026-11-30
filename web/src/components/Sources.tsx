@@ -27,7 +27,7 @@ export function Sources({ answers }: { answers: Answer[] }) {
   return (
     <aside
       aria-labelledby="sources-heading"
-      className="flex flex-col gap-4 rounded-3xl border border-sage-200 bg-white p-5 shadow-sm motion-safe:animate-rise lg:sticky lg:top-6 dark:border-sage-800 dark:bg-sage-900"
+      className="flex flex-col gap-4 rounded-3xl border border-sage-200 bg-white p-5 shadow-sm motion-safe:animate-rise lg:sticky lg:top-24 dark:border-sage-800 dark:bg-sage-900"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 id="sources-heading" className="text-base font-semibold">

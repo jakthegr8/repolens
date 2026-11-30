@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // The script sets data-theme on this element before React hydrates, so its attributes may differ from the render.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="sm:scroll-pt-24" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

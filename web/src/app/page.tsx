@@ -88,7 +88,7 @@ export default function Home() {
   const spend = health.then(({ answers }) => (answers === "enabled" ? getSpend(api) : null));
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-10 px-6 pb-16 pt-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sage-200 bg-white/85 py-2.5 pl-4 pr-3 shadow-sm backdrop-blur-md motion-safe:animate-rise dark:border-sage-800 dark:bg-sage-900/85">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sage-200 bg-white/85 py-2.5 pl-4 pr-3 shadow-sm backdrop-blur-md motion-safe:animate-rise sm:sticky sm:top-3 sm:z-30 dark:border-sage-800 dark:bg-sage-900/85">
         <div className="flex items-center gap-2.5">
           <Logo />
           <h1 className="text-xl font-bold tracking-tight">RepoLens</h1>

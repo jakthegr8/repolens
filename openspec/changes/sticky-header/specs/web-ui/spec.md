@@ -2,19 +2,21 @@
 
 ### Requirement: The header stays at the top while the page scrolls
 
-The home page's header SHALL stick to the top of the window while the page scrolls, above the page's content and
-below the browser's top layer. On wide screens the Sources panel SHALL stick below the header. The page SHALL leave
-room under the header when the browser scrolls to a focused control or an in-page link.
+On screens at least 640 px wide, the home page's header SHALL stick to the top of the window while the page scrolls,
+above the page's content and below the browser's top layer. On a narrower screen it SHALL scroll with the page. On
+wide screens the Sources panel SHALL stick below the header. Where the header sticks, the page SHALL leave room under
+it when the browser scrolls to a focused control or an in-page link.
 
 #### Scenario: The header sticks
 
 - **WHEN** the home page is rendered
-- **THEN** its header is positioned sticky at the top, with a stacking order above the page's content
+- **THEN** its header is positioned sticky at the top from 640 px wide, with a stacking order above the page's
+  content, and is not sticky below that width
 - **AND** `web/src/app/page.test.tsx` ("keeps the header at the top while the page scrolls") proves it
 
 #### Scenario: Focus is not hidden under the header (negative)
 
-- **WHEN** the browser scrolls to a focused control or an in-page link
+- **WHEN** the browser scrolls to a focused control or an in-page link, on a screen where the header sticks
 - **THEN** it stops clear of the header, because the root element sets a top scroll padding larger than the header
 - **AND** `web/src/app/layout.test.tsx` ("leaves room under the sticky header") proves it
 

@@ -12,7 +12,8 @@ top layer.
 
 ### 1. CSS sticky positioning on the header
 
-The header gets `sticky top-3 z-30`. It stays in the page's flow, so nothing below it moves, and it needs no script.
+The header gets `sm:sticky sm:top-3 sm:z-30`: sticky from 640 px wide. It stays in the page's flow, so nothing
+below it moves, and it needs no script.
 
 - Rejected: `position: fixed`. It takes the header out of the flow, so the page would need a spacer of the header's
   height, which changes as the header wraps.
@@ -34,8 +35,17 @@ of sliding under it.
 
 ### 4. Scroll padding on the root
 
-`<html>` gets `scroll-pt-36 sm:scroll-pt-24`: when the browser scrolls to a focused control or an in-page link, it
-stops that far below the window's top, clear of the header. The narrow-screen value is larger because the header
-wraps to more rows there. Keyboard focus then never lands hidden behind the header (WCAG 2.2, 2.4.11).
+`<html>` gets `sm:scroll-pt-24`: from 640 px wide, where the header sticks, the browser stops 96 px below the
+window's top when it scrolls to a focused control or an in-page link, clear of the header. Keyboard focus then never
+lands hidden behind it (WCAG 2.2, 2.4.11).
 
 - Rejected: no padding. A control reached with Tab could scroll into place under the header.
+
+## Found while building
+
+- 2026-11-30: the first build made the header sticky on every screen, with `scroll-pt-36` below 640 px. In a browser
+  at 375 px wide, the header wrapped to three rows and stood 136 px tall with the API unavailable, and a control
+  focused after scrolling stopped 4 px under it. The live page shows three status pills there, so it would be taller
+  still. The header now sticks only from 640 px wide, where it is one row of 54 px, and scrolls with the page on a
+  phone; the scroll padding applies from 640 px too.
+  - Rejected: a larger padding on phones. The header would still cover a sixth of the screen or more.
