@@ -50,6 +50,15 @@ describe("Sources", () => {
     expect(screen.getByText("5 checked")).toBeInTheDocument();
   });
 
+  it("sticks below the page's header on wide screens", () => {
+    const { container } = render(<Sources answers={[answer([cite(1, "app/auth.py", 18, 24)])]} />);
+
+    // The page's header is sticky too, at the top: the panel stops below it instead of sliding under it.
+    const classes = (container.firstElementChild?.getAttribute("class") ?? "").split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["lg:sticky", "lg:top-24"]));
+    expect(classes).not.toContain("lg:top-6");
+  });
+
   it("shows nothing without citations", () => {
     expect(render(<Sources answers={[]} />).container).toBeEmptyDOMElement();
     expect(render(<Sources answers={[answer([])]} />).container).toBeEmptyDOMElement();

@@ -64,6 +64,17 @@ describe("Home", () => {
     expect(html).toContain("Ask a codebase. Every answer cites");
   });
 
+  it("keeps the header at the top while the page scrolls", async () => {
+    api(async () => report({}));
+
+    const html = await render();
+    const classes = (/<header class="([^"]*)"/.exec(html)?.[1] ?? "").split(" ");
+
+    // Sticky, a little below the window's top edge, and above the page's cards; the dissolve's particles (40) and
+    // the demo's modal dialog still pass over it.
+    expect(classes).toEqual(expect.arrayContaining(["sticky", "top-3", "z-30"]));
+  });
+
   it("shows the theme switch in the header", async () => {
     api(async () => report({}));
 
