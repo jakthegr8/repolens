@@ -1,4 +1,4 @@
-# RepoLens <a href="https://repolens-demo.southindia.cloudapp.azure.com"><img align="right" src="docs/badges/try-the-demo.svg" alt="Try the demo"></a>
+# RepoLens
 
 [![ci](https://github.com/jakthegr8/repolens/actions/workflows/ci.yml/badge.svg)](https://github.com/jakthegr8/repolens/actions/workflows/ci.yml)
 
@@ -17,9 +17,6 @@ an API key, RepoLens still searches, and cites every result.
 
 **Watch the demo:** [a video tour of the app and of how it was built](web/public/demo/repolens-demo.mp4). The app
 plays the same video from its "Watch the demo" button.
-
-**Try the demo:** [repolens-demo.southindia.cloudapp.azure.com](https://repolens-demo.southindia.cloudapp.azure.com)
-runs the app on one Azure VM, behind HTTPS and a password. The password is shared on request: see [Author](#author).
 
 ![The home page: the Repository box with an example to try, the index report, and suggested questions](docs/screenshots/home.jpg)
 
@@ -440,9 +437,9 @@ nothing secret.
 
 ## Production on Azure
 
-The plan in this section is not deployed, and the dashed part of the diagram is that plan. The demo linked at the
-top is the local stack on one Azure VM, behind HTTPS and a password, set up as "Deploying the demo" in
-[RUNBOOK.md](RUNBOOK.md) shows.
+The plan in this section is not deployed, and the dashed part of the diagram is that plan. A demo, since taken down,
+ran the local stack on one Azure VM, behind HTTPS and a password. "Deploying the demo" in [RUNBOOK.md](RUNBOOK.md)
+describes that setup.
 
 - **Hosting.** I would run the two images on Azure Container Apps, with Azure Database for PostgreSQL and its
   pgvector extension, and Key Vault for the keys. Container Apps gives revisions to roll back to, scaling on HTTP
@@ -510,7 +507,7 @@ top is the local stack on one Azure VM, behind HTTPS and a password, set up as "
     and browser end-to-end tests, where component tests, a curl smoke test and checks by hand stand in.
   - *A rule kept by process, not by the platform:* a pull request merges only when CI is green. GitHub's free plan
     gives a private repository, as this one was while it was built, no branch protection.
-  - *A production deployment:* the demo is one VM behind a password.
+  - *A production deployment:* the demo was one VM behind a password.
 
 ## How AI tools were used
 
@@ -606,8 +603,8 @@ sentence equal to it.
 ## Author
 
 RepoLens is built by Arun Kumar Jayakodi: [akj.is-a.dev](https://akj.is-a.dev) and
-[GitHub](https://github.com/jakthegr8). For questions, or for the live demo's password, use the
-[contact section](https://akj.is-a.dev/#contact) of akj.is-a.dev.
+[GitHub](https://github.com/jakthegr8). For questions, use the [contact section](https://akj.is-a.dev/#contact) of
+akj.is-a.dev.
 
 ## Licence
 
